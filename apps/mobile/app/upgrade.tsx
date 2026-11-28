@@ -161,50 +161,6 @@ function gainsOf(
   return rows.sort((a, b) => Number(b.key === lead) - Number(a.key === lead)).slice(0, most);
 }
 
-/** Made-up prices a dev build lays the cards out against, in the person's own currency. */
-const DEMO_PRICES: Record<string, readonly [plus: number, business: number]> = {
-  PKR: [1200, 4500],
-  INR: [249, 899],
-  default: [2.99, 9.99],
-};
-
-/**
- * Sample offers — Plus and Business, monthly (the store sells no yearly) — for a build whose store has nothing
- * to sell (Expo Go, no RevenueCat keys, an empty offering). Never in a release: a price on this
- * screen is the store's or none. They cannot be bought; the screen keeps its button off.
- */
-function demoOffers(currency: string): StoreOffer[] {
-  const [plusMonth, businessMonth] = DEMO_PRICES[currency] ?? DEMO_PRICES.default!;
-  let format = (amount: number) => `${currency} ${Math.round(amount)}`;
-  try {
-    const whole = new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    });
-    const cents = new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-    format = (amount) => (amount >= 100 ? whole : cents).format(amount);
-  } catch {
-    // An unknown code: the plain fallback above.
-  }
-  const make = (tier: PaidTier, cadence: Cadence, amount: number): StoreOffer => ({
-    tier,
-    cadence,
-    amount,
-    price: format(amount),
-    perMonth: format(cadence === 'annual' ? amount / 12 : amount),
-    trial: null,
-    productId: `demo_${tier}_${cadence}`,
-    pkg: null as unknown as StoreOffer['pkg'],
-  });
-  return [make('PLUS', 'monthly', plusMonth), make('BUSINESS', 'monthly', businessMonth)];
-}
-
 /** What a way of paying comes to, as a card's figure says it: a month where it can. */
 function priceOf(way: StoreOffer): { figure: string; unit: string } {
   if (way.cadence === 'lifetime') return { figure: way.price, unit: 'once' };
@@ -296,9 +252,8 @@ export default function UpgradeScreen() {
   // Paying already: the store replaces that subscription rather than starting another.
   const switching = current !== 'FREE';
   const offersLoading = offers.isPending && offers.fetchStatus !== 'idle';
-  // A dev build with nothing from the store prices its cards with samples; a release never does.
-  const demo = __DEV__ && !offersLoading && (offers.data ?? []).length === 0;
-  const catalogue = demo ? demoOffers(profile?.defaultCurrency ?? 'USD') : (offers.data ?? []);
+  // A price on this screen is the store's or none: no store, no prices.
+  const catalogue = offers.data ?? [];
   // The ways the chosen tier is sold, best value first, and the one picked — yearly by default.
   const ways = catalogue
     .filter((offer) => offer.tier === chosen)
@@ -311,9 +266,7 @@ export default function UpgradeScreen() {
     null;
   // Nothing to sell in this build, or the store has no price for it: say so now, not on the press.
   const unavailable =
-    demo ||
-    !storeAvailable() ||
-    Boolean(chosen && (offers.isError || (offers.isSuccess && !offer)));
+    !storeAvailable() || Boolean(chosen && (offers.isError || (offers.isSuccess && !offer)));
 
   // While confirming, ask every two seconds for half a minute — then say so, and stop. The
   // first ask goes to RevenueCat through the server, not only to a webhook that may never arrive.
@@ -414,8 +367,8 @@ export default function UpgradeScreen() {
     : [];
 
   const store = storeName(data?.store);
-  const footnote = demo
-    ? 'Sample prices · The store isn’t connected in this build'
+  const footnote = !storeAvailable()
+    ? 'Purchases aren’t available in this version of the app.'
     : unavailable
       ? 'Upgrades aren’t available yet.'
       : trial
