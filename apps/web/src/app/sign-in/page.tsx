@@ -9,6 +9,7 @@ import logoText from '@/public/logo-text.png';
 import logoTextLight from '@/public/logo-text-light.png';
 import { FullScreenStatus } from '@/components/ui/full-screen-status';
 import { Button, Field } from '@/components/ui/primitives';
+import { GoogleButton } from '@/components/google-button';
 
 export default function SignInPage() {
   const router = useRouter();
@@ -99,6 +100,7 @@ export default function SignInPage() {
           <Button type="submit" variant="primary" loading={busy} className="mt-2 w-full">
             Sign in
           </Button>
+          <GoogleButton onError={setError} />
         </form>
 
         <p className="mt-6 text-sm text-muted-foreground">

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { signUp } from '@/lib/auth-client';
 import { FullScreenStatus } from '@/components/ui/full-screen-status';
 import { Button, Field } from '@/components/ui/primitives';
+import { GoogleButton } from '@/components/google-button';
 
 /** Matches the API's Better Auth configuration; a shorter one is rejected server-side. */
 const MIN_PASSWORD_LENGTH = 12;
@@ -98,6 +99,7 @@ export default function SignUpPage() {
           >
             Create account
           </Button>
+          <GoogleButton onError={setError} />
         </form>
 
         <p className="mt-6 text-sm text-muted-foreground">

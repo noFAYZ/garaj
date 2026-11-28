@@ -54,6 +54,30 @@ from RevenueCat's API (`apps/api/src/infrastructure/revenuecat.ts`). Web purchas
 - [ ] **Email:** set `RESEND_API_KEY` in production — password resets and email confirmation go
       out through it. Without it they are only logged.
 
+## Google sign-in — set up in Google Cloud (project `project-3c4823a6-82c1-4e19-9e3`)
+
+The code is in (API `socialProviders.google`, web `components/google-button.tsx`, phone
+`signInWithGoogle` in `lib/auth.ts`). Each button stays hidden until its config is set.
+
+- [ ] **OAuth consent screen:** app name Garajj, support email, logo, the landing's privacy/terms
+      URLs; scopes are only `openid email profile`. Publish it (in "Testing" only listed test
+      users can sign in).
+- [ ] **Web application client:** redirect URIs `http://localhost:3001/api/auth/callback/google`
+      and `https://garaj-api-p3k1.onrender.com/api/auth/callback/google`. Its id + secret go in the
+      root `.env` and Render as `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`; the id alone also in
+      `apps/mobile/app.json` → `extra.googleWebClientId` (the phone asks for tokens issued to it).
+      OAuth clients are console-only: gcloud has no command that makes a web or Android sign-in
+      client (`iam oauth-clients` is workforce federation, `iap` is IAP only). The Android
+      clients must live in this same project as the web client.
+- [ ] **Android clients** (no secret, just package `xyz.fayzan.garajj` + a SHA-1 each): the EAS
+      keystore's (`7B:73:45:E0:AA:ED:87:D8:B2:74:93:EB:99:14:AB:9A:F7:BA:9E:4C`) for test APKs,
+      and Play's app-signing key (Play Console → App integrity) for store installs. A missing one shows as `DEVELOPER_ERROR` on the phone.
+- [ ] **Web:** `NEXT_PUBLIC_GOOGLE_SIGN_IN=1` in `apps/web` env where it is deployed.
+- [ ] **New build:** the phone needs one (native module). An OTA update on an older binary just
+      says "update the app" when the button is pressed.
+- [ ] Later, iOS: an iOS client and the `@react-native-google-signin/google-signin` config plugin
+      with `iosUrlScheme` in `app.json`.
+
 ## Play Console — listing
 
 - [ ] **Privacy policy URL:** `<landing>/privacy`. **Account deletion URL:** `<landing>/delete-account`.

@@ -119,6 +119,14 @@ const EnvSchema = Type.Object({
    * the webhook secret is the `Authorization` value set on the RevenueCat webhook, so only
    * RevenueCat can tell the API to look again. Never the app's public SDK key.
    */
+  /*
+   * Google sign-in: the *Web application* OAuth client from Google Cloud. The web app goes
+   * through its redirect; the phone's native sign-in asks Google for an ID token issued to this
+   * same client id, which is what the API checks — so the id alone turns the phone on, and the
+   * web redirect also needs the secret. No id, Google sign-in is off.
+   */
+  GOOGLE_CLIENT_ID: Type.Optional(Type.String()),
+  GOOGLE_CLIENT_SECRET: Type.Optional(Type.String()),
   REVENUECAT_SECRET_KEY: Type.Optional(Type.String()),
   REVENUECAT_PROJECT_ID: Type.Optional(Type.String()),
   REVENUECAT_WEBHOOK_AUTH: Type.Optional(Type.String()),
