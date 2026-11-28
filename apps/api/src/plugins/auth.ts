@@ -105,6 +105,22 @@ export function createAuth(db: Database, log: FastifyBaseLogger) {
         sendAccountEmail(log, { to: user.email, ...confirmEmailEmail(link) }, link);
       },
     },
+    /*
+     * Google, for both apps (env.ts). An existing password account is joined to Google only once
+     * its address is confirmed — Better Auth's default, kept: otherwise someone could register a
+     * victim's address with a password first and keep that way in after the victim arrives by
+     * Google. The phone's ID token is checked against the client id alone; only the web redirect
+     * needs the secret.
+     */
+    socialProviders: config.GOOGLE_CLIENT_ID
+      ? {
+          google: {
+            clientId: config.GOOGLE_CLIENT_ID,
+            clientSecret: config.GOOGLE_CLIENT_SECRET,
+            prompt: 'select_account',
+          },
+        }
+      : {},
     session: {
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,

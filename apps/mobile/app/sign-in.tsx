@@ -17,7 +17,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import logoTextLight from '@/assets/logo-text-light.png';
 import logoText from '@/assets/logo-text.png';
 import { useScheme } from '@/lib/appearance';
-import { requestPasswordReset, signIn, signUp, useSession } from '@/lib/auth';
+import {
+  GOOGLE_SIGN_IN,
+  requestPasswordReset,
+  signIn,
+  signInWithGoogle,
+  signUp,
+  useSession,
+} from '@/lib/auth';
 import { Eyebrow, Segmented } from '@/lib/instrument';
 import { PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
@@ -46,7 +53,8 @@ export default function SignInScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  // Which way in is running: the form, or Google's sheet.
+  const [busy, setBusy] = useState<'form' | 'google' | null>(null);
   // Return on each field moves to the next, as a native form does; the last one submits.
   const emailField = useRef<TextInputInstance>(null);
   const passwordField = useRef<TextInputInstance>(null);
@@ -54,10 +62,10 @@ export default function SignInScreen() {
   const signingUp = mode === 'sign-up';
   const shortPassword = signingUp && password.length > 0 && password.length < 12;
 
-  const submit = async () => {
+  const run = async (way: 'form' | 'google', action: () => Promise<unknown>) => {
     // The keyboard's Go and the button are two ways to press once.
     if (busy) return;
-    setBusy(true);
+    setBusy(way);
     setError(null);
     try {
       /*
@@ -66,14 +74,19 @@ export default function SignInScreen() {
        * next person on this device would see the previous one's until it refetched.
        */
       queryClient.clear();
-      if (signingUp) await signUp({ name: name.trim(), email: email.trim(), password });
-      else await signIn({ email: email.trim(), password });
+      await action();
     } catch (caught) {
       setError((caught as Error).message);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
+  const submit = () =>
+    run('form', () =>
+      signingUp
+        ? signUp({ name: name.trim(), email: email.trim(), password })
+        : signIn({ email: email.trim(), password }),
+    );
 
   if (!welcomed) {
     return (
@@ -220,9 +233,18 @@ export default function SignInScreen() {
             label={signingUp ? 'Create account' : 'Sign in'}
             variant="primary"
             onPress={() => void submit()}
-            loading={busy}
+            loading={busy === 'form'}
             disabled={!email.trim() || !password || shortPassword || (signingUp && !name.trim())}
           />
+
+          {GOOGLE_SIGN_IN ? (
+            <Button
+              label="Continue with Google"
+              icon="logo-google"
+              onPress={() => void run('google', signInWithGoogle)}
+              loading={busy === 'google'}
+            />
+          ) : null}
 
           {signingUp ? null : (
             // The link opens the web app's reset page; the new password then works here too.

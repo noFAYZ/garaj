@@ -17,7 +17,7 @@
  */
 
 import Constants from 'expo-constants';
-import { Linking, Platform } from 'react-native';
+import { Linking, NativeModules, Platform } from 'react-native';
 import Purchases, {
   PURCHASES_ERROR_CODE,
   STORE_REPLACEMENT_MODE,
@@ -48,8 +48,13 @@ export interface StoreOffer {
 const PACKAGE = /^(plus|business)_(monthly|annual|lifetime)$/;
 const CADENCE_ORDER: readonly Cadence[] = ['monthly', 'annual', 'lifetime'];
 
-/** The platform's public SDK key, or null in a build that has none (purchases are then off). */
+/**
+ * The platform's public SDK key, or null in a build that has none (purchases are then off). Nor
+ * where RevenueCat's native module is missing (Expo Go, a build older than it): RevenueCat falls
+ * back to a browser mode there that rejects a store key with a logged error. Its own test.
+ */
 function sdkKey(): string | null {
+  if (!NativeModules.RNPurchases) return null;
   const keys = Constants.expoConfig?.extra?.revenuecat as
     { android?: unknown; ios?: unknown } | undefined;
   const key = Platform.OS === 'ios' ? keys?.ios : keys?.android;

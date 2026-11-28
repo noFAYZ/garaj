@@ -10,6 +10,8 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+import { TurboModuleRegistry } from 'react-native';
 import { api, API_URL, sessionToken, setSessionToken } from './api';
 import { clearQueue } from './offline';
 import { unregisterForPush } from './push';
@@ -99,6 +101,57 @@ export async function signIn({ email, password }: Credentials): Promise<void> {
 
 export async function signUp(input: Credentials & { name: string }): Promise<void> {
   await adopt(await post('/sign-up/email', input), 'Could not create that account.');
+}
+
+/**
+ * The Web OAuth client's id (public): Google signs the phone's ID token for it, and the API checks
+ * it against its own `GOOGLE_CLIENT_ID`.
+ */
+const googleClient: unknown = Constants.expoConfig?.extra?.googleWebClientId;
+const GOOGLE_WEB_CLIENT_ID = typeof googleClient === 'string' ? googleClient : '';
+
+/**
+ * Whether the Google button shows: a client id in `app.json`, and a binary that has the native
+ * module. Expo Go and an OTA update on an older build have none — and loading the library there is
+ * a fatal error (Metro reports a module that throws while loading before any `catch` sees it), so
+ * it is asked for by name first.
+ */
+export const GOOGLE_SIGN_IN = Boolean(
+  GOOGLE_WEB_CLIENT_ID && TurboModuleRegistry.get('RNGoogleSignin'),
+);
+
+/**
+ * Google's own account sheet, then its ID token to the API — signing in and signing up are the
+ * same call. Resolves `false` when the sheet is dismissed. Only offered when `GOOGLE_SIGN_IN`.
+ */
+export async function signInWithGoogle(): Promise<boolean> {
+  // Loaded on first press, not at launch: nobody signed in needs it.
+  const { GoogleSignin } = await import('@react-native-google-signin/google-signin');
+
+  GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
+  await GoogleSignin.hasPlayServices();
+  const result = await GoogleSignin.signIn();
+  if (result.type !== 'success') return false;
+  // Forgotten straight away, so the next press offers every account again instead of this one.
+  void GoogleSignin.signOut().catch(() => undefined);
+  if (!result.data.idToken) throw new Error('Google did not hand over the account. Try again.');
+
+  const response = await post('/sign-in/social', {
+    provider: 'google',
+    idToken: { token: result.data.idToken },
+  });
+  if (response.status === 401) {
+    const payload = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { message?: string } | null;
+    if (payload?.message === 'account not linked')
+      throw new Error(
+        'That email already has a Garajj password. Sign in with it — once the address is confirmed, Google works too.',
+      );
+  }
+  await adopt(response, 'Could not sign in with Google.');
+  return true;
 }
 
 /**

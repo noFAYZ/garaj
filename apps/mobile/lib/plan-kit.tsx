@@ -19,6 +19,8 @@ import {
   type PlanTier,
 } from '@vehicle-os/domain';
 import logoTextLight from '@/assets/logo-text-light.png';
+import businessArt from '@/assets/plans/business.png';
+import plusArt from '@/assets/plans/plus.png';
 import logoText from '@/assets/logo-text.png';
 import { useScheme } from '@/lib/appearance';
 import type { Tone } from '@/lib/instrument';
@@ -51,11 +53,12 @@ export function TierMark({ tier, color }: { tier: PlanTier; color: string }) {
   );
 }
 
-const TIER_ICON: Record<PlanTier, keyof typeof Ionicons.glyphMap> = {
-  FREE: 'leaf',
-  PLUS: 'diamond',
-  BUSINESS: 'briefcase',
-};
+/**
+ * A paid plan's mark is its sticker (Plus a diamond, Business a briefcase), drawn from
+ * apps/web/src/public/planicons 7.svg and 8.svg as PNGs at 20/40/60px: a raster costs nothing to
+ * draw, the SVGs are 46 KB and 7 KB of paths. Free keeps the plain leaf glyph.
+ */
+const TIER_ART = { PLUS: plusArt, BUSINESS: businessArt } as const;
 
 /** A plan's own surface: its badge's fill, the ink on it, and an edge where the fill is pale. */
 export function tierLook(tier: PlanTier, theme: ReturnType<typeof useTheme>) {
@@ -67,9 +70,9 @@ export function tierLook(tier: PlanTier, theme: ReturnType<typeof useTheme>) {
 }
 
 const BADGE_SIZES = {
-  sm: { height: 22, padding: 8, icon: 11, text: 10.5, gap: 4 },
-  md: { height: 26, padding: 10, icon: 13, text: 11.5, gap: 5 },
-  lg: { height: 34, padding: 14, icon: 15, text: 13, gap: 6 },
+  sm: { height: 22, padding: 8, icon: 11, art: 14, text: 10.5, gap: 4 },
+  md: { height: 26, padding: 10, icon: 13, art: 16, text: 11.5, gap: 5 },
+  lg: { height: 34, padding: 14, icon: 15, art: 20, text: 13, gap: 6 },
 } as const;
 
 /** A small word beside a plan's badge: Current, Recommended. */
@@ -107,7 +110,11 @@ export function PlanBadge({
         },
       ]}
     >
-      <Ionicons name={TIER_ICON[tier]} size={scale.icon} color={look.ink} />
+      {tier === 'FREE' ? (
+        <Ionicons name="leaf" size={scale.icon} color={look.ink} />
+      ) : (
+        <Image source={TIER_ART[tier]} style={{ width: scale.art, height: scale.art }} />
+      )}
       <Text style={[styles.planBadgeText, { fontSize: scale.text, color: look.ink }]}>
         {PLAN_NAMES[tier].toUpperCase()}
       </Text>
