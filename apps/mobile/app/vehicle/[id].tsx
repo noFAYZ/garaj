@@ -51,7 +51,7 @@ export default function VehicleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const dockSpace = useDockSpace();
+  const dockSpace = useDockSpace('end');
   const router = useRouter();
   const queryClient = useQueryClient();
   const scroller = useRef<ScrollViewInstance>(null);

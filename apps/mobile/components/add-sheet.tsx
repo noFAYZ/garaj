@@ -102,8 +102,8 @@ export function AddGlyph({
     const animation = Animated.spring(turn, {
       toValue: open ? 1 : 0,
       useNativeDriver: true,
-      speed: 22,
-      bounciness: 8,
+      speed: 30,
+      bounciness: 4,
     });
     /*
      * Settle on the target if something other than this effect cut the spring short. Closing

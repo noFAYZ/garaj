@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import { PressableScale, useReduceMotion } from '@/lib/motion';
-import { figure, leaf, LEAF, useTheme } from '@/lib/theme';
+import { CARD, figure, leaf, useTheme } from '@/lib/theme';
 
 /** The card's edge, the same width chosen or not, so choosing never shifts it. */
 const EDGE = 1.5;
@@ -172,7 +172,7 @@ export function Bays({ room, used }: { room: number; used: number }) {
 }
 
 const styles = StyleSheet.create({
-  // The main cards' leaf (Home's dash, the vehicle cards), as the user asked.
+  // A lead card's corners, as the user asked.
   card: {
     ...leaf('lg'),
     flexDirection: 'row',
@@ -191,8 +191,8 @@ const styles = StyleSheet.create({
   tab: {
     position: 'absolute',
     top: -(TAB + EDGE),
-    // Its left foot on the straight of the edge, clear of the wide corner's curve.
-    left: LEAF.lg.wide + FEET - EDGE,
+    // Its left foot on the straight of the edge, clear of the corner's curve.
+    left: CARD.lg + FEET - EDGE,
     height: TAB + EDGE,
     flexDirection: 'row',
     alignItems: 'center',

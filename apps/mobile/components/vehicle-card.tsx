@@ -410,7 +410,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  card: { ...leaf('lg'), padding: spacing.sm, paddingBottom: 10, gap: spacing.md },
+  card: { ...leaf('lg'), padding: spacing.xs, paddingBottom: 10, gap: spacing.md },
   // The card's leaf less its padding: the stage's corners run with the card's.
   cardStage: { width: '100%', aspectRatio: 16 / 10, ...leaf('lg', spacing.sm) },
   status: {
@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  figures: { flexDirection: 'row', marginHorizontal: 6, ...leaf('sm') },
+  figures: { flexDirection: 'row', marginHorizontal: 3, ...leaf('sm') },
   divider: { width: StyleSheet.hairlineWidth },
   figure: { flex: 1, minWidth: 0, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   figureLine: { flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 2 },

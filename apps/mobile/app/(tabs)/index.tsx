@@ -35,22 +35,14 @@ import { useDockSpace } from '@/components/dock';
 import { NotificationBell } from '@/components/notification-bell';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { bayCard, EmptyBay, Showroom, ShowroomSkeleton, type BayFlag } from '@/components/showroom';
-import { LedgerCard, LedgerMonth, LedgerRow } from '@/components/timeline';
+import { LedgerMonth, LedgerRow } from '@/components/timeline';
 import { useSpent, vehicleIcon } from '@/components/vehicle-card';
 import { openAdd, type AddRequest } from '@/lib/add-request';
 import { markSetupOffered, wasSetupOffered } from '@/lib/onboarding';
 import { api } from '@/lib/api';
 import { jobEmoji } from '@/lib/emoji';
 import { ledgerDate } from '@/lib/ledger';
-import {
-  compactMoney,
-  DATE_LOCALE,
-  formatDistance,
-  formatMoney,
-  humanise,
-  pad,
-  TWELVE_HOUR,
-} from '@/lib/format';
+import { compactMoney, formatDistance, formatMoney, humanise, pad } from '@/lib/format';
 import { SectionHeading } from '@/lib/instrument';
 import {
   ease,
@@ -58,7 +50,6 @@ import {
   PressableScale,
   Rise,
   useNow,
-  useOnScreen,
   useReduceMotion,
   useScrollY,
 } from '@/lib/motion';
@@ -67,12 +58,6 @@ import { Button, Empty, Face, Skeleton } from '@/lib/ui';
 import { useProfile } from '@/lib/vehicle-units';
 
 const PAGE = spacing.lg;
-const DAY = new Intl.DateTimeFormat(DATE_LOCALE, {
-  weekday: 'short',
-  day: '2-digit',
-  month: 'short',
-});
-const TIME = new Intl.DateTimeFormat(DATE_LOCALE, { hour: 'numeric', minute: '2-digit' });
 
 /** Pull to rev: iOS overscrolls past the top, so the pull can drive a tachometer. */
 const REV = Platform.OS === 'ios';
@@ -161,24 +146,22 @@ export default function GarageScreen() {
         {REV ? <RevMeter y={y} refreshing={refreshing} top={insets.top} /> : null}
 
         {/*
-         * One row for who and when, and the two ways out — the bell and You. The wordmark is the
-         * icon the app was opened from; the space it took goes to the garage.
+         * One row (user, 2026-11-28): You on the left, a small greeting in the middle, the bell on
+         * the right. No date or time. Both keys are 40pt, so the greeting sits truly centred.
          */}
         <Rise style={styles.topBar}>
+          {/* The web's avatar, the way to You. */}
+          <PressableScale
+            onPress={() => router.push('/settings')}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={profile.data?.name ? `You, ${profile.data.name}` : 'You'}
+            scaleTo={0.86}
+          >
+            <Face user={profile.data} size={40} />
+          </PressableScale>
           <Greeting name={profile.data?.name ?? ''} />
-          <View style={styles.topActions}>
-            <NotificationBell />
-            {/* The web's avatar, the way to You. */}
-            <PressableScale
-              onPress={() => router.push('/settings')}
-              hitSlop={4}
-              accessibilityRole="button"
-              accessibilityLabel={profile.data?.name ? `You, ${profile.data.name}` : 'You'}
-              scaleTo={0.86}
-            >
-              <Face user={profile.data} size={38} />
-            </PressableScale>
-          </View>
+          <NotificationBell />
         </Rise>
 
         {dashboard.isError && !data ? (
@@ -279,46 +262,28 @@ export default function GarageScreen() {
 type Flag = 'late' | 'soon';
 type Kind = 'service' | 'papers' | 'recalls';
 
-/**
- * Who and when, in one line under a quiet stamp: the day and the time over "Good afternoon, Alex" —
- * the greeting muted, the name in the page's ink.
- */
+/** "Good afternoon, Alex", small and centred: the greeting muted, the name in the page's ink. */
 function Greeting({ name }: { name: string }) {
   const theme = useTheme();
   const now = useNow();
   const firstName = name.trim().split(/\s+/)[0] ?? '';
   const salutation = salutationFor(now.getHours());
   return (
-    <View
-      style={styles.greeting}
-      accessible
+    <Text
       accessibilityRole="header"
-      accessibilityLabel={firstName ? `${salutation}, ${firstName}` : salutation}
+      numberOfLines={1}
+      style={[styles.hello, styles.helloWords, { color: theme.foreground }]}
     >
-      <View style={styles.when}>
-        <Text style={[figure, styles.day, { color: theme.mutedForeground }]}>
-          {DAY.format(now).replace(',', '').toUpperCase()}
-        </Text>
-        <View style={[styles.whenDot, { backgroundColor: theme.borderStrong }]} />
-        <Clock now={now} />
-      </View>
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.8}
-        style={[styles.hello, { color: theme.foreground }]}
-      >
-        {firstName ? (
-          <>
-            {/* Its own weight: a nested Text is patched to its own font file (`lib/fonts`). */}
-            <Text style={[styles.hello, { color: theme.mutedForeground }]}>{salutation}, </Text>
-            {firstName}
-          </>
-        ) : (
-          salutation
-        )}
-      </Text>
-    </View>
+      {firstName ? (
+        <>
+          {/* Its own weight: a nested Text is patched to its own font file (`lib/fonts`). */}
+          <Text style={[styles.helloWords, { color: theme.mutedForeground }]}>{salutation}, </Text>
+          {firstName}
+        </>
+      ) : (
+        salutation
+      )}
+    </Text>
   );
 }
 
@@ -626,41 +591,6 @@ function actionFor(item: Item): {
       ...(item.planId ? { planId: item.planId } : {}),
     },
   };
-}
-
-/** The time, its colon blinking the seconds away — on the native driver, so nothing re-renders. */
-function Clock({ now }: { now: Date }) {
-  const theme = useTheme();
-  const reduce = useReduceMotion();
-  const onScreen = useOnScreen();
-  const [blink] = useState(() => new Animated.Value(1));
-  useEffect(() => {
-    if (reduce || !onScreen) {
-      blink.setValue(1);
-      return;
-    }
-    const to = (toValue: number) =>
-      Animated.timing(blink, {
-        toValue,
-        duration: 90,
-        easing: ease.standard,
-        useNativeDriver: true,
-      });
-    const loop = Animated.loop(
-      Animated.sequence([Animated.delay(410), to(0.15), Animated.delay(410), to(1)]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [blink, reduce, onScreen]);
-  const style = [figure, styles.day, { color: theme.foreground }];
-  return (
-    <View accessible accessibilityLabel={TIME.format(now)} style={styles.clock}>
-      {/* The region's clock: 3:07 in New York, 15:07 in London — as the label says it too. */}
-      <Text style={style}>{TWELVE_HOUR ? now.getHours() % 12 || 12 : pad(now.getHours())}</Text>
-      <Animated.Text style={[style, { opacity: blink }]}>:</Animated.Text>
-      <Text style={style}>{pad(now.getMinutes())}</Text>
-    </View>
-  );
 }
 
 interface Item {
@@ -1141,7 +1071,8 @@ function RecentActivity({ data }: { data: Dashboard }) {
         {months.map((group) => (
           <View key={group.key} style={styles.activityMonth}>
             <LedgerMonth group={group} />
-            <LedgerCard>
+            {/* Straight on the page, no card (user, 2026-11-28), as the vehicle's Logs. */}
+            <View>
               {group.items.map((item, place) => {
                 const kind = humanise(item.eventType);
                 const titled =
@@ -1175,7 +1106,7 @@ function RecentActivity({ data }: { data: Dashboard }) {
                   />
                 );
               })}
-            </LedgerCard>
+            </View>
           </View>
         ))}
       </View>
@@ -1193,14 +1124,8 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginBottom: -spacing.sm,
   },
-  topActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  greeting: { flex: 1, minWidth: 0, gap: 3 },
-  when: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  whenDot: { width: 3, height: 3, borderRadius: 2 },
-  hello: { fontSize: 22, lineHeight: 27, fontWeight: '700', letterSpacing: -0.6 },
-
-  day: { fontSize: 10.5, lineHeight: 14, fontWeight: '600', letterSpacing: 1 },
-  clock: { flexDirection: 'row' },
+  hello: { flex: 1, minWidth: 0, textAlign: 'center' },
+  helloWords: { fontSize: 16, lineHeight: 21, fontWeight: '700', letterSpacing: -0.3 },
   heroGap: { paddingTop: 18 },
   rowSkeleton: {
     flexDirection: 'row',

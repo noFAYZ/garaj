@@ -44,8 +44,8 @@ export default function SignInScreen() {
   const queryClient = useQueryClient();
   // Sent here by the server ending the session, rather than by signing out: say so.
   const { ended } = useSession();
-  // Signed out, the welcome comes first every time; it hands over to the form in the mode it was
-  // left in. An expired session skips it, so the form can say why they are back.
+  // Signed out, the welcome comes first every time; its one key opens the form on Create
+  // account. An expired session skips it, so the form can say why they are back.
   const [welcomed, setWelcomed] = useState(ended === 'expired');
 
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
@@ -91,8 +91,8 @@ export default function SignInScreen() {
   if (!welcomed) {
     return (
       <Welcome
-        onFinish={(next) => {
-          setMode(next);
+        onFinish={() => {
+          setMode('sign-up');
           setError(null);
           setWelcomed(true);
         }}

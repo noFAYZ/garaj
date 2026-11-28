@@ -17,7 +17,7 @@ import { DATE_LOCALE, formatMoney, humanise } from '@/lib/format';
 import { Glyph } from '@/lib/instrument';
 import { monthSpend, type Dated } from '@/lib/ledger';
 import { ease, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
-import { cardSurface, figure, spacing, useTheme, leaf, type Theme } from '@/lib/theme';
+import { figure, spacing, useTheme, leaf, type Theme } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
 
 /*
@@ -140,20 +140,6 @@ export function LedgerMonth({ group }: { group: MonthGroup<Dated> }) {
   );
 }
 
-/**
- * A month's entries on a card, when the ledger is on the page rather than a sheet of its own — as
- * the notifications' days sit, a hairline between them. The month's heading goes above it.
- */
-export function LedgerCard({ children }: { children: ReactNode }) {
-  const theme = useTheme();
-  const surface = cardSurface(theme);
-  return (
-    <Ground.Provider value={composite(surface.backgroundColor, theme.background)}>
-      <View style={[styles.card, surface]}>{children}</View>
-    </Ground.Provider>
-  );
-}
-
 /** The ring's press, shared with its row: pressing an entry tips its glyph. */
 const Tip = createContext<Animated.Value | null>(null);
 
@@ -189,7 +175,7 @@ const HUE: Partial<Record<EventType, Hue>> = {
 /** The colour an entry's kind wears, as a theme key; none for the neutral kinds. */
 export const kindHue = (eventType: EventType): Hue | undefined => HUE[eventType];
 
-/** What the rows stand on: the page, or the card a `LedgerCard` lays under them. */
+/** What the rows stand on, when it is not the page (nothing provides one at present). */
 const Ground = createContext<string | null>(null);
 
 /**
@@ -804,7 +790,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   // Rows bleed BLEED into the side padding: 4pt either side, and 4pt top and bottom to match.
-  card: { ...leaf('md'), paddingHorizontal: spacing.md, paddingVertical: 4 },
   day: {
     alignSelf: 'flex-start',
     width: DAY,

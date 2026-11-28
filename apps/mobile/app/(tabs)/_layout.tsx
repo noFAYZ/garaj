@@ -20,7 +20,7 @@ import { useProfile } from '@/lib/vehicle-units';
  */
 const TABS: readonly DockItem[] = [
   // The web's own icon set. Garage is the dashboard the app opens on, so it wears tiles, not a door.
-  { key: 'index', label: 'Garage', icon: 'dashboard' },
+  { key: 'index', label: 'Garage', icon: 'garage' },
   { key: 'vehicles', label: 'Vehicles', icon: 'vehicles' },
 ];
 

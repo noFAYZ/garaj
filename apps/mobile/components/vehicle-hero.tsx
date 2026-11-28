@@ -40,7 +40,7 @@ import { api } from '@/lib/api';
 import { Glyph } from '@/lib/instrument';
 import { compactMoney, pad, DATE_LOCALE, formatMoney, humanise } from '@/lib/format';
 import { ease, Gauge, PressableScale, useIgnition, useReduceMotion } from '@/lib/motion';
-import { figure, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
+import { figure, rimmed, spacing, typeScale, useTheme, petal } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
 
 // UTC, as the spend is bucketed.
@@ -908,9 +908,9 @@ const styles = StyleSheet.create({
   stageSlot: {
     marginHorizontal: -GUTTER + STAGE_INSET,
     marginTop: STAGE_INSET,
-    ...leaf('lg'),
+    ...petal('lg'),
   },
-  stage: leaf('lg'),
+  stage: petal('lg'),
   sky: { position: 'absolute', top: 0, left: 0 },
   // Above the docked dash, where the floor shows.
   foot: {
@@ -976,7 +976,7 @@ const styles = StyleSheet.create({
   chipValue: { fontSize: 10.5, fontWeight: '600' },
   chipAdd: { fontSize: 11.5, fontWeight: '600' },
   // Docked up over the stage's foot; the hero's gap is cancelled so the overlap is exactly DOCK.
-  dock: { marginTop: -(DOCK + spacing.md), ...leaf('lg') },
+  dock: { marginTop: -(DOCK + spacing.md), ...petal('lg') },
   spark: {
     flexShrink: 0,
     height: SPARK,
