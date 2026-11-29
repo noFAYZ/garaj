@@ -9,13 +9,16 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDockSpace } from '@/components/dock';
 import type { VehicleStatus } from '@vehicle-os/domain';
 import { garagesQuery, vehiclesQuery } from '@vehicle-os/api-client/react';
-import { useSpent, VehicleCard, VehicleCardSkeleton } from '@/components/vehicle-card';
+import { TICKET_DROP } from '@/components/bay-stage';
+import { VehicleTicketCard, VehicleTicketSkeleton } from '@/components/showroom';
+import { useSpent } from '@/components/vehicle-card';
 import { api } from '@/lib/api';
 import { humanise } from '@/lib/format';
 import { Chip, ToneTile } from '@/lib/instrument';
@@ -38,6 +41,7 @@ export default function VehiclesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const dockSpace = useDockSpace();
+  const card = useWindowDimensions().width - spacing.lg * 2;
   const { y, onScroll } = useScrollY();
   const vehicles = useQuery(vehiclesQuery(api));
   const garages = useQuery(garagesQuery(api));
@@ -193,10 +197,10 @@ export default function VehiclesScreen() {
             <View
               accessibilityRole="progressbar"
               accessibilityLabel="Loading vehicles"
-              style={{ gap: spacing.md }}
+              style={{ gap: spacing.md + TICKET_DROP }}
             >
               {[0, 1].map((row) => (
-                <VehicleCardSkeleton key={row} />
+                <VehicleTicketSkeleton key={row} width={card} />
               ))}
             </View>
           ) : filtered ? (
@@ -238,14 +242,14 @@ export default function VehiclesScreen() {
             </View>
           )
         }
-        // One card a row, as the web lays its grid out at a phone's width: the stage and the
-        // figures get the room they are drawn for.
+        // One ticket a row, as on Home; room under each for the key that hangs below it.
         renderItem={({ item, index }) => (
-          <Rise index={index}>
-            <VehicleCard
+          <Rise index={index} style={{ paddingBottom: TICKET_DROP }}>
+            <VehicleTicketCard
               vehicle={item}
+              width={card}
               spent={spent.get(item.id)}
-              subtitle={showGarage ? garageName.get(item.garageId) : undefined}
+              note={showGarage ? garageName.get(item.garageId) : undefined}
             />
           </Rise>
         )}

@@ -332,6 +332,7 @@ export default function RootLayout() {
                   <Stack.Screen name="settings/plan" options={{ title: 'Plan' }} />
                   <Stack.Screen name="settings/currency" options={{ headerShown: false }} />
                   <Stack.Screen name="settings/timezone" options={{ headerShown: false }} />
+                  <Stack.Screen name="settings/fuel" options={{ headerShown: false }} />
                   <Stack.Screen name="settings/device" options={{ title: 'This phone' }} />
                   <Stack.Screen name="settings/data" options={{ title: 'Data & garages' }} />
                   {/*

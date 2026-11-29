@@ -60,6 +60,7 @@ import { aiRoutes } from './modules/ai/http/routes/ai.routes';
 import { adminRoutes } from './modules/admin/http/routes/admin.routes';
 import { apiKeyRoutes } from './modules/api-keys/api-key.routes';
 import { mcpRoutes } from './modules/mcp/mcp.routes';
+import { fuelPriceRoutes } from './modules/fuel-prices/fuel-price.routes';
 import {
   garageTransferRoutes,
   transferRoutes,
@@ -204,6 +205,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       await api.register(publicPassportRoutes, { prefix: '/public' });
       await api.register(searchRoutes, { prefix: '/search' });
       await api.register(dashboardRoutes, { prefix: '/dashboard' });
+      await api.register(fuelPriceRoutes, { prefix: '/fuel-prices' });
       await api.register(taskRoutes, { prefix: '/tasks' });
       await api.register(notificationRoutes, { prefix: '/notifications' });
       await api.register(aiRoutes, { prefix: '/ai' });

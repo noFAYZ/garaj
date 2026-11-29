@@ -1,25 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
-import Svg, { Line, Rect } from 'react-native-svg';
+import { useMemo, useState } from 'react';
+import { Animated, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Vehicle } from '@vehicle-os/contracts';
-import { paintSwatch } from '@vehicle-os/ui';
-import { BayStage, Floor, Room } from '@/components/bay-stage';
-import { BrandLogo } from '@/components/brand-logo';
+import {
+  BayStage,
+  Floor,
+  Room,
+  TICKET_DROP,
+  TICKET_PAD,
+  VehicleTicket,
+} from '@/components/bay-stage';
 import { kindOf } from '@/components/vehicle-hero';
-import { pad, formatMoney, humanise } from '@/lib/format';
+import { formatMoney, humanise, spentFigure } from '@/lib/format';
 import { SectionLink } from '@/lib/instrument';
-import { ease, PressableScale, Pulse, useReduceMotion } from '@/lib/motion';
+import { Pulse } from '@/lib/motion';
 import {
   figure,
   radius,
@@ -41,33 +36,17 @@ const PAGE = spacing.lg;
 const GAP = spacing.md;
 /** How much of the next bay shows at the edge: enough to say there is one. */
 const PEEK = 26;
-/** The stage's height, for its width: a bay, not a poster. */
-const STAGE = 0.5;
-/** The card's padding round its stage. */
+/** The stage's height, for its width: room for a car side-on, the length of the card. */
+const STAGE = 0.46;
+/** The empty bay's padding round its stage. */
 const BEZEL = 6;
-/** How far a card's shadow reaches past it, top and bottom. */
-const SHADOW_ROOM = 24;
-/** The pager's track. */
-const TRACK = 52;
-
-/*
- * The door goes up once a session, the first time the garage is opened; after that the bays are
- * simply lit. ponytail: a module flag, so a remount (a sign-out and back) does not replay it.
- */
-let opened = false;
 
 /**
- * The person's vehicles, each in its own bay — the home screen's hero.
+ * The person's vehicles, one card each — the home screen's hero. A card is the vehicle's ticket
+ * (`VehicleTicketCard`), as on the Vehicles tab.
  *
- * A bay is a stage drawn as a garage: a back wall, a floor in perspective with its painted lines
- * and number, a strip light over it throwing a cone onto the floor. A cutout stands on that floor
- * with its contact shadow and its reflection; a photo fills the bay; with neither, the make's
- * badge stands there on a tile. Under the stage, who it is and its two running figures.
- *
- * The first time, the door rolls up and the strip light flickers on — a tink, then a hold — once
- * a session, and never under reduce motion. Swiped, the bays slide past on a snap: the light
- * follows the bay in front, the vehicle drives in a little faster than its bay, a photo drifts
- * slower behind its frame, and the thumb feels each bay land.
+ * Swiped, the cards slide past on a snap: a cutout drives in a little faster than its card, a
+ * photo drifts slower behind its frame.
  */
 export function Showroom({
   vehicles,
@@ -79,71 +58,17 @@ export function Showroom({
   flags: ReadonlyMap<string, BayFlag>;
 }) {
   const router = useRouter();
-  const reduce = useReduceMotion();
   const { width } = useWindowDimensions();
   const count = vehicles.length;
   const cardWidth = width - PAGE * 2 - (count > 1 ? PEEK : 0);
   const snap = cardWidth + GAP;
   const [x] = useState(() => new Animated.Value(0));
-  const [door] = useState(() => new Animated.Value(opened || reduce ? 1 : 0));
-  const [light] = useState(() => new Animated.Value(opened || reduce ? 1 : 0));
-  const [revealed, setRevealed] = useState(opened || reduce);
-  const [page, setPage] = useState(0);
-  const landed = useRef(0);
-
-  useEffect(() => {
-    if (revealed) return;
-    // A strip light catching: on, off, half, off, on.
-    const flick = (toValue: number, ms: number) =>
-      Animated.timing(light, {
-        toValue,
-        duration: ms,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      });
-    const reveal = Animated.parallel([
-      Animated.timing(door, {
-        toValue: 1,
-        duration: 640,
-        delay: 220,
-        easing: ease.inOut,
-        useNativeDriver: true,
-      }),
-      Animated.sequence([
-        Animated.delay(560),
-        flick(0.85, 40),
-        Animated.delay(60),
-        flick(0.1, 50),
-        Animated.delay(110),
-        flick(0.7, 40),
-        Animated.delay(40),
-        flick(0.2, 50),
-        Animated.delay(70),
-        flick(1, 120),
-      ]),
-    ]);
-    reveal.start(({ finished }) => {
-      if (!finished) return;
-      opened = true;
-      setRevealed(true);
-    });
-    return () => {
-      reveal.stop();
-    };
-  }, [revealed, door, light]);
-
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
         useNativeDriver: true,
-        listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          const next = Math.round(event.nativeEvent.contentOffset.x / snap);
-          if (next === landed.current || next < 0 || next >= count) return;
-          landed.current = next;
-          setPage(next);
-        },
       }),
-    [x, snap, count],
+    [x],
   );
 
   return (
@@ -157,11 +82,11 @@ export function Showroom({
         snapToInterval={snap}
         decelerationRate="fast"
         disableIntervalMomentum
-        // The rail clips what overflows it, so it is padded for the cards' shadow and pulled back.
-        style={{ marginHorizontal: -PAGE, marginVertical: 2 - SHADOW_ROOM }}
+        // The rail clips what overflows it, so it is padded below for the key under each card.
+        style={{ marginHorizontal: -PAGE }}
         contentContainerStyle={[
           styles.rail,
-          // Room after the last bay, so it lands where every other one does.
+          // Room after the last card, so it lands where every other one does.
           count > 1 ? { paddingRight: PAGE + PEEK } : null,
         ]}
       >
@@ -173,9 +98,6 @@ export function Showroom({
             width={cardWidth}
             x={x}
             snap={snap}
-            door={door}
-            light={light}
-            revealed={revealed}
             spent={spent.get(vehicle.id)}
             flag={flags.get(vehicle.id)}
           />
@@ -183,8 +105,7 @@ export function Showroom({
       </Animated.ScrollView>
 
       {count > 1 ? (
-        <View style={styles.pagerRow}>
-          <Pager count={count} page={page} x={x} snap={snap} />
+        <View style={styles.seeAll}>
           <SectionLink label="See all" onPress={() => router.push('/vehicles')} />
         </View>
       ) : null}
@@ -192,16 +113,13 @@ export function Showroom({
   );
 }
 
-/** One vehicle in its bay: the stage, then who it is and its figures. The whole card opens it. */
+/** One vehicle on its ticket, riding the swipe. */
 function Bay({
   vehicle,
   index,
   width,
   x,
   snap,
-  door,
-  light,
-  revealed,
   spent,
   flag,
 }: {
@@ -210,32 +128,14 @@ function Bay({
   width: number;
   x: Animated.Value;
   snap: number;
-  door: Animated.Value;
-  light: Animated.Value;
-  revealed: boolean;
   spent: Money | null | undefined;
   flag: BayFlag | undefined;
 }) {
-  const theme = useTheme();
-  const router = useRouter();
-  const stage = width - BEZEL * 2;
-  const height = Math.round(width * STAGE);
-  const photo = vehicle.primaryPhoto?.thumbnailUrl ? vehicle.primaryPhoto : null;
-  const swatch = paintSwatch(vehicle.color);
-  const unit = vehicle.odometerUnit === 'MI' ? 'mi' : 'km';
-  const kind = kindOf(vehicle) || humanise(vehicle.vehicleType);
-  const needs = flag ? flag.late + flag.soon : 0;
-
-  // This bay's place in the swipe: 1 in front, 0 a whole bay away either side.
+  // This card's place in the swipe: 1 in front, 0 a whole card away either side.
   const range = [(index - 1) * snap, index * snap, (index + 1) * snap];
   const focus = x.interpolate({ inputRange: range, outputRange: [0, 1, 0], extrapolate: 'clamp' });
   const scale = focus.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] });
-  // The strip light follows the bay in front; the others keep a little of it.
-  const lit = Animated.multiply(
-    light,
-    focus.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }),
-  );
-  // A cutout drives in faster than its bay; a photo drifts slower than its frame.
+  // A cutout drives in faster than its card; a photo drifts slower than its frame.
   const drive = x.interpolate({
     inputRange: range,
     outputRange: [snap * 0.32, 0, -snap * 0.32],
@@ -249,39 +149,87 @@ function Bay({
 
   return (
     <Animated.View style={{ width, transform: [{ scale }] }}>
-      <PressableScale
-        onPress={() => router.push({ pathname: '/vehicle/[id]', params: { id: vehicle.id } })}
-        accessibilityRole="button"
-        accessibilityLabel={[
-          vehicle.displayName,
-          kind,
-          vehicle.currentOdometer !== null
-            ? `${Math.round(vehicle.currentOdometer).toLocaleString()} ${unit}`
-            : null,
-          spent ? `spent ${formatMoney(spent, true)}` : null,
-          needs ? `${needs} ${needs === 1 ? 'thing needs' : 'things need'} you` : null,
-          vehicle.status !== 'ACTIVE' ? humanise(vehicle.status) : null,
-        ]
-          .filter(Boolean)
-          .join(', ')}
-        scaleTo={0.985}
-        style={[styles.card, bayCard(theme)]}
-      >
+      <VehicleTicketCard
+        vehicle={vehicle}
+        width={width}
+        spent={spent}
+        flag={flag}
+        drive={drive}
+        drift={drift}
+      />
+    </Animated.View>
+  );
+}
+
+/**
+ * A vehicle on its ticket (`VehicleTicket`), on Home's showroom and the Vehicles tab: its badge
+ * and name, the heart, the vehicle on the card, its reading on a chip and what it has cost to run
+ * as the figure, both quiet. The whole card opens it.
+ *
+ * On the stage: a status that is not Active on the left; on the right what it is waiting on
+ * (`flag`), else `note` — the garage, on a list that mixes garages.
+ */
+export function VehicleTicketCard({
+  vehicle,
+  width,
+  spent,
+  flag,
+  note,
+  drive,
+  drift,
+}: {
+  vehicle: Vehicle;
+  width: number;
+  /** Running spend: `undefined` while it loads, `null` when it could not be had. */
+  spent: Money | null | undefined;
+  flag?: BayFlag;
+  note?: string;
+  drive?: Animated.AnimatedInterpolation<number>;
+  drift?: Animated.AnimatedInterpolation<number>;
+}) {
+  const theme = useTheme();
+  const router = useRouter();
+  const stage = width - TICKET_PAD * 2;
+  const photo = vehicle.primaryPhoto?.thumbnailUrl ? vehicle.primaryPhoto : null;
+  const unit = vehicle.odometerUnit === 'MI' ? 'mi' : 'km';
+  const reading = vehicle.currentOdometer;
+  const kind = kindOf(vehicle) || humanise(vehicle.vehicleType);
+  const needs = flag ? flag.late + flag.soon : 0;
+  const mark = [styles.mark, { backgroundColor: `${theme.background}CC` }];
+
+  return (
+    <VehicleTicket
+      vehicleId={vehicle.id}
+      title={vehicle.displayName}
+      coin={vehicle.make}
+      onPress={() => router.push({ pathname: '/vehicle/[id]', params: { id: vehicle.id } })}
+      accessibilityLabel={[
+        vehicle.displayName,
+        kind,
+        note,
+        reading !== null ? `${Math.round(reading).toLocaleString()} ${unit}` : null,
+        spent ? `spent ${formatMoney(spent, true)}` : null,
+        needs ? `${needs} ${needs === 1 ? 'thing needs' : 'things need'} you` : null,
+        vehicle.status !== 'ACTIVE' ? humanise(vehicle.status) : null,
+      ]
+        .filter(Boolean)
+        .join(', ')}
+      stage={
         <BayStage
           id={vehicle.id}
           photo={photo}
           make={vehicle.make}
           vehicleType={vehicle.vehicleType}
           width={stage}
-          height={height}
-          number={index + 1}
-          lit={lit}
+          height={Math.round(stage * STAGE)}
           drive={drive}
           drift={drift}
+          plain
+          style={leaf('lg', TICKET_PAD)}
         >
           <View style={styles.marks}>
             {vehicle.status !== 'ACTIVE' ? (
-              <View style={[styles.mark, { backgroundColor: `${theme.background}CC` }]}>
+              <View style={mark}>
                 <Text style={[typeScale.overline, { fontSize: 10, color: theme.mutedForeground }]}>
                   {humanise(vehicle.status)}
                 </Text>
@@ -290,7 +238,7 @@ function Bay({
               <View />
             )}
             {flag && needs > 0 ? (
-              <View style={[styles.mark, { backgroundColor: `${theme.background}CC` }]}>
+              <View style={mark}>
                 {flag.late > 0 ? (
                   <Pulse color={theme.destructive} size={7} />
                 ) : (
@@ -302,210 +250,62 @@ function Bay({
                     : `${needs} due soon`}
                 </Text>
               </View>
-            ) : null}
-          </View>
-
-          {revealed ? null : (
-            <>
-              {/* Lights out until the strip light catches. */}
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    backgroundColor: theme.scrim,
-                    opacity: light.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-                  },
-                ]}
-              />
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    transform: [
-                      {
-                        translateY: door.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0, -height],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              >
-                <Door width={stage} height={height} number={index + 1} />
-              </Animated.View>
-            </>
-          )}
-        </BayStage>
-
-        {/*
-         * Who it is and where it stands, in two lines: the name with its paint, then the reading
-         * and the spend as figures — no labels, the units say what they are. The whole card is
-         * the way in; it gives under the thumb.
-         */}
-        <View style={styles.info}>
-          <View style={styles.nameRow}>
-            {photo && vehicle.make ? (
-              // Round (user asked): logo.dev's squares, filling the coin edge to edge, clipped to it.
-              <View
-                style={[
-                  styles.logo,
-                  { backgroundColor: theme.cardRaised, borderColor: theme.border },
-                ]}
-              >
-                <BrandLogo make={vehicle.make} size={LOGO} />
-              </View>
-            ) : null}
-            <Text numberOfLines={1} style={[styles.name, { color: theme.foreground }]}>
-              {vehicle.displayName}
-            </Text>
-            {swatch ? (
-              <View
-                style={[styles.swatch, { backgroundColor: swatch, borderColor: theme.hairline }]}
-              />
-            ) : null}
-          </View>
-          {/*
-           * The two running figures on their panel, as before — an icon says which is which, not
-           * a label, and the reading is a plain figure, not a drum.
-           */}
-          <View style={[styles.readings, { backgroundColor: `${theme.muted}99` }]}>
-            <View style={styles.reading}>
-              <Ionicons name="speedometer-outline" size={15} color={theme.mutedForeground} />
-              {vehicle.currentOdometer !== null ? (
-                <View style={styles.readingLine}>
-                  <Text
-                    numberOfLines={1}
-                    style={[figure, styles.readingValue, { color: theme.foreground }]}
-                  >
-                    {Math.round(vehicle.currentOdometer).toLocaleString()}
-                  </Text>
-                  <Text style={[styles.readingUnit, { color: theme.mutedForeground }]}>{unit}</Text>
-                </View>
-              ) : (
-                <Text style={[figure, styles.readingValue, { color: theme.mutedForeground }]}>
-                  —
-                </Text>
-              )}
-            </View>
-            <View style={[styles.divider, { backgroundColor: theme.border }]} />
-            <View style={styles.reading}>
-              <Ionicons name="wallet-outline" size={15} color={theme.mutedForeground} />
-              {spent === undefined ? (
-                <Skeleton width={64} height={15} />
-              ) : (
+            ) : note ? (
+              <View style={mark}>
                 <Text
                   numberOfLines={1}
-                  style={[
-                    figure,
-                    styles.readingValue,
-                    { color: spent ? theme.foreground : theme.mutedForeground },
-                  ]}
+                  style={[typeScale.caption, styles.markText, { color: theme.mutedForeground }]}
                 >
-                  {spent ? formatMoney(spent, true) : '—'}
+                  {note}
                 </Text>
-              )}
-            </View>
+              </View>
+            ) : null}
           </View>
+        </BayStage>
+      }
+      // The reading on its chip, an icon saying which it is; the spend is the card's one figure.
+      chips={
+        <View style={[styles.chip, { backgroundColor: theme.muted }]}>
+          <Ionicons name="speedometer-outline" size={13} color={theme.mutedForeground} />
+          <Text
+            numberOfLines={1}
+            style={[figure, styles.chipValue, { color: theme.mutedForeground }]}
+          >
+            {reading !== null ? Math.round(reading).toLocaleString() : '—'}
+          </Text>
+          {reading !== null ? (
+            <Text style={[styles.chipUnit, { color: theme.mutedForeground }]}>{unit}</Text>
+          ) : null}
         </View>
-      </PressableScale>
-    </Animated.View>
+      }
+      value={
+        spent === undefined ? (
+          <Skeleton width={64} height={16} />
+        ) : (
+          <View style={styles.spendLine}>
+            <Ionicons name="wallet-outline" size={15} color={theme.mutedForeground} />
+            <Text
+              numberOfLines={1}
+              style={[figure, styles.spend, { color: theme.mutedForeground }]}
+            >
+              {spent ? spentFigure(spent) : '—'}
+            </Text>
+          </View>
+        )
+      }
+    />
   );
 }
 
-const SLAT = 11;
-/** The make's coin beside the name. */
-const LOGO = 26;
-
-/**
- * The roller door: slats with a lit edge and a shadowed one, the bottom rail and its handle, the
- * bay's number stencilled across it.
- */
-function Door({ width, height, number }: { width: number; height: number; number: number }) {
-  const theme = useTheme();
-  const slats = Array.from({ length: Math.ceil(height / SLAT) }, (_, i) => i * SLAT);
+/** A ticket before its vehicle arrives. */
+export function VehicleTicketSkeleton({ width }: { width: number }) {
+  const stage = width - TICKET_PAD * 2;
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.muted }]}>
-      <Svg width={width} height={height}>
-        {slats.map((y) => (
-          <Fragment key={y}>
-            <Line x1={0} x2={width} y1={y + 0.5} y2={y + 0.5} stroke={theme.rim} strokeWidth={1} />
-            <Line
-              x1={0}
-              x2={width}
-              y1={y + SLAT - 1}
-              y2={y + SLAT - 1}
-              stroke={theme.border}
-              strokeWidth={2}
-            />
-          </Fragment>
-        ))}
-        <Rect y={height - 10} width={width} height={10} fill={theme.borderStrong} />
-        <Rect
-          x={width / 2 - 20}
-          y={height - 24}
-          width={40}
-          height={7}
-          rx={3.5}
-          fill={theme.borderStrong}
-        />
-      </Svg>
-      <View style={styles.stencil}>
-        <Text style={[figure, styles.stencilText, { color: theme.mutedForeground }]}>
-          BAY {pad(number)}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-/** Where you are in the row of bays: the number, and a copper thumb that slides with the swipe. */
-function Pager({
-  count,
-  page,
-  x,
-  snap,
-}: {
-  count: number;
-  page: number;
-  x: Animated.Value;
-  snap: number;
-}) {
-  const theme = useTheme();
-  const thumb = TRACK / count;
-  return (
-    <View
-      style={styles.pager}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Text style={[figure, styles.pagerFigure, { color: theme.foreground }]}>
-        {pad(page + 1)}
-        <Text style={{ color: theme.mutedForeground }}> / {pad(count)}</Text>
-      </Text>
-      <View style={[styles.track, { backgroundColor: theme.muted }]}>
-        <Animated.View
-          style={[
-            styles.thumb,
-            {
-              width: thumb,
-              backgroundColor: theme.primary,
-              transform: [
-                {
-                  translateX: x.interpolate({
-                    inputRange: [0, Math.max(1, (count - 1) * snap)],
-                    outputRange: [0, TRACK - thumb],
-                    extrapolate: 'clamp',
-                  }),
-                },
-              ],
-            },
-          ]}
-        />
-      </View>
-    </View>
+    <VehicleTicket
+      stage={<Skeleton height={Math.round(stage * STAGE)} style={leaf('lg', TICKET_PAD)} />}
+      chips={<Skeleton width={84} height={28} radius={radius.sm} />}
+      value={<Skeleton width={64} height={16} />}
+    />
   );
 }
 
@@ -550,18 +350,8 @@ export function EmptyBay({ onAdd }: { onAdd: () => void }) {
 
 /** The showroom before the vehicles arrive: one bay's shape, waiting. */
 export function ShowroomSkeleton() {
-  const theme = useTheme();
-  const { width: screen } = useWindowDimensions();
-  const width = screen - PAGE * 2;
-  return (
-    <View style={[styles.card, bayCard(theme)]}>
-      <Skeleton height={Math.round(width * STAGE)} style={leaf('lg', BEZEL)} />
-      <View style={styles.info}>
-        <Skeleton width="50%" height={17} />
-        <Skeleton height={40} radius={radius.lg} />
-      </View>
-    </View>
-  );
+  const { width } = useWindowDimensions();
+  return <VehicleTicketSkeleton width={width - PAGE * 2} />;
 }
 
 /**
@@ -579,7 +369,7 @@ export const bayCard = (theme: Theme) =>
       };
 
 const styles = StyleSheet.create({
-  rail: { gap: GAP, paddingHorizontal: PAGE, paddingVertical: SHADOW_ROOM },
+  rail: { gap: GAP, paddingHorizontal: PAGE, paddingBottom: TICKET_DROP },
   card: { ...leaf('lg'), padding: BEZEL, gap: 2 },
   // The card's leaf less its bezel: the stage's corners run with the card's.
   stage: { ...leaf('lg', BEZEL), overflow: 'hidden' },
@@ -602,13 +392,6 @@ const styles = StyleSheet.create({
   },
   markText: { fontWeight: '600' },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  stencil: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingBottom: 12,
-  },
-  stencilText: { fontSize: 20, fontWeight: '700', letterSpacing: 6, opacity: 0.55 },
   info: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 6, gap: 10 },
   emptyInfo: {
     alignItems: 'center',
@@ -616,36 +399,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: 14,
   },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  logo: {
-    width: LOGO,
-    height: LOGO,
-    borderRadius: LOGO / 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  name: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '700', letterSpacing: -0.35 },
-  swatch: { width: 9, height: 9, borderRadius: 5, borderWidth: 1 },
-  readings: { flexDirection: 'row', ...leaf('sm') },
-  reading: {
-    flex: 1,
-    minWidth: 0,
+  chip: {
+    flexShrink: 1,
+    height: 28,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    gap: 4,
+    paddingHorizontal: 7,
+    borderRadius: radius.sm,
   },
-  // The figure and its unit side by side, not nested: a nested text is dressed apart on a phone.
-  readingLine: { flexShrink: 1, flexDirection: 'row', alignItems: 'baseline', gap: 4 },
-  readingValue: { flexShrink: 1, fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  readingUnit: { fontSize: 11.5, lineHeight: 20, fontWeight: '500' },
-  divider: { width: StyleSheet.hairlineWidth, marginVertical: 8 },
-  pagerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pager: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  pagerFigure: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
-  track: { width: TRACK, height: 3, borderRadius: 2, overflow: 'hidden' },
-  thumb: { height: 3, borderRadius: 2 },
+  chipValue: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  chipUnit: { fontSize: 10.5, lineHeight: 16, fontWeight: '500' },
+  // An icon says what the figure is, as on the reading's chip.
+  spendLine: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  spend: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '700' },
+  seeAll: { alignItems: 'flex-end' },
 });

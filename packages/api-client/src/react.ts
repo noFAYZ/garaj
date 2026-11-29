@@ -16,6 +16,8 @@ import type {
   PlanPrices,
   PlanState,
   FuelPrices,
+  PumpCountry,
+  PumpPrices,
   MonthlySpend,
   Dashboard,
   DueItem,
@@ -137,6 +139,8 @@ export const queryKeys = {
   taskBuckets: () => ['tasks', 'buckets'] as const,
 
   dashboard: () => ['dashboard'] as const,
+  pumpCountries: () => ['pump-prices'] as const,
+  pumpPrices: (country: string) => ['pump-prices', country] as const,
   search: (query: string, filters?: Record<string, unknown>) =>
     ['search', query, filters ?? {}] as const,
   health: (vehicleId: string) => ['vehicles', vehicleId, 'health'] as const,
@@ -463,6 +467,28 @@ export function dashboardQuery(
   options?: Options<Dashboard>,
 ): QueryConfig<Dashboard> {
   return { queryKey: queryKeys.dashboard(), queryFn: () => client.dashboard(), ...options };
+}
+
+/*
+ * Pump prices move weekly at the source and the API caches them six hours, so a phone asking
+ * more than every few hours only repeats itself.
+ */
+const PUMP_STALE = 3 * 60 * 60 * 1000;
+
+export function pumpCountriesQuery(client: ApiClient): QueryConfig<PumpCountry[]> {
+  return {
+    queryKey: queryKeys.pumpCountries(),
+    queryFn: () => client.pumpPrices.countries(),
+    staleTime: PUMP_STALE,
+  };
+}
+
+export function pumpPricesQuery(client: ApiClient, country: string): QueryConfig<PumpPrices> {
+  return {
+    queryKey: queryKeys.pumpPrices(country),
+    queryFn: () => client.pumpPrices.get(country),
+    staleTime: PUMP_STALE,
+  };
 }
 
 export function searchQuery(

@@ -33,6 +33,7 @@ import {
 } from '@/components/dash';
 import { useDockSpace } from '@/components/dock';
 import { NotificationBell } from '@/components/notification-bell';
+import { PumpStrip } from '@/components/pump-prices';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { bayCard, EmptyBay, Showroom, ShowroomSkeleton, type BayFlag } from '@/components/showroom';
 import { LedgerMonth, LedgerRow } from '@/components/timeline';
@@ -43,7 +44,6 @@ import { api } from '@/lib/api';
 import { jobEmoji } from '@/lib/emoji';
 import { ledgerDate } from '@/lib/ledger';
 import { compactMoney, formatDistance, formatMoney, humanise, pad } from '@/lib/format';
-import { SectionHeading } from '@/lib/instrument';
 import {
   ease,
   Gauge,
@@ -215,10 +215,7 @@ export default function GarageScreen() {
              * the end of the row it will join.
              */}
             <Rise index={4} style={styles.section}>
-              <SectionHeading
-                title="Garages"
-                count={garages.isPending ? undefined : garageList.length}
-              />
+              <HomeHeading title="Garages" />
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -514,6 +511,7 @@ function GarageDash({
           </PressableScale>
         ) : null}
       </DashRows>
+      <PumpStrip />
     </DashCard>
   );
 }
@@ -1055,6 +1053,20 @@ function NewGarageTile({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** A section's name on Home (user, 2026-11-29): small, upper case, quiet, and no count. */
+function HomeHeading({ title }: { title: string }) {
+  const theme = useTheme();
+  return (
+    <Text
+      accessibilityRole="header"
+      numberOfLines={1}
+      style={[typeScale.overline, { color: theme.mutedForeground }]}
+    >
+      {title}
+    </Text>
+  );
+}
+
 /**
  * Recent activity as the logbook it is — the vehicle Logs' own parts, so an entry looks the same
  * wherever it is read. On this page every entry can be a different vehicle, so the vehicle leads
@@ -1066,7 +1078,7 @@ function RecentActivity({ data }: { data: Dashboard }) {
   let row = 0;
   return (
     <>
-      <SectionHeading title="Recent activity" />
+      <HomeHeading title="Recent activity" />
       <View>
         {months.map((group) => (
           <View key={group.key} style={styles.activityMonth}>
@@ -1115,7 +1127,8 @@ function RecentActivity({ data }: { data: Dashboard }) {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: PAGE, gap: spacing.xl },
+  // More room between sections (user, 2026-11-29).
+  page: { paddingHorizontal: PAGE, gap: spacing.xxl + spacing.sm },
   section: { gap: spacing.md },
   topBar: {
     flexDirection: 'row',
@@ -1126,7 +1139,7 @@ const styles = StyleSheet.create({
   },
   hello: { flex: 1, minWidth: 0, textAlign: 'center' },
   helloWords: { fontSize: 16, lineHeight: 21, fontWeight: '700', letterSpacing: -0.3 },
-  heroGap: { paddingTop: 18 },
+  heroGap: { paddingTop: 2 },
   rowSkeleton: {
     flexDirection: 'row',
     alignItems: 'center',
