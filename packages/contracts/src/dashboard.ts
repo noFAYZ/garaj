@@ -97,6 +97,8 @@ export const PumpPrice = Type.Object({
   currency: Type.String(),
   /** `liter`, `gallon` or `kg`. */
   unit: Type.String(),
+  /** The move since the feed's previous figure, in the same money; null where it has none. */
+  change: Type.Optional(Nullable(Type.Number())),
 });
 export type PumpPrice = Static<typeof PumpPrice>;
 

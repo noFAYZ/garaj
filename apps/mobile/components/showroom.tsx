@@ -230,7 +230,12 @@ export function VehicleTicketCard({
           <View style={styles.marks}>
             {vehicle.status !== 'ACTIVE' ? (
               <View style={mark}>
-                <Text style={[typeScale.overline, { fontSize: 10, color: theme.mutedForeground }]}>
+                <Text
+                  style={[
+                    typeScale.overline,
+                    { fontSize: 10, letterSpacing: 0.4, color: theme.mutedForeground },
+                  ]}
+                >
                   {humanise(vehicle.status)}
                 </Text>
               </View>

@@ -5,6 +5,8 @@ import {
   StyleSheet,
   Text,
   View,
+  type AccessibilityActionEvent,
+  type AccessibilityActionInfo,
   type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
@@ -458,17 +460,136 @@ const KEY_RING = 9;
 export const TICKET_DROP = KEY / 2;
 /** The shoulders' rounding, where the foot rises into the notch. */
 const FILLET = 30;
-/** The foot's middle, kept clear for the notch at the height of the chips. */
-const NOTCH_ROOM = 2 * (KEY / 2 + KEY_RING - 1);
+/** The foot's middle kept clear for the notch, at the height of what sits along it. */
+const notchRoom = (span: number, tall: number) => 2 * (span + tall / 2 + KEY_RING - 1);
+
+/**
+ * A card whose foot is cut by a round notch holding a disc — the vehicle ticket's shell, and Home's
+ * hero (user asked, 2026-11-29). One path, measured on layout, so the notch is a real hole: the
+ * backdrop shows through it. Along the foot, `left` and `right` either side of the notch.
+ *
+ * The disc is the press with `onDisc`; otherwise it only says what the card's `onPress` does.
+ */
+export function NotchCard({
+  children,
+  left,
+  right,
+  disc,
+  discWidth = KEY,
+  discHeight = KEY,
+  onDisc,
+  discLabel,
+  onPress,
+  accessibilityLabel,
+  accessibilityActions,
+  onAccessibilityAction,
+  style,
+}: {
+  children: ReactNode;
+  left?: ReactNode;
+  right?: ReactNode;
+  /** What the disc holds. */
+  disc: ReactNode;
+  /** Wider than tall makes the disc a pill, and the notch a stadium round it. */
+  discWidth?: number;
+  /** Its height; the notch keeps its ring and shoulders round whatever size it is. */
+  discHeight?: number;
+  onDisc?: () => void;
+  discLabel?: string;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+  accessibilityActions?: AccessibilityActionInfo[];
+  onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useTheme();
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const measure = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
+  };
+  // Half the pill's straight run: the notch's two round ends stand this far either side of centre.
+  const span = Math.max(0, (discWidth - discHeight) / 2);
+  const face = [
+    styles.key,
+    {
+      width: discWidth,
+      height: discHeight,
+      borderRadius: discHeight / 2,
+      backgroundColor: theme.foreground,
+    },
+  ];
+  const body = (
+    <>
+      {size ? (
+        <Svg
+          pointerEvents="none"
+          width={size.width}
+          height={size.height}
+          style={StyleSheet.absoluteFill}
+        >
+          <Path
+            d={ticketPath(size.width, size.height, span, discHeight)}
+            fill={theme.dark ? theme.card : theme.cardRaised}
+            stroke={theme.hairline}
+            strokeWidth={1}
+          />
+        </Svg>
+      ) : null}
+      {children}
+      <View style={[styles.notchFoot, { gap: notchRoom(span, discHeight) }]}>
+        <View style={styles.footLeft}>{left}</View>
+        <View style={styles.footRight}>{right}</View>
+      </View>
+      {/*
+       * Centred by a full-width row, not `left: '50%'`: Yoga takes that percentage of the card's
+       * width less its padding, which put the disc a padding left of the notch on Android.
+       */}
+      <View pointerEvents="box-none" style={[styles.keyRow, { bottom: -discHeight / 2 }]}>
+        {onDisc ? (
+          <PressableScale
+            onPress={onDisc}
+            accessibilityRole="button"
+            accessibilityLabel={discLabel}
+            hitSlop={6}
+            scaleTo={0.92}
+            style={face}
+          >
+            {disc}
+          </PressableScale>
+        ) : (
+          <View pointerEvents="none" accessibilityElementsHidden style={face}>
+            {disc}
+          </View>
+        )}
+      </View>
+    </>
+  );
+  return onPress ? (
+    <PressableScale
+      onPress={onPress}
+      onLayout={measure}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
+      scaleTo={0.985}
+      style={style}
+    >
+      {body}
+    </PressableScale>
+  ) : (
+    <View onLayout={measure} style={style}>
+      {body}
+    </View>
+  );
+}
 
 /**
  * A vehicle's card, on Home and the Vehicles tab (user asked, 2026-11-29, after a rental app's
  * card): the make's badge on a round coin beside the name, a heart in the corner, the vehicle on
  * the card's own ground, chips along the foot on the left and one figure on the right — both
- * quiet — and between them a round ink key sat in a notch cut out of the card.
- *
- * The card is one path, measured on layout, so the notch is a real hole: the backdrop shows
- * through it. The whole card is the press; the key only says so.
+ * quiet — and between them the ink ↗ in the notch. The whole card is the press.
  */
 export function VehicleTicket({
   vehicleId,
@@ -495,28 +616,23 @@ export function VehicleTicket({
   const theme = useTheme();
   const hearted = useFavourite(vehicleId);
   const heartLabel = hearted ? 'Remove from favourites' : 'Add to favourites';
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const measure = (event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
-    setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
-  };
-  const body = (
-    <>
-      {size ? (
-        <Svg
-          pointerEvents="none"
-          width={size.width}
-          height={size.height}
-          style={StyleSheet.absoluteFill}
-        >
-          <Path
-            d={ticketPath(size.width, size.height)}
-            fill={theme.dark ? theme.card : theme.cardRaised}
-            stroke={theme.hairline}
-            strokeWidth={1}
-          />
-        </Svg>
-      ) : null}
+  return (
+    <NotchCard
+      style={styles.ticket}
+      left={chips}
+      right={value}
+      // Ionicons has no diagonal arrow: the forward one, turned up to point out of the card.
+      disc={
+        <Ionicons name="arrow-forward" size={21} color={theme.background} style={styles.arrow} />
+      }
+      onPress={onPress}
+      accessibilityLabel={accessibilityLabel}
+      // The card is one button to a screen reader, so the heart inside it is one of its actions.
+      accessibilityActions={vehicleId ? [{ name: 'favourite', label: heartLabel }] : undefined}
+      onAccessibilityAction={() => {
+        if (vehicleId) toggleFavourite(vehicleId);
+      }}
+    >
       <View style={styles.ticketHead}>
         {coin ? (
           // Round (user asked): logo.dev's squares, filling the coin edge to edge, clipped to it.
@@ -552,61 +668,26 @@ export function VehicleTicket({
         ) : null}
       </View>
       {stage}
-      <View style={styles.ticketFoot}>
-        <View style={styles.ticketChips}>{chips}</View>
-        <View style={styles.ticketValue}>{value}</View>
-      </View>
-      {/*
-       * Centred by a full-width row, not `left: '50%'`: Yoga takes that percentage of the card's
-       * width less its padding, which put the key a padding left of the notch on Android.
-       */}
-      <View pointerEvents="none" accessibilityElementsHidden style={styles.keyRow}>
-        <View style={[styles.key, { backgroundColor: theme.foreground }]}>
-          {/* Ionicons has no diagonal arrow: the forward one, turned up to point out of the card. */}
-          <Ionicons name="arrow-forward" size={21} color={theme.background} style={styles.arrow} />
-        </View>
-      </View>
-    </>
-  );
-  return onPress ? (
-    <PressableScale
-      onPress={onPress}
-      onLayout={measure}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      // The card is one button to a screen reader, so the heart inside it is one of its actions.
-      accessibilityActions={vehicleId ? [{ name: 'favourite', label: heartLabel }] : undefined}
-      onAccessibilityAction={() => {
-        if (vehicleId) toggleFavourite(vehicleId);
-      }}
-      scaleTo={0.985}
-      style={styles.ticket}
-    >
-      {body}
-    </PressableScale>
-  ) : (
-    <View onLayout={measure} style={styles.ticket}>
-      {body}
-    </View>
+    </NotchCard>
   );
 }
 
 const COIN = 32;
 
 /**
- * The ticket's outline: even corners, and the foot cut by a round notch round the key, its two
- * shoulders rounded where they meet the foot. Drawn half the edge's width in, so the edge shows
- * whole.
+ * The ticket's outline: even corners, and the foot cut by a notch round the disc — round, or a
+ * stadium `span` either side of centre for a pill — its two shoulders rounded where they meet the
+ * foot. Drawn half the edge's width in, so the edge shows whole.
  */
-function ticketPath(width: number, height: number): string {
+function ticketPath(width: number, height: number, span = 0, tall = KEY): string {
   const s = 0.5;
   const R = CARD.lg;
-  const r = KEY / 2 + KEY_RING;
+  const r = tall / 2 + KEY_RING;
   const f = FILLET;
   const cx = width / 2;
   const foot = height - s;
   // How far above the foot the notch's centre is: the key's centre.
-  const e = KEY / 2 - TICKET_DROP;
+  const e = 0;
   const cy = foot - e;
   // A shoulder is a circle on the foot that touches the notch's circle from outside.
   const dx = Math.sqrt((r + f) ** 2 - (e - f) ** 2);
@@ -619,10 +700,13 @@ function ticketPath(width: number, height: number): string {
     `A ${R} ${R} 0 0 1 ${width - s} ${s + R}`,
     `V ${foot - R}`,
     `A ${R} ${R} 0 0 1 ${width - s - R} ${foot}`,
-    `H ${cx + dx}`,
-    `A ${f} ${f} 0 0 1 ${cx + tx} ${ty}`,
-    `A ${r} ${r} 0 ${e > f ? 1 : 0} 0 ${cx - tx} ${ty}`,
-    `A ${f} ${f} 0 0 1 ${cx - dx} ${foot}`,
+    `H ${cx + span + dx}`,
+    `A ${f} ${f} 0 0 1 ${cx + span + tx} ${ty}`,
+    // Each end over its top, the straight run between: each arc is under half a turn.
+    `A ${r} ${r} 0 0 0 ${cx + span} ${cy - r}`,
+    `H ${cx - span}`,
+    `A ${r} ${r} 0 0 0 ${cx - span - tx} ${ty}`,
+    `A ${f} ${f} 0 0 1 ${cx - span - dx} ${foot}`,
     `H ${s + R}`,
     `A ${R} ${R} 0 0 1 ${s} ${foot - R}`,
     `V ${s + R}`,
@@ -650,9 +734,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ticketFoot: { minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: NOTCH_ROOM },
-  ticketChips: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ticketValue: {
+  notchFoot: { minHeight: 28, flexDirection: 'row', alignItems: 'center' },
+  footLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  footRight: {
     flex: 1,
     minWidth: 0,
     flexDirection: 'row',
@@ -660,11 +744,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   arrow: { transform: [{ rotate: '-45deg' }] },
-  keyRow: { position: 'absolute', left: 0, right: 0, bottom: -TICKET_DROP, alignItems: 'center' },
+  keyRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   key: {
-    width: KEY,
-    height: KEY,
-    borderRadius: KEY / 2,
+    flexDirection: 'row',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -365,7 +365,15 @@ export function AddSheet({
     });
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      onRequestClose={dismiss}
+      statusBarTranslucent
+      // Under the navigation bar too, so the dim reaches the foot; the sheet pads for the bar.
+      navigationBarTranslucent
+    >
       {/*
        * The sheet lifts with the keyboard. Without this the quick entry inside it is typed at
        * blind — the odometer is the first field, and on a short phone the keyboard covers the

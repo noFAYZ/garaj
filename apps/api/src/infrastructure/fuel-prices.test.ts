@@ -18,6 +18,7 @@ describe('parseFuelFeed', () => {
           lpg: 294.07,
           cng: null,
         },
+        price_changes: { gasoline: -10, diesel: -11.004001, lpg: 0 },
         fetched_at: '2026-11-28T20:17:49+03:00',
         is_excluded: false,
       },
@@ -40,16 +41,16 @@ describe('parseFuelFeed', () => {
     expect(pk.name).toBe('Pakistan');
     expect(pk.fetchedAt).toBe('2026-11-28T17:17:49.000Z');
     expect(pk.prices).toEqual([
-      { grade: 'gasoline', price: 312, currency: 'PKR', unit: 'liter' },
-      { grade: 'gasoline_premium', price: 399, currency: 'PKR', unit: 'liter' },
-      { grade: 'diesel', price: 346, currency: 'PKR', unit: 'liter' },
-      { grade: 'lpg', price: 294.07, currency: 'PKR', unit: 'kg' },
+      { grade: 'gasoline', price: 312, currency: 'PKR', unit: 'liter', change: -10 },
+      { grade: 'gasoline_premium', price: 399, currency: 'PKR', unit: 'liter', change: null },
+      { grade: 'diesel', price: 346, currency: 'PKR', unit: 'liter', change: -11.004 },
+      { grade: 'lpg', price: 294.07, currency: 'PKR', unit: 'kg', change: 0 },
     ]);
   });
 
   it('upper-cases the key, lets a grade override currency, and drops zero prices', () => {
     expect(table.get('CO')!.prices).toEqual([
-      { grade: 'diesel', price: 10.5, currency: 'USD', unit: 'gallon' },
+      { grade: 'diesel', price: 10.5, currency: 'USD', unit: 'gallon', change: null },
     ]);
   });
 

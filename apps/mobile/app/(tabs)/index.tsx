@@ -21,7 +21,6 @@ import { dueGauge, groupByMonth, spanOfDays } from '@vehicle-os/ui';
 import { BrandLogo } from '@/components/brand-logo';
 import {
   DashAction,
-  DashCard,
   DashCell,
   DashCellSkeleton,
   DashReading,
@@ -33,7 +32,8 @@ import {
 } from '@/components/dash';
 import { useDockSpace } from '@/components/dock';
 import { NotificationBell } from '@/components/notification-bell';
-import { PumpStrip } from '@/components/pump-prices';
+import { NotchCard } from '@/components/bay-stage';
+import { usePumpFoot } from '@/components/pump-prices';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { bayCard, EmptyBay, Showroom, ShowroomSkeleton, type BayFlag } from '@/components/showroom';
 import { LedgerMonth, LedgerRow } from '@/components/timeline';
@@ -53,11 +53,13 @@ import {
   useReduceMotion,
   useScrollY,
 } from '@/lib/motion';
-import { figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
+import { CARD, figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button, Empty, Face, Skeleton } from '@/lib/ui';
 import { useProfile } from '@/lib/vehicle-units';
 
 const PAGE = spacing.lg;
+/** Small capitals on Home, set close (user asked): the type scale's overline tracks them wide. */
+const TIGHT = 0.4;
 
 /** Pull to rev: iOS overscrolls past the top, so the pull can drive a tachometer. */
 const REV = Platform.OS === 'ios';
@@ -293,6 +295,22 @@ function Greeting({ name }: { name: string }) {
  * tone, and the one thing to do about it. Three show; the rest wait behind "more". With nothing
  * waiting, one row says so and offers to plan a reminder.
  */
+/*
+ * Home's hero is a notched card like the vehicle tickets (user asked, 2026-11-29): even corners,
+ * today's pump prices along its foot either side of the disc. Its tiles get even corners too —
+ * every corner named, since the dash's own leaf corners would otherwise win over a plain radius.
+ * The vehicle page's dash keeps its leaf.
+ */
+const even = (radius: number) =>
+  ({
+    borderTopLeftRadius: radius,
+    borderTopRightRadius: radius,
+    borderBottomRightRadius: radius,
+    borderBottomLeftRadius: radius,
+    borderCurve: 'continuous',
+  }) as const;
+const TILE = even(CARD.sm);
+
 function GarageDash({
   data,
   vehicles,
@@ -308,10 +326,20 @@ function GarageDash({
   const router = useRouter();
   const narrow = useWindowDimensions().width < 360;
   const [open, setOpen] = useState(false);
+  const pump = usePumpFoot();
 
   if (!data) {
     return (
-      <DashCard>
+      <NotchCard
+        style={styles.hero}
+        left={pump.left}
+        right={pump.right}
+        disc={pump.disc}
+        discWidth={pump.discWidth}
+        discHeight={pump.discHeight}
+        onDisc={pump.open}
+        discLabel={pump.said}
+      >
         <DashReadings>
           <View style={styles.fleetSlot}>
             <View style={styles.fleet}>
@@ -322,8 +350,8 @@ function GarageDash({
               </View>
             </View>
           </View>
-          <DashCellSkeleton label="Worth" />
-          <DashCellSkeleton label="Spent" />
+          <DashCellSkeleton label="Worth" style={TILE} />
+          <DashCellSkeleton label="Spent" style={TILE} />
         </DashReadings>
         <DashRows>
           <View style={styles.rowSkeleton}>
@@ -331,7 +359,7 @@ function GarageDash({
             <Skeleton width="48%" height={12} />
           </View>
         </DashRows>
-      </DashCard>
+      </NotchCard>
     );
   }
 
@@ -355,7 +383,16 @@ function GarageDash({
   const plural = vehicles.length === 1 ? 'vehicle' : 'vehicles';
 
   return (
-    <DashCard>
+    <NotchCard
+      style={styles.hero}
+      left={pump.left}
+      right={pump.right}
+      disc={pump.disc}
+      discWidth={pump.discWidth}
+      discHeight={pump.discHeight}
+      onDisc={pump.open}
+      discLabel={pump.said}
+    >
       <DashReadings>
         {/*
          * The fleet, the dash's lead: no tile, a figure a size up from the rest, and each vehicle's
@@ -389,6 +426,7 @@ function GarageDash({
           </PressableScale>
         </Rise>
         <DashCell
+          style={TILE}
           icon="pricetag-outline"
           label="Worth"
           said={`Worth ${worth ? compactMoney(worth.amountMinor, worth.currency) : 'not known'}`}
@@ -412,6 +450,7 @@ function GarageDash({
           </DashReading>
         </DashCell>
         <DashCell
+          style={TILE}
           icon="wallet-outline"
           label="Spent"
           said={`Spent ${currency ? compactMoney(total, currency) : 'nothing'} to run${month && month.amountMinor > 0 ? `, ${compactMoney(month.amountMinor, month.currency)} of it this month` : ''}`}
@@ -511,8 +550,7 @@ function GarageDash({
           </PressableScale>
         ) : null}
       </DashRows>
-      <PumpStrip />
-    </DashCard>
+    </NotchCard>
   );
 }
 
@@ -794,7 +832,9 @@ function RevMeter({ y, refreshing, top }: { y: Animated.Value; refreshing: boole
       >
         <Text style={[figure, styles.revUnit, { color: theme.mutedForeground }]}>×1000</Text>
       </Gauge>
-      <Text style={[typeScale.overline, styles.revWord, { color: theme.mutedForeground }]}>
+      <Text
+        style={[typeScale.overline, styles.tight, styles.revWord, { color: theme.mutedForeground }]}
+      >
         {refreshing ? 'Revving' : 'Pull to rev'}
       </Text>
     </Animated.View>
@@ -1060,7 +1100,7 @@ function HomeHeading({ title }: { title: string }) {
     <Text
       accessibilityRole="header"
       numberOfLines={1}
-      style={[typeScale.overline, { color: theme.mutedForeground }]}
+      style={[typeScale.overline, styles.tight, { color: theme.mutedForeground }]}
     >
       {title}
     </Text>
@@ -1140,6 +1180,7 @@ const styles = StyleSheet.create({
   hello: { flex: 1, minWidth: 0, textAlign: 'center' },
   helloWords: { fontSize: 16, lineHeight: 21, fontWeight: '700', letterSpacing: -0.3 },
   heroGap: { paddingTop: 2 },
+  hero: { paddingBottom: 12, gap: 8 },
   rowSkeleton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1176,6 +1217,7 @@ const styles = StyleSheet.create({
   rev: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   revUnit: { fontSize: 8, lineHeight: 10, fontWeight: '600' },
   revWord: { fontSize: 9, lineHeight: 11, marginTop: -6 },
+  tight: { letterSpacing: TIGHT },
 
   rail: { gap: spacing.md, paddingHorizontal: PAGE, paddingVertical: 2 },
   activityMonth: { gap: spacing.sm, marginBottom: spacing.md },
@@ -1205,7 +1247,7 @@ const styles = StyleSheet.create({
   bayLine: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 2 },
   parking: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   overflow: { fontSize: 14, fontWeight: '600', marginBottom: 8 },
-  bayNumber: { fontSize: 9, fontWeight: '600', letterSpacing: 1, marginTop: 2 },
+  bayNumber: { fontSize: 9, fontWeight: '600', letterSpacing: TIGHT, marginTop: 2 },
   flag: {
     position: 'absolute',
     right: 6,

@@ -162,10 +162,15 @@ const castAbove = (theme: Theme) => ({
  */
 /**
  * How far the dock stands off the screen's foot (user, 2026-11-29): Home's slab floats at least
- * clear of the safe area; the vehicle's row sits low, at most 8 up, into the home indicator's band.
+ * clear of the safe area; the vehicle's row sits low, at most 8 up, into a gesture bar's or the
+ * home indicator's band (inset up to ~34). Android's navigation buttons take a taller band (~48),
+ * and the row would sit under Back and Home there, so a band that tall is cleared in full.
  */
+const BUTTON_NAV = 40;
 const dockFoot = (keyAt: 'center' | 'end', inset: number) =>
-  keyAt === 'center' ? Math.max(inset, spacing.sm) : Math.min(inset, spacing.sm);
+  keyAt === 'center' || inset >= BUTTON_NAV
+    ? Math.max(inset, spacing.sm)
+    : Math.min(inset, spacing.sm);
 
 export function useDockSpace(keyAt: 'center' | 'end' = 'center'): number {
   const insets = useSafeAreaInsets();

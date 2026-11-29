@@ -2,7 +2,6 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Appearance, StyleSheet } from 'react-native';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import letterA from '@/assets/launch/letter-a.png';
 import letterALight from '@/assets/launch/letter-a-light.png';
 import letterG from '@/assets/launch/letter-G.png';
@@ -20,9 +19,11 @@ import { ease, useReduceMotion } from '@/lib/motion';
  * The launch: the native splash, brought to life. It opens on exactly the native splash's frame —
  * its ground, the tyre mark at the same size in the same place — so the hand-over cannot be seen.
  * Then the engine catches: the streaks are drawn in as the tyre winds back, and blast out as it
- * kicks forward; the mark settles into its place in the wordmark while the letters rise in from
- * G to j; and when the app behind is ready, the tyre drives off the way its streaks say it is
- * going — left — and the ground fades to the garage.
+ * kicks forward; the mark settles into its place in the wordmark
+ * while the letters rise in from G to j, and a road draws in under them. While the app behind is
+ * still getting ready, a light runs along that road. When it is ready, the tyre drives off the way
+ * its streaks say it is going — left — and the ground fades to the garage. No glow
+ * (user asked, 2026-11-29).
  *
  * Robust by construction: everything moves on the native driver, so a busy JS thread loading the
  * app behind cannot stutter it; the native splash is only let go once the first frame here is
@@ -67,8 +68,10 @@ const ART = {
     j2: letterJLight,
   },
 };
-/** The logo's own red, for the glow the rev throws behind the tyre. */
+/** The logo's own red, for the light that runs along the road while the app gets ready. */
 const RED = '#ED1C24';
+/** The road under the wordmark: its gap below the letters, and its light's share of its length. */
+const ROAD = { gap: 14, light: 0.28 };
 
 /** However long the app behind takes, the launch is never what is left on screen. */
 const MAX_MS = 6_000;
@@ -103,8 +106,11 @@ export function Launch({
   const [values] = useState(() => ({
     streak: new Animated.Value(1),
     tilt: new Animated.Value(0),
+    // Whole turns of the tyre, rolling left (anticlockwise): a wheelspin on the rev, on as it leaves.
+    spin: new Animated.Value(0),
     nudge: new Animated.Value(0),
-    glow: new Animated.Value(0),
+    road: new Animated.Value(0),
+    run: new Animated.Value(0),
     lock: new Animated.Value(0),
     drive: new Animated.Value(0),
     ground: new Animated.Value(1),
@@ -142,26 +148,30 @@ export function Launch({
         timing(values.tilt, -10, 180, ease.inOut),
         timing(values.nudge, 6, 180, ease.inOut),
       ]),
-      // The rev: streaks out past their length, the tyre kicking forward, a glow behind it.
       Animated.parallel([
-        timing(values.streak, 1.4, 200),
-        timing(values.tilt, 7, 200),
-        timing(values.nudge, -7, 200),
-        timing(values.glow, 1, 200),
-      ]),
-      // Into the wordmark: the mark settles into its place, the letters rise in from G to j.
-      Animated.parallel([
-        spring(values.streak, 1),
-        spring(values.tilt, 0),
-        spring(values.nudge, 0),
-        timing(values.glow, 0, 700, ease.standard),
-        spring(values.lock, 1, 9, 5),
         Animated.sequence([
-          Animated.delay(90),
-          Animated.stagger(
-            60,
-            values.letters.map((letter) => timing(letter, 1, 460)),
-          ),
+          // The rev: streaks out past their length, the tyre kicking forward.
+          Animated.parallel([
+            timing(values.streak, 1.4, 200),
+            timing(values.tilt, 7, 200),
+            timing(values.nudge, -7, 200),
+          ]),
+          // Into the wordmark: the mark settles into its place, the letters rise in from G to j,
+          // and the road draws in under them from the middle.
+          Animated.parallel([
+            spring(values.streak, 1),
+            spring(values.tilt, 0),
+            spring(values.nudge, 0),
+            spring(values.lock, 1, 9, 5),
+            Animated.sequence([
+              Animated.delay(90),
+              Animated.stagger(
+                60,
+                values.letters.map((letter) => timing(letter, 1, 460)),
+              ),
+            ]),
+            Animated.sequence([Animated.delay(260), timing(values.road, 1, 520)]),
+          ]),
         ]),
       ]),
     ]).start(() => setIntroDone(true));
@@ -193,19 +203,23 @@ export function Launch({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Waiting on the app: the streaks breathe, so a slow start reads as working, not frozen.
+  // Waiting on the app: the streaks breathe and a light runs along the road, so a slow start reads
+  // as working, not frozen.
   useEffect(() => {
     if (!introDone || ready || reduce) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        timing(values.streak, 1.14, 650, ease.inOut),
-        timing(values.streak, 1, 650, ease.inOut),
-      ]),
-    );
+    const loop = Animated.parallel([
+      Animated.loop(
+        Animated.sequence([
+          timing(values.streak, 1.14, 650, ease.inOut),
+          timing(values.streak, 1, 650, ease.inOut),
+        ]),
+      ),
+      Animated.loop(timing(values.run, 1, 1100, ease.inOut)),
+    ]);
     idle.current = loop;
     loop.start();
     return () => loop.stop();
-  }, [introDone, ready, reduce, values.streak]);
+  }, [introDone, ready, reduce, values.streak, values.run]);
 
   useEffect(() => {
     if (introDone && ready) setLeaving(true);
@@ -225,6 +239,7 @@ export function Launch({
         30,
         [...values.letters].reverse().map((letter) => timing(letter, 0, 220, ease.in)),
       ),
+      timing(values.road, 0, 220, ease.in),
       Animated.sequence([
         Animated.parallel([
           timing(values.drive, 12, 140),
@@ -247,6 +262,12 @@ export function Launch({
     values.lock.interpolate({ inputRange: [0, 1], outputRange: [0, dx] }),
     values.drive,
   );
+  // The tyre's turn: its rock on the rev and its whole turns, in degrees.
+  const turn = Animated.add(values.tilt, Animated.multiply(values.spin, 360)).interpolate({
+    inputRange: [-2000, 2000],
+    outputRange: ['-2000deg', '2000deg'],
+  });
+  const roadTop = lockupTop + LOCKUP.bottom * k + ROAD.gap;
 
   return (
     <Animated.View
@@ -297,6 +318,42 @@ export function Launch({
             );
           })}
 
+          {/*
+           * The road under the wordmark: drawn in from the middle as the letters land; while the
+           * app gets ready a red light runs along it, left to right, the way the scene flows.
+           */}
+          <Animated.View
+            style={[
+              styles.layer,
+              styles.road,
+              {
+                left: width / 2 - lockupWidth / 2,
+                top: roadTop,
+                width: lockupWidth,
+                backgroundColor: SYSTEM_DARK ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.1)',
+                opacity: values.road,
+                transform: [{ scaleX: values.road }],
+              },
+            ]}
+          >
+            <Animated.View
+              style={[
+                styles.roadLight,
+                {
+                  width: lockupWidth * ROAD.light,
+                  transform: [
+                    {
+                      translateX: values.run.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [-lockupWidth * ROAD.light, lockupWidth],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            />
+          </Animated.View>
+
           {/* The mark: the native splash's own, in its place, then on its way. */}
           <Animated.View
             style={[
@@ -321,37 +378,6 @@ export function Launch({
               },
             ]}
           >
-            <Animated.View
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  opacity: values.glow,
-                  transform: [
-                    {
-                      scale: values.glow.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.6, 1.15],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              <Svg width={MARK} height={MARK}>
-                <Defs>
-                  <RadialGradient id="launch-glow" cx="50%" cy="50%" r="50%">
-                    <Stop offset="0" stopColor={RED} stopOpacity={SYSTEM_DARK ? 0.42 : 0.24} />
-                    <Stop offset="1" stopColor={RED} stopOpacity={0} />
-                  </RadialGradient>
-                </Defs>
-                <Circle
-                  cx={(TYRE.x / CANVAS) * MARK}
-                  cy={(TYRE.y / CANVAS) * MARK}
-                  r={MARK * 0.36}
-                  fill="url(#launch-glow)"
-                />
-              </Svg>
-            </Animated.View>
             <Animated.Image
               source={streaks}
               fadeDuration={0}
@@ -375,15 +401,7 @@ export function Launch({
                 styles.full,
                 {
                   transformOrigin: `${(TYRE.x / CANVAS) * 100}% ${(TYRE.y / CANVAS) * 100}%`,
-                  transform: [
-                    { translateX: values.nudge },
-                    {
-                      rotate: values.tilt.interpolate({
-                        inputRange: [-90, 90],
-                        outputRange: ['-90deg', '90deg'],
-                      }),
-                    },
-                  ],
+                  transform: [{ translateX: values.nudge }, { rotate: turn }],
                 },
               ]}
             />
@@ -398,4 +416,6 @@ const styles = StyleSheet.create({
   launch: { zIndex: 1000, elevation: 1000 },
   layer: { position: 'absolute' },
   full: { width: '100%', height: '100%' },
+  road: { height: 2, borderRadius: 1, overflow: 'hidden' },
+  roadLight: { height: 2, borderRadius: 1, backgroundColor: RED },
 });

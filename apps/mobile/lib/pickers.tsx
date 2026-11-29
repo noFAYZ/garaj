@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Animated,
+  Easing,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -14,14 +16,97 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PressableScale } from './motion';
-import { lift, radius, rimmed, spacing, typeScale, useTheme } from './theme';
+import { ease, PressableScale, useReduceMotion } from './motion';
+import { figure, lift, radius, rimmed, spacing, typeScale, useTheme } from './theme';
 
 export interface MenuOption {
   readonly label: string;
   readonly icon: keyof typeof Ionicons.glyphMap;
   readonly destructive?: boolean;
   readonly onPress: () => void;
+}
+
+/**
+ * A sheet over a dimmed page. The dim fades in place while the sheet rises from the foot, and both
+ * leave the same way before it unmounts — the system's slide carried the dim up with the sheet, a
+ * dark block sliding in and snapping off (user: "glitchy"). Drawn under the status and navigation
+ * bars, so the dim reaches every edge. Under reduce motion it simply appears and goes.
+ *
+ * `children` is given `close`, which plays the leaving before calling `onClose`.
+ */
+function SheetFrame({
+  onClose,
+  children,
+}: {
+  onClose: () => void;
+  children: (close: () => void) => ReactNode;
+}) {
+  const theme = useTheme();
+  const reduce = useReduceMotion();
+  const { height } = useWindowDimensions();
+  const [shown] = useState(() => new Animated.Value(reduce ? 1 : 0));
+  const leaving = useRef(false);
+
+  useEffect(() => {
+    if (reduce) return;
+    const rise = Animated.timing(shown, {
+      toValue: 1,
+      duration: 300,
+      easing: ease.out,
+      useNativeDriver: true,
+    });
+    rise.start();
+    return () => rise.stop();
+  }, [shown, reduce]);
+
+  const close = () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    if (reduce) return onClose();
+    Animated.timing(shown, {
+      toValue: 0,
+      duration: 200,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => onClose());
+  };
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      onRequestClose={close}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim, opacity: shown }]}
+      />
+      <Pressable
+        onPress={close}
+        accessibilityRole="button"
+        accessibilityLabel="Close"
+        style={{ flex: 1, justifyContent: 'flex-end' }}
+      >
+        {/* Lifts with the keyboard, for a sheet that holds a field. */}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <Animated.View
+            style={{
+              transform: [
+                {
+                  translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }),
+                },
+              ],
+            }}
+          >
+            {children(close)}
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </Pressable>
+    </Modal>
+  );
 }
 
 /**
@@ -45,114 +130,104 @@ export function MenuSheet({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel="Close"
-        style={{ flex: 1, backgroundColor: theme.scrim, justifyContent: 'flex-end' }}
-      >
-        {/* Lifts with the keyboard, for a sheet that holds a field. */}
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <Pressable
-            onPress={(event) => event.stopPropagation()}
-            style={[
-              {
-                backgroundColor: theme.popover,
-                borderTopLeftRadius: radius.xxxl + 4,
-                borderTopRightRadius: radius.xxxl + 4,
-                borderBottomWidth: 0,
-                paddingTop: spacing.sm + 2,
-                paddingHorizontal: spacing.lg,
-                paddingBottom: insets.bottom + spacing.lg,
-                gap: spacing.md,
-              },
-              rimmed(theme),
-              lift(theme),
-            ]}
-          >
-            <View
-              style={{
-                alignSelf: 'center',
-                width: 40,
-                height: 5,
-                borderRadius: 999,
-                backgroundColor: theme.borderStrong,
-              }}
-            />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={[typeScale.title, { color: theme.foreground }]}>
-                  {title}
-                </Text>
-                {message ? (
-                  <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
-                    {message}
-                  </Text>
-                ) : null}
-              </View>
-              <PressableScale
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                hitSlop={8}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 999,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: theme.muted,
-                }}
-              >
-                <Ionicons name="close" size={18} color={theme.foreground} />
-              </PressableScale>
+    <SheetFrame onClose={onClose}>
+      {(close) => (
+        <Pressable
+          onPress={(event) => event.stopPropagation()}
+          style={[
+            {
+              backgroundColor: theme.popover,
+              borderTopLeftRadius: radius.xxxl + 4,
+              borderTopRightRadius: radius.xxxl + 4,
+              borderBottomWidth: 0,
+              paddingTop: spacing.sm + 2,
+              paddingHorizontal: spacing.lg,
+              paddingBottom: insets.bottom + spacing.lg,
+              gap: spacing.md,
+            },
+            rimmed(theme),
+            lift(theme),
+          ]}
+        >
+          <View
+            style={{
+              alignSelf: 'center',
+              width: 40,
+              height: 5,
+              borderRadius: 999,
+              backgroundColor: theme.borderStrong,
+            }}
+          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={[typeScale.title, { color: theme.foreground }]}>
+                {title}
+              </Text>
+              {message ? (
+                <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>{message}</Text>
+              ) : null}
             </View>
-            {children}
-            <View
-              style={{ borderRadius: radius.lg, overflow: 'hidden', gap: StyleSheet.hairlineWidth }}
+            <PressableScale
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              hitSlop={8}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 999,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: theme.muted,
+              }}
             >
-              {options.map((option) => {
-                const ink = option.destructive ? theme.destructive : theme.foreground;
-                return (
-                  <PressableScale
-                    key={option.label}
-                    onPress={() => {
-                      option.onPress();
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={option.label}
-                    scaleTo={0.98}
+              <Ionicons name="close" size={18} color={theme.foreground} />
+            </PressableScale>
+          </View>
+          {children}
+          <View
+            style={{ borderRadius: radius.lg, overflow: 'hidden', gap: StyleSheet.hairlineWidth }}
+          >
+            {options.map((option) => {
+              const ink = option.destructive ? theme.destructive : theme.foreground;
+              return (
+                <PressableScale
+                  key={option.label}
+                  onPress={() => {
+                    option.onPress();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={option.label}
+                  scaleTo={0.98}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: spacing.md,
+                    minHeight: 54,
+                    paddingHorizontal: spacing.md,
+                    backgroundColor: theme.muted,
+                  }}
+                >
+                  <View
                     style={{
-                      flexDirection: 'row',
+                      width: 36,
+                      height: 36,
+                      borderRadius: 12,
                       alignItems: 'center',
-                      gap: spacing.md,
-                      minHeight: 54,
-                      paddingHorizontal: spacing.md,
-                      backgroundColor: theme.muted,
+                      justifyContent: 'center',
+                      backgroundColor: option.destructive ? theme.destructiveSoft : theme.card,
                     }}
                   >
-                    <View
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 12,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: option.destructive ? theme.destructiveSoft : theme.card,
-                      }}
-                    >
-                      <Ionicons name={option.icon} size={18} color={ink} />
-                    </View>
-                    <Text style={[typeScale.label, { flex: 1, color: ink }]}>{option.label}</Text>
-                  </PressableScale>
-                );
-              })}
-            </View>
-          </Pressable>
-        </KeyboardAvoidingView>
-      </Pressable>
-    </Modal>
+                    <Ionicons name={option.icon} size={18} color={ink} />
+                  </View>
+                  <Text style={[typeScale.label, { flex: 1, color: ink }]}>{option.label}</Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+        </Pressable>
+      )}
+    </SheetFrame>
   );
 }
 
@@ -209,157 +284,277 @@ export function ListPicker({
   ];
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <SheetFrame onClose={onClose}>
+      {(close) => (
+        <Pressable
+          onPress={(event) => event.stopPropagation()}
+          style={{
+            height: Math.round(height * 0.8),
+            backgroundColor: theme.card,
+            borderTopLeftRadius: radius.xl + 8,
+            borderTopRightRadius: radius.xl + 8,
+            paddingTop: spacing.sm,
+            paddingHorizontal: spacing.md,
+            gap: spacing.sm,
+          }}
+        >
+          <View
+            style={{
+              alignSelf: 'center',
+              width: 40,
+              height: 4,
+              borderRadius: 999,
+              backgroundColor: theme.borderStrong,
+            }}
+          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Text style={[typeScale.headline, { flex: 1, color: theme.foreground }]}>{title}</Text>
+            <PressableScale
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              hitSlop={8}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 999,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: theme.muted,
+              }}
+            >
+              <Ionicons name="close" size={18} color={theme.foreground} />
+            </PressableScale>
+          </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+              minHeight: 44,
+              borderRadius: radius.md,
+              paddingHorizontal: 12,
+              backgroundColor: theme.muted,
+            }}
+          >
+            <Ionicons name="search" size={16} color={theme.mutedForeground} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={placeholder}
+              placeholderTextColor={theme.placeholder}
+              accessibilityLabel={placeholder}
+              autoCorrect={false}
+              autoCapitalize="none"
+              style={[typeScale.body, { flex: 1, paddingVertical: 8, color: theme.foreground }]}
+            />
+          </View>
+          <FlatList
+            data={rows}
+            keyExtractor={(option) => option.value}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: insets.bottom + spacing.md }}
+            ListEmptyComponent={
+              <Text
+                style={[
+                  typeScale.caption,
+                  { color: theme.mutedForeground, textAlign: 'center', padding: spacing.lg },
+                ]}
+              >
+                Nothing matches “{query.trim()}”
+              </Text>
+            }
+            renderItem={({ item }) => {
+              const selected = item.value === value;
+              return (
+                <PressableScale
+                  onPress={() => {
+                    onChange(item.value);
+                    close();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={item.hint ? `${item.label}, ${item.hint}` : item.label}
+                  scaleTo={0.98}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: spacing.sm,
+                    minHeight: 52,
+                    paddingHorizontal: 12,
+                    borderRadius: radius.md,
+                    backgroundColor: selected ? theme.primarySoft : 'transparent',
+                  }}
+                >
+                  {item.image ? (
+                    <Image
+                      source={{ uri: item.image }}
+                      style={{
+                        width: 30,
+                        height: 20,
+                        borderRadius: 4,
+                        backgroundColor: theme.muted,
+                      }}
+                      contentFit="cover"
+                      cachePolicy="disk"
+                      transition={120}
+                      accessibilityIgnoresInvertColors
+                    />
+                  ) : null}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
+                      {item.label}
+                    </Text>
+                    {item.hint ? (
+                      <Text
+                        numberOfLines={1}
+                        style={[typeScale.caption, { color: theme.mutedForeground }]}
+                      >
+                        {item.hint}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {selected ? (
+                    <Ionicons name="checkmark" size={18} color={theme.foreground} />
+                  ) : null}
+                </PressableScale>
+              );
+            }}
+          />
+        </Pressable>
+      )}
+    </SheetFrame>
+  );
+}
+
+/** Where a dropdown's control is on the screen, from `measureInWindow`. */
+export interface Anchor {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DropdownOption {
+  readonly label: string;
+  /** A figure after the label, quiet: a count. */
+  readonly hint?: string;
+  readonly selected?: boolean;
+  /** A leading icon, for an action row (New garage) among the choices. */
+  readonly icon?: keyof typeof Ionicons.glyphMap;
+  readonly onPress: () => void;
+}
+
+/**
+ * A short list that drops from the control that opened it (the Vehicles tab's garage selector):
+ * a floating card just under its anchor, at least as wide, the chosen row ticked. A tap outside
+ * closes it. It unfolds from the anchor's corner; under reduce motion it simply appears.
+ */
+export function Dropdown({
+  anchor,
+  options,
+  onClose,
+}: {
+  anchor: Anchor;
+  options: readonly DropdownOption[];
+  onClose: () => void;
+}) {
+  const theme = useTheme();
+  const reduce = useReduceMotion();
+  const { width: screen } = useWindowDimensions();
+  const [open] = useState(() => new Animated.Value(reduce ? 1 : 0));
+  useEffect(() => {
+    if (reduce) return;
+    const animation = Animated.spring(open, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 24,
+      bounciness: 4,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [open, reduce]);
+
+  const width = Math.min(Math.max(anchor.width, 232), screen - anchor.x - spacing.lg);
+  return (
+    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Pressable
         onPress={onClose}
         accessibilityRole="button"
         accessibilityLabel="Close"
-        style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}
+        style={StyleSheet.absoluteFill}
+      />
+      <Animated.View
+        accessibilityViewIsModal
+        style={[
+          dropdownStyles.dropdown,
+          { top: anchor.y + anchor.height + 6, left: anchor.x, width },
+          { backgroundColor: theme.popover },
+          rimmed(theme),
+          lift(theme),
+          {
+            opacity: open,
+            transform: [
+              { translateY: open.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) },
+              { scale: open.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+            ],
+          },
+        ]}
       >
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {options.map((option) => (
           <Pressable
-            onPress={(event) => event.stopPropagation()}
-            style={{
-              height: Math.round(height * 0.8),
-              backgroundColor: theme.card,
-              borderTopLeftRadius: radius.xl + 8,
-              borderTopRightRadius: radius.xl + 8,
-              paddingTop: spacing.sm,
-              paddingHorizontal: spacing.md,
-              gap: spacing.sm,
-            }}
+            key={option.label}
+            onPress={option.onPress}
+            accessibilityRole="button"
+            accessibilityState={{ selected: Boolean(option.selected) }}
+            accessibilityLabel={option.hint ? `${option.label}, ${option.hint}` : option.label}
+            style={({ pressed }) => [
+              dropdownStyles.dropdownRow,
+              (pressed || option.selected) && { backgroundColor: theme.muted },
+            ]}
           >
-            <View
-              style={{
-                alignSelf: 'center',
-                width: 40,
-                height: 4,
-                borderRadius: 999,
-                backgroundColor: theme.borderStrong,
-              }}
-            />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <Text style={[typeScale.headline, { flex: 1, color: theme.foreground }]}>
-                {title}
-              </Text>
-              <PressableScale
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                hitSlop={8}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 999,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: theme.muted,
-                }}
-              >
-                <Ionicons name="close" size={18} color={theme.foreground} />
-              </PressableScale>
-            </View>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: spacing.sm,
-                minHeight: 44,
-                borderRadius: radius.md,
-                paddingHorizontal: 12,
-                backgroundColor: theme.muted,
-              }}
+            {option.icon ? (
+              <Ionicons name={option.icon} size={17} color={theme.mutedForeground} />
+            ) : null}
+            <Text
+              numberOfLines={1}
+              style={[
+                typeScale.label,
+                dropdownStyles.dropdownLabel,
+                { color: option.icon ? theme.mutedForeground : theme.foreground },
+              ]}
             >
-              <Ionicons name="search" size={16} color={theme.mutedForeground} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder={placeholder}
-                placeholderTextColor={theme.placeholder}
-                accessibilityLabel={placeholder}
-                autoCorrect={false}
-                autoCapitalize="none"
-                style={[typeScale.body, { flex: 1, paddingVertical: 8, color: theme.foreground }]}
-              />
-            </View>
-            <FlatList
-              data={rows}
-              keyExtractor={(option) => option.value}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ paddingBottom: insets.bottom + spacing.md }}
-              ListEmptyComponent={
-                <Text
-                  style={[
-                    typeScale.caption,
-                    { color: theme.mutedForeground, textAlign: 'center', padding: spacing.lg },
-                  ]}
-                >
-                  Nothing matches “{query.trim()}”
-                </Text>
-              }
-              renderItem={({ item }) => {
-                const selected = item.value === value;
-                return (
-                  <PressableScale
-                    onPress={() => {
-                      onChange(item.value);
-                      onClose();
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={item.hint ? `${item.label}, ${item.hint}` : item.label}
-                    scaleTo={0.98}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: spacing.sm,
-                      minHeight: 52,
-                      paddingHorizontal: 12,
-                      borderRadius: radius.md,
-                      backgroundColor: selected ? theme.primarySoft : 'transparent',
-                    }}
-                  >
-                    {item.image ? (
-                      <Image
-                        source={{ uri: item.image }}
-                        style={{
-                          width: 30,
-                          height: 20,
-                          borderRadius: 4,
-                          backgroundColor: theme.muted,
-                        }}
-                        contentFit="cover"
-                        cachePolicy="disk"
-                        transition={120}
-                        accessibilityIgnoresInvertColors
-                      />
-                    ) : null}
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text
-                        numberOfLines={1}
-                        style={[typeScale.label, { color: theme.foreground }]}
-                      >
-                        {item.label}
-                      </Text>
-                      {item.hint ? (
-                        <Text
-                          numberOfLines={1}
-                          style={[typeScale.caption, { color: theme.mutedForeground }]}
-                        >
-                          {item.hint}
-                        </Text>
-                      ) : null}
-                    </View>
-                    {selected ? (
-                      <Ionicons name="checkmark" size={18} color={theme.foreground} />
-                    ) : null}
-                  </PressableScale>
-                );
-              }}
-            />
+              {option.label}
+            </Text>
+            {option.hint ? (
+              <Text style={[figure, dropdownStyles.dropdownHint, { color: theme.mutedForeground }]}>
+                {option.hint}
+              </Text>
+            ) : null}
+            {option.selected ? <Ionicons name="checkmark" size={17} color={theme.primary} /> : null}
           </Pressable>
-        </KeyboardAvoidingView>
-      </Pressable>
+        ))}
+      </Animated.View>
     </Modal>
   );
 }
+
+const dropdownStyles = StyleSheet.create({
+  dropdown: {
+    position: 'absolute',
+    padding: 6,
+    gap: 2,
+    borderRadius: radius.xl,
+    transformOrigin: 'top left',
+  },
+  dropdownRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    borderRadius: radius.lg,
+  },
+  dropdownLabel: { flex: 1, minWidth: 0, fontWeight: '600' },
+  dropdownHint: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+});
