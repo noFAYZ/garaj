@@ -1,11 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ReactNode } from 'react';
-import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import {
+  Animated,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import Svg, {
   Defs,
   Ellipse,
   Line,
   LinearGradient,
+  Path,
   Polygon,
   RadialGradient,
   Rect,
@@ -16,8 +25,11 @@ import type { VehicleType } from '@vehicle-os/domain';
 import { BrandLogo } from '@/components/brand-logo';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { vehicleIcon } from '@/components/vehicle-card';
-import { rimmed, figure, radius, useTheme, type Theme } from '@/lib/theme';
+import { toggleFavourite, useFavourite } from '@/lib/favourites';
+import { PressableScale } from '@/lib/motion';
+import { rimmed, figure, radius, useTheme, CARD, type Theme } from '@/lib/theme';
 import { pad } from '@/lib/format';
+import { Skeleton } from '@/lib/ui';
 
 /** Where the back wall meets the floor, down the stage. */
 export const HORIZON = 0.6;
@@ -52,7 +64,7 @@ export function BayStage({
   vehicleType,
   width,
   height,
-  number,
+  number = 1,
   lit = 1,
   full = false,
   inset = 0,
@@ -70,8 +82,8 @@ export function BayStage({
   vehicleType: VehicleType;
   width: number;
   height: number;
-  /** The bay's number, painted on the floor. */
-  number: number;
+  /** The bay's number, painted on the floor (not on a `plain` stage). */
+  number?: number;
   lit?: Lit;
   /** The original rather than the thumbnail, for the one big stage on a screen. */
   full?: boolean;
@@ -432,7 +444,230 @@ function Shadow({ id, width, y }: { id: string; width: number; y: number }) {
   );
 }
 
+/** A ticket's padding round what is on it. */
+export const TICKET_PAD = 14;
+/*
+ * The notch, measured off the reference card (user's, 2026-11-29) and scaled ×1.4: the key's
+ * centre sits on the foot's line, half of it hanging below; a ring of the backdrop round its top
+ * half; and wide shoulders, nearly as round as the notch itself, so the foot swells into it in one
+ * S rather than turning a corner.
+ */
+const KEY = 48;
+const KEY_RING = 9;
+/** How far the key hangs below the card: a list leaves this much more room under each one. */
+export const TICKET_DROP = KEY / 2;
+/** The shoulders' rounding, where the foot rises into the notch. */
+const FILLET = 30;
+/** The foot's middle, kept clear for the notch at the height of the chips. */
+const NOTCH_ROOM = 2 * (KEY / 2 + KEY_RING - 1);
+
+/**
+ * A vehicle's card, on Home and the Vehicles tab (user asked, 2026-11-29, after a rental app's
+ * card): the make's badge on a round coin beside the name, a heart in the corner, the vehicle on
+ * the card's own ground, chips along the foot on the left and one figure on the right — both
+ * quiet — and between them a round ink key sat in a notch cut out of the card.
+ *
+ * The card is one path, measured on layout, so the notch is a real hole: the backdrop shows
+ * through it. The whole card is the press; the key only says so.
+ */
+export function VehicleTicket({
+  vehicleId,
+  title,
+  coin,
+  stage,
+  chips,
+  value,
+  onPress,
+  accessibilityLabel,
+}: {
+  /** Whose heart the corner holds; absent while it loads. */
+  vehicleId?: string;
+  /** The name; absent while it loads. */
+  title?: string;
+  /** The make whose badge sits beside the name. */
+  coin?: string | null;
+  stage: ReactNode;
+  chips?: ReactNode;
+  value?: ReactNode;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) {
+  const theme = useTheme();
+  const hearted = useFavourite(vehicleId);
+  const heartLabel = hearted ? 'Remove from favourites' : 'Add to favourites';
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const measure = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
+  };
+  const body = (
+    <>
+      {size ? (
+        <Svg
+          pointerEvents="none"
+          width={size.width}
+          height={size.height}
+          style={StyleSheet.absoluteFill}
+        >
+          <Path
+            d={ticketPath(size.width, size.height)}
+            fill={theme.dark ? theme.card : theme.cardRaised}
+            stroke={theme.hairline}
+            strokeWidth={1}
+          />
+        </Svg>
+      ) : null}
+      <View style={styles.ticketHead}>
+        {coin ? (
+          // Round (user asked): logo.dev's squares, filling the coin edge to edge, clipped to it.
+          <View style={[styles.coin, { backgroundColor: theme.cardRaised }, rimmed(theme)]}>
+            <BrandLogo make={coin} size={COIN} />
+          </View>
+        ) : null}
+        {title === undefined ? (
+          <View style={styles.ticketTitle}>
+            <Skeleton width="55%" height={18} />
+          </View>
+        ) : (
+          <Text numberOfLines={1} style={[styles.ticketTitle, { color: theme.foreground }]}>
+            {title}
+          </Text>
+        )}
+        {vehicleId ? (
+          <PressableScale
+            onPress={() => toggleFavourite(vehicleId)}
+            accessibilityRole="button"
+            accessibilityLabel={heartLabel}
+            accessibilityState={{ selected: hearted }}
+            hitSlop={8}
+            scaleTo={0.86}
+            style={[styles.coin, { backgroundColor: theme.cardRaised }, rimmed(theme)]}
+          >
+            <Ionicons
+              name={hearted ? 'heart' : 'heart-outline'}
+              size={17}
+              color={hearted ? theme.primary : theme.foreground}
+            />
+          </PressableScale>
+        ) : null}
+      </View>
+      {stage}
+      <View style={styles.ticketFoot}>
+        <View style={styles.ticketChips}>{chips}</View>
+        <View style={styles.ticketValue}>{value}</View>
+      </View>
+      {/*
+       * Centred by a full-width row, not `left: '50%'`: Yoga takes that percentage of the card's
+       * width less its padding, which put the key a padding left of the notch on Android.
+       */}
+      <View pointerEvents="none" accessibilityElementsHidden style={styles.keyRow}>
+        <View style={[styles.key, { backgroundColor: theme.foreground }]}>
+          {/* Ionicons has no diagonal arrow: the forward one, turned up to point out of the card. */}
+          <Ionicons name="arrow-forward" size={21} color={theme.background} style={styles.arrow} />
+        </View>
+      </View>
+    </>
+  );
+  return onPress ? (
+    <PressableScale
+      onPress={onPress}
+      onLayout={measure}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      // The card is one button to a screen reader, so the heart inside it is one of its actions.
+      accessibilityActions={vehicleId ? [{ name: 'favourite', label: heartLabel }] : undefined}
+      onAccessibilityAction={() => {
+        if (vehicleId) toggleFavourite(vehicleId);
+      }}
+      scaleTo={0.985}
+      style={styles.ticket}
+    >
+      {body}
+    </PressableScale>
+  ) : (
+    <View onLayout={measure} style={styles.ticket}>
+      {body}
+    </View>
+  );
+}
+
+const COIN = 32;
+
+/**
+ * The ticket's outline: even corners, and the foot cut by a round notch round the key, its two
+ * shoulders rounded where they meet the foot. Drawn half the edge's width in, so the edge shows
+ * whole.
+ */
+function ticketPath(width: number, height: number): string {
+  const s = 0.5;
+  const R = CARD.lg;
+  const r = KEY / 2 + KEY_RING;
+  const f = FILLET;
+  const cx = width / 2;
+  const foot = height - s;
+  // How far above the foot the notch's centre is: the key's centre.
+  const e = KEY / 2 - TICKET_DROP;
+  const cy = foot - e;
+  // A shoulder is a circle on the foot that touches the notch's circle from outside.
+  const dx = Math.sqrt((r + f) ** 2 - (e - f) ** 2);
+  const k = r / (r + f);
+  const tx = dx * k;
+  const ty = cy + (e - f) * k;
+  return [
+    `M ${s + R} ${s}`,
+    `H ${width - s - R}`,
+    `A ${R} ${R} 0 0 1 ${width - s} ${s + R}`,
+    `V ${foot - R}`,
+    `A ${R} ${R} 0 0 1 ${width - s - R} ${foot}`,
+    `H ${cx + dx}`,
+    `A ${f} ${f} 0 0 1 ${cx + tx} ${ty}`,
+    `A ${r} ${r} 0 ${e > f ? 1 : 0} 0 ${cx - tx} ${ty}`,
+    `A ${f} ${f} 0 0 1 ${cx - dx} ${foot}`,
+    `H ${s + R}`,
+    `A ${R} ${R} 0 0 1 ${s} ${foot - R}`,
+    `V ${s + R}`,
+    `A ${R} ${R} 0 0 1 ${s + R} ${s}`,
+    'Z',
+  ].join(' ');
+}
+
 const styles = StyleSheet.create({
+  ticket: { padding: TICKET_PAD, paddingBottom: 10, gap: 10 },
+  ticketHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 2 },
+  ticketTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 19,
+    lineHeight: 24,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  coin: {
+    width: COIN,
+    height: COIN,
+    borderRadius: COIN / 2,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ticketFoot: { minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: NOTCH_ROOM },
+  ticketChips: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ticketValue: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  arrow: { transform: [{ rotate: '-45deg' }] },
+  keyRow: { position: 'absolute', left: 0, right: 0, bottom: -TICKET_DROP, alignItems: 'center' },
+  key: {
+    width: KEY,
+    height: KEY,
+    borderRadius: KEY / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   stage: { borderRadius: radius.xl + 2, overflow: 'hidden' },
   photo: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
   room: { position: 'absolute', left: 0, right: 0 },

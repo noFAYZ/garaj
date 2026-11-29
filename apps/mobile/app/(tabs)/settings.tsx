@@ -31,6 +31,7 @@ import {
 } from '@/components/settings-kit';
 import { api } from '@/lib/api';
 import { setAppearance, useAppearance } from '@/lib/appearance';
+import { useFuelChoice } from '@/lib/fuel-prices';
 import { LegalLinks } from '@/lib/legal';
 import { Segmented } from '@/lib/instrument';
 import { deviceTimeZone } from '@/lib/locale-options';
@@ -75,6 +76,7 @@ export default function SettingsScreen() {
   const unread = useQuery({ ...unreadCountQuery(api), staleTime: 60_000 });
   const { data: planState, plan } = usePlan();
   const update = useProfileUpdate();
+  const fuel = useFuelChoice();
   const { leave, leaving } = useSignOut();
   const appearance = useAppearance();
   const [pending, setPending] = useState<number | null>(null);
@@ -223,6 +225,15 @@ export default function SettingsScreen() {
             tone={elsewhere ? 'warning' : undefined}
             onPress={() => router.push('/settings/timezone')}
           />
+          <Row
+            icon="flame-outline"
+            label="Fuel prices"
+            value={fuel.country ?? 'Off'}
+            mono
+            onPress={() => router.push('/settings/fuel')}
+          >
+            {fuel.country ? <Flag currency={fuel.country} /> : null}
+          </Row>
         </Group>
 
         <Group title="Data & device" index={4}>

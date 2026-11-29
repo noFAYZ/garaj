@@ -4,7 +4,7 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-na
 import { Glyph, useToneColors, type Tone } from '@/lib/instrument';
 import { CountUp, PressableScale, Rise } from '@/lib/motion';
 import { fitFigure } from '@/lib/format';
-import { figure, rimmed, spacing, useTheme, leaf } from '@/lib/theme';
+import { figure, rimmed, spacing, useTheme, petal } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
 
 /*
@@ -431,7 +431,7 @@ export function DashAction({
 }
 
 const styles = StyleSheet.create({
-  dash: { ...leaf('lg'), overflow: 'hidden' },
+  dash: { ...petal('lg'), overflow: 'hidden' },
   readings: { flexDirection: 'row', gap: 6, padding: 6 },
   cellSlot: { flex: 1, minWidth: 0 },
   cell: {
@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 10,
     // A small leaf of its own inside the card's: the same silhouette, a size down.
-    ...leaf('sm'),
+    ...petal('sm'),
   },
   cellNarrow: { paddingHorizontal: 8 },
   stack: { flex: 1, minWidth: 0, gap: 6 },
@@ -452,7 +452,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 11,
     paddingVertical: 4,
-    ...leaf('sm'),
+    ...petal('sm'),
   },
   miniFigure: {
     flexShrink: 0,

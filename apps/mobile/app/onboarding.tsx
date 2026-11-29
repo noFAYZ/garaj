@@ -28,6 +28,7 @@ import {
   StepRail,
   TwoTone,
 } from '@/components/onboarding-kit';
+import { PumpPicker } from '@/components/pump-prices';
 import { Flag, useProfileUpdate } from '@/components/settings-kit';
 import { api } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
@@ -44,9 +45,9 @@ import { useProfile } from '@/lib/vehicle-units';
 /*
  * The garage setup: what a new account does before its first look at the garage.
  *
- * Five questions, one a screen, each already answered as well as the phone can guess so most are a
- * single tap: what the account is for, the money and units its records are kept in, the garage's
- * name (the one step that cannot be skipped — everything lives in a garage), its first vehicle,
+ * Six questions, one a screen, each already answered as well as the phone can guess so most are a
+ * single tap: what the account is for, the money and units its records are kept in, whose pump
+ * prices Home shows, the garage's name (the one step that cannot be skipped — everything lives in a garage), its first vehicle,
  * and whether it may nudge them when something falls due. The permission is asked last and only
  * after saying what it is for, so the system's prompt is never the first thing a person sees.
  *
@@ -55,10 +56,10 @@ import { useProfile } from '@/lib/vehicle-units';
  * nothing; Home's empty state is the way back in.
  */
 
-type Step = 'use' | 'units' | 'garage' | 'vehicle' | 'reminders' | 'done';
-const STEPS: readonly Step[] = ['use', 'units', 'garage', 'vehicle', 'reminders', 'done'];
-/** The rail: the account, then the five questions. */
-const RAIL = 6;
+type Step = 'use' | 'units' | 'fuel' | 'garage' | 'vehicle' | 'reminders' | 'done';
+const STEPS: readonly Step[] = ['use', 'units', 'fuel', 'garage', 'vehicle', 'reminders', 'done'];
+/** The rail: the account, then the six questions. */
+const RAIL = 7;
 
 /** Names people actually give garages, so the common case is one tap. */
 const SUGGESTIONS = ['Home', 'Family', 'Work', 'Weekend', 'Project cars'] as const;
@@ -154,9 +155,11 @@ export default function OnboardingScreen() {
                 : {}),
             };
             update.mutate(body);
-            go('garage');
+            go('fuel');
           }}
         />
+      ) : step === 'fuel' ? (
+        <FuelStep key={step} direction={direction} onNext={() => go('garage')} />
       ) : step === 'garage' ? (
         <GarageStep
           key={step}
@@ -469,6 +472,26 @@ function Reading({ label, value }: { label: string; value: string }) {
         {value}
       </Text>
     </View>
+  );
+}
+
+/* ---------------------------------------------------------------- pump prices */
+
+/** Whose pump prices Home shows, and which fuels — the phone's country, already picked. */
+function FuelStep({ direction, onNext }: { direction: 1 | -1; onNext: () => void }) {
+  return (
+    <Page
+      direction={direction}
+      kicker="Fuel prices"
+      lead="Pump prices,"
+      rest="where you fill up."
+      line="On Home, refreshed every week. Change it any time in Settings."
+      footer={<Button label="Continue" variant="primary" onPress={onNext} />}
+    >
+      <Rise index={1}>
+        <PumpPicker />
+      </Rise>
+    </Page>
   );
 }
 

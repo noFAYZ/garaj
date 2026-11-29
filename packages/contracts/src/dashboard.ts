@@ -83,3 +83,40 @@ export const Dashboard = Type.Object({
   briefing: Type.Array(Type.String()),
 });
 export type Dashboard = Static<typeof Dashboard>;
+
+/**
+ * Pump prices for one country, as published, for Home's hero. From OpenVan.camp under CC BY 4.0:
+ * the attribution travels with the figures because the licence requires it shown beside them.
+ * Each grade carries its own currency and unit — a country can quote LPG per kilogram beside
+ * petrol per litre.
+ */
+export const PumpPrice = Type.Object({
+  /** OpenVan's grade key: `gasoline`, `gasoline_premium`, `diesel`, `lpg`, `cng`… */
+  grade: Type.String(),
+  price: Type.Number(),
+  currency: Type.String(),
+  /** `liter`, `gallon` or `kg`. */
+  unit: Type.String(),
+});
+export type PumpPrice = Static<typeof PumpPrice>;
+
+export const PumpPrices = Type.Object({
+  country: Type.String(),
+  countryName: Type.String(),
+  fetchedAt: IsoDateTime,
+  prices: Type.Array(PumpPrice),
+  attribution: Type.Object({ label: Type.String(), url: Type.String() }),
+});
+export type PumpPrices = Static<typeof PumpPrices>;
+
+/** A country prices are published for, and its grades — what Settings and onboarding pick from. */
+export const PumpCountry = Type.Object({
+  code: Type.String(),
+  name: Type.String(),
+  grades: Type.Array(Type.String()),
+});
+export type PumpCountry = Static<typeof PumpCountry>;
+
+export const PumpCountryParam = Type.Object({
+  country: Type.String({ pattern: '^[A-Za-z]{2}$' }),
+});

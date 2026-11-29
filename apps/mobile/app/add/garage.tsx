@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -7,7 +6,7 @@ import { planWall } from '@vehicle-os/api-client';
 import { queryKeys } from '@vehicle-os/api-client/react';
 import { api } from '@/lib/api';
 import { useDiscardGuard } from '@/lib/discard';
-import { Chip, Eyebrow, Headline } from '@/lib/instrument';
+import { Chip, Eyebrow, Headline, Icon } from '@/lib/instrument';
 import { Rise } from '@/lib/motion';
 import { figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button } from '@/lib/ui';
@@ -77,7 +76,7 @@ export default function NewGarageScreen() {
         <Rise style={[styles.preview, { backgroundColor: theme.card }]}>
           <View style={styles.previewTop}>
             <View style={[styles.previewIcon, { backgroundColor: theme.muted }]}>
-              <Ionicons name="home-outline" size={18} color={theme.foreground} />
+              <Icon name="garage" size={20} color={theme.foreground} />
             </View>
             <View style={[styles.newTag, { backgroundColor: theme.primarySoft }]}>
               <Text style={[typeScale.overline, { fontSize: 10, color: theme.foreground }]}>

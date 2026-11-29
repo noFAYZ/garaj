@@ -60,7 +60,7 @@ import {
   type PickedFile,
 } from '@/lib/file-picker';
 import { humanise, toMinorUnits } from '@/lib/format';
-import { Glyph } from '@/lib/instrument';
+import { Glyph, Icon } from '@/lib/instrument';
 import { ease, Pop, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { MenuSheet } from '@/lib/pickers';
 import { figure, radius, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
@@ -573,11 +573,7 @@ export default function AddVehicleScreen() {
           scaleTo={0.96}
           style={styles.parks}
         >
-          <Ionicons
-            name="home-outline"
-            size={12}
-            color={garage ? theme.mutedForeground : theme.primary}
-          />
+          <Icon name="garage" size={13} color={garage ? theme.mutedForeground : theme.primary} />
           <Text
             numberOfLines={1}
             style={[
@@ -599,7 +595,7 @@ export default function AddVehicleScreen() {
         </PressableScale>
       ) : garage ? (
         <View style={styles.parks}>
-          <Ionicons name="home-outline" size={12} color={theme.mutedForeground} />
+          <Icon name="garage" size={13} color={theme.mutedForeground} />
           <Text
             numberOfLines={1}
             style={[typeScale.caption, { flexShrink: 1, color: theme.mutedForeground }]}

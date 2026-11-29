@@ -18,7 +18,7 @@ import { parseDone, type TokenKind } from '@vehicle-os/ui';
 import logoTextLight from '@/assets/logo-text-light.png';
 import logoText from '@/assets/logo-text.png';
 import { BayStage } from '@/components/bay-stage';
-import { Footer, Kicker, TextKey, TwoTone } from '@/components/onboarding-kit';
+import { Footer, TwoTone } from '@/components/onboarding-kit';
 import { useScheme } from '@/lib/appearance';
 import { Glyph } from '@/lib/instrument';
 import { ease, Gauge, PressableScale, useReduceMotion } from '@/lib/motion';
@@ -31,40 +31,21 @@ import { Button } from '@/lib/ui';
  * the app's own quick-entry parser as it is typed; and a gauge running up to a service that falls
  * due, its reminder dropping in. One idea a screen, each with its own small moment.
  *
- * Seen once per install (`lib/onboarding`). The way in is on every scene — nobody is made to watch
- * all three — and the scenes turn by themselves only until the person touches them.
+ * One short centred title a scene, no more (user, 2026-11-28: "too much text"), and one way in —
+ * the form has its own Sign in / Create account switch. The scenes turn by themselves only until
+ * the person touches them.
  */
 
-type Mode = 'sign-in' | 'sign-up';
-
 const SCENES = [
-  {
-    key: 'bay',
-    kicker: '01 · Your garage',
-    lead: 'Every vehicle,',
-    rest: 'in its own bay.',
-    line: 'Cars, bikes, boats — each with its own record, photos and papers.',
-  },
-  {
-    key: 'line',
-    kicker: '02 · Logging',
-    lead: 'Log it like',
-    rest: "you'd say it.",
-    line: 'Type one line. Garajj picks out the litres, the price and the odometer.',
-  },
-  {
-    key: 'ahead',
-    kicker: '03 · Ahead of it',
-    lead: "Know what's next,",
-    rest: 'before it is due.',
-    line: 'Services, papers and recalls — a nudge in time, never a surprise.',
-  },
+  { key: 'bay', lead: 'Every vehicle.', rest: 'One garage.' },
+  { key: 'line', lead: 'Just type it.', rest: 'We log it.' },
+  { key: 'ahead', lead: 'Stay ahead.', rest: 'Never miss a service.' },
 ] as const;
 
 /** How long a scene stays before the next, while nobody has touched them. */
 const DWELL_MS = 5200;
 
-export function Welcome({ onFinish }: { onFinish: (mode: Mode) => void }) {
+export function Welcome({ onFinish }: { onFinish: () => void }) {
   const theme = useTheme();
   const scheme = useScheme();
   const insets = useSafeAreaInsets();
@@ -102,10 +83,6 @@ export function Welcome({ onFinish }: { onFinish: (mode: Mode) => void }) {
     setIndex(next);
   };
 
-  const finish = (mode: Mode) => {
-    onFinish(mode);
-  };
-
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.sm }]}>
       <View style={styles.top}>
@@ -115,7 +92,6 @@ export function Welcome({ onFinish }: { onFinish: (mode: Mode) => void }) {
           contentFit="contain"
           accessibilityLabel="Garajj"
         />
-        <TextKey label="Sign in" onPress={() => finish('sign-in')} />
       </View>
 
       <ScrollView
@@ -154,23 +130,14 @@ export function Welcome({ onFinish }: { onFinish: (mode: Mode) => void }) {
                 <AheadScene active={index === place} height={stage.height} />
               )}
             </PressableScale>
-            <View style={styles.words}>
-              <Kicker tone="copper">{scene.kicker}</Kicker>
-              <TwoTone lead={scene.lead} rest={scene.rest} />
-              <Text style={[styles.lede, { color: theme.mutedForeground }]}>{scene.line}</Text>
-            </View>
+            <TwoTone lead={scene.lead} rest={scene.rest} align="center" />
           </View>
         ))}
       </ScrollView>
 
       <Footer>
         <Dots index={index} count={SCENES.length} />
-        <Button label="Get started" variant="primary" pill onPress={() => finish('sign-up')} />
-        <Button
-          label="I already have an account"
-          variant="ghost"
-          onPress={() => finish('sign-in')}
-        />
+        <Button label="Get started" variant="primary" pill onPress={onFinish} />
       </Footer>
     </View>
   );
@@ -533,7 +500,7 @@ const styles = StyleSheet.create({
   top: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     minHeight: 44,
   },
@@ -542,8 +509,6 @@ const styles = StyleSheet.create({
   scene: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg },
   stage: { ...leaf('lg'), overflow: 'hidden' },
   clip: { ...leaf('lg'), overflow: 'hidden' },
-  words: { gap: 6 },
-  lede: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
   dots: { flexDirection: 'row', gap: 6, alignSelf: 'center', marginBottom: spacing.xs },
   dot: { height: 6, borderRadius: 3 },
 

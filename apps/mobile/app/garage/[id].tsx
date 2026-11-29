@@ -12,19 +12,19 @@ import {
   vehiclesQuery,
 } from '@vehicle-os/api-client/react';
 import type { Garage, GarageMember, Vehicle } from '@vehicle-os/contracts';
+import type { CostReportingMode } from '@vehicle-os/domain';
 import { capabilitiesFor, GARAGE_ROLES, type GarageRole } from '@vehicle-os/domain';
 import { BrandLogo } from '@/components/brand-logo';
-import { DashCell, DashNote, DashReading, DashReadings, DashValue } from '@/components/dash';
 import { RoundKey } from '@/components/onboarding-kit';
 import { Group } from '@/components/settings-kit';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { vehicleIcon } from '@/components/vehicle-card';
 import { api } from '@/lib/api';
 import { pad, humanise } from '@/lib/format';
-import { Chip, Eyebrow, SectionHeading, SectionLink, ToneChip } from '@/lib/instrument';
+import { Chip, Eyebrow, Icon, Segmented, ToneChip } from '@/lib/instrument';
 import { PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { MenuSheet } from '@/lib/pickers';
-import { figure, radius, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
+import { figure, leaf, petal, radius, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button, Empty, Face, Field, Skeleton } from '@/lib/ui';
 import { useProfile } from '@/lib/vehicle-units';
 
@@ -46,6 +46,7 @@ type Sheet =
   | { kind: 'keys'; vehicleId: string }
   | { kind: 'person'; memberId: string }
   | { kind: 'add' }
+  | { kind: 'garage' }
   | null;
 
 /**
@@ -73,11 +74,12 @@ export default function GarageScreen() {
   const canManage = garage ? capabilitiesFor(garage.role).includes('garage.manage_members') : false;
   const holdersOf = (vehicleId: string) =>
     memberList.filter((member) => member.vehicleIds.includes(vehicleId));
-  const drivers = memberList.filter((member) => member.vehicleIds.length > 0).length;
-  const onHook = vehicleList.filter((vehicle) => holdersOf(vehicle.id).length === 0).length;
   const loading = vehicles.isPending || members.isPending;
   const shared = garage && garage.role !== 'OWNER';
   const canAddVehicle = garage ? capabilitiesFor(garage.role).includes('vehicle.write') : false;
+  const canEdit = garage ? capabilitiesFor(garage.role).includes('garage.manage_settings') : false;
+  const canDelete = garage ? capabilitiesFor(garage.role).includes('garage.delete') : false;
+  const [tab, setTab] = useState<'garage' | 'people'>('garage');
   // The form opens with this garage already chosen.
   const addVehicle = () => {
     router.push({ pathname: '/add/vehicle', params: { garageId: id } });
@@ -106,7 +108,7 @@ export default function GarageScreen() {
 
   return (
     <>
-      {/* No navigator bar: the page's own, back on the left and its two ways to add on the right. */}
+      {/* No navigator bar: the page's own, back on the left and its two tabs on the right. */}
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView
         style={{ backgroundColor: 'transparent' }}
@@ -125,189 +127,91 @@ export default function GarageScreen() {
       >
         <View style={styles.top}>
           <RoundKey icon="chevron-back" label="Back" onPress={() => router.back()} />
-          <View style={styles.headerActions}>
-            {canManage ? (
-              <RoundKey
-                icon="person-add-outline"
-                label="Add someone"
-                onPress={() => setSheet({ kind: 'add' })}
-              />
-            ) : null}
-            {canAddVehicle ? (
-              <RoundKey
-                icon="add"
-                tone="primary"
-                label={`Add a vehicle to ${garage?.name ?? 'this garage'}`}
-                onPress={addVehicle}
-              />
-            ) : null}
+          <View style={styles.tabs}>
+            <Segmented
+              small
+              variant="quiet"
+              value={tab}
+              options={[
+                { value: 'garage', label: 'Garage' },
+                { value: 'people', label: 'People' },
+              ]}
+              onChange={setTab}
+            />
           </View>
         </View>
-        {/* The garage's plate: what it is, who is in it, and how its keys are spread. */}
-        <Rise>
-          <View style={[styles.plate, { backgroundColor: theme.cardRaised }, rimmed(theme)]}>
-            <View style={{ gap: 4 }}>
-              <Eyebrow>
-                Garage
-                {garage ? ` · ${garage.defaultCurrency}` : ''}
-                {shared ? ` · Shared as ${humanise(garage.role)}` : ''}
-              </Eyebrow>
-              {garage ? (
-                <Text numberOfLines={2} style={[styles.name, { color: theme.foreground }]}>
-                  {garage.name}
-                </Text>
-              ) : (
-                <Skeleton width={200} height={30} />
-              )}
-              {garage?.description ? (
-                <Text
-                  numberOfLines={2}
-                  style={[typeScale.caption, { color: theme.mutedForeground }]}
-                >
-                  {garage.description}
-                </Text>
-              ) : null}
-            </View>
 
-            <View style={styles.crewRow}>
-              {members.isPending ? (
-                <Skeleton width={120} height={36} radius={999} />
-              ) : (
-                <View style={styles.crew}>
-                  <FaceStack members={memberList} size={30} ring={theme.cardRaised} />
-                  <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
-                    <Text style={[figure, { fontWeight: '600', color: theme.foreground }]}>
-                      {pad(memberList.length)}
-                    </Text>{' '}
-                    {memberList.length === 1 ? 'person' : 'people'}
-                  </Text>
-                </View>
-              )}
-              <SectionLink
-                label="Vehicles"
-                a11yLabel="See this garage's vehicles"
-                onPress={() => router.push({ pathname: '/vehicles', params: { garageId: id } })}
+        {/* On People, its name and one quiet line; on Garage the hero carries them. */}
+        {tab === 'people' ? (
+          <Rise style={{ gap: 2 }}>
+            {garage ? (
+              <Text numberOfLines={2} style={[styles.name, { color: theme.foreground }]}>
+                {garage.name}
+              </Text>
+            ) : (
+              <Skeleton width={200} height={30} />
+            )}
+            {garage ? (
+              <Text numberOfLines={2} style={[typeScale.caption, { color: theme.mutedForeground }]}>
+                {garage.description ||
+                  [garage.defaultCurrency, shared ? `Shared as ${humanise(garage.role)}` : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+              </Text>
+            ) : null}
+          </Rise>
+        ) : null}
+
+        {tab === 'garage' ? (
+          <>
+            <Rise index={1}>
+              <GarageHero
+                garage={garage}
+                onOptions={canEdit || canDelete ? () => setSheet({ kind: 'garage' }) : undefined}
               />
-            </View>
-
-            {/* How its keys are spread, on the dash's own tiles — Home's and the vehicle's. */}
-            <View style={styles.readings}>
-              <DashReadings>
-                <DashCell
-                  icon="key-outline"
-                  label="Keys"
-                  said={`${vehicleList.length} ${vehicleList.length === 1 ? 'vehicle' : 'vehicles'}`}
-                  index={1}
-                >
-                  <DashReading>
-                    <DashValue muted={vehicles.isPending}>
-                      {vehicles.isPending ? '—' : pad(vehicleList.length)}
-                    </DashValue>
-                  </DashReading>
-                  <DashNote>{vehicleList.length === 1 ? 'VEHICLE' : 'VEHICLES'}</DashNote>
-                </DashCell>
-                <DashCell
-                  icon="car-sport-outline"
-                  label="Out"
-                  said={`${vehicleList.length - onHook} out, ${drivers} ${drivers === 1 ? 'driver' : 'drivers'}`}
-                  index={2}
-                >
-                  <DashReading>
-                    <DashValue muted={loading}>
-                      {loading ? '—' : pad(vehicleList.length - onHook)}
-                    </DashValue>
-                  </DashReading>
-                  <DashNote>
-                    {pad(drivers)} {drivers === 1 ? 'DRIVER' : 'DRIVERS'}
-                  </DashNote>
-                </DashCell>
-                <DashCell
-                  icon="pin-outline"
-                  label="On hook"
-                  said={onHook ? `${onHook} nobody drives` : 'All taken'}
-                  aside={
-                    loading ? null : (
-                      <View
-                        style={[
-                          styles.hookDot,
-                          { backgroundColor: onHook ? theme.warning : theme.success },
-                        ]}
+            </Rise>
+            {/* The keys by the door, on their rail; the last hook takes a new vehicle. */}
+            <Rise index={2} style={styles.board}>
+              <View style={[styles.rail, { backgroundColor: theme.borderStrong }]} />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.hooks}
+              >
+                {loading
+                  ? [0, 1, 2].map((key) => (
+                      <View key={key} style={styles.key}>
+                        <View style={[styles.peg, { backgroundColor: theme.borderStrong }]} />
+                        <Skeleton width={KEY} height={196} radius={radius.xl} />
+                      </View>
+                    ))
+                  : vehicleList.map((vehicle, index) => (
+                      <Key
+                        key={vehicle.id}
+                        vehicle={vehicle}
+                        holders={holdersOf(vehicle.id)}
+                        index={index}
+                        onPress={() => {
+                          if (canManage) setSheet({ kind: 'keys', vehicleId: vehicle.id });
+                          else openVehicle(vehicle.id);
+                        }}
                       />
-                    )
-                  }
-                  index={3}
-                >
-                  <DashReading>
-                    <DashValue muted={loading}>{loading ? '—' : pad(onHook)}</DashValue>
-                  </DashReading>
-                  <DashNote>{onHook ? 'NOBODY DRIVES' : 'ALL TAKEN'}</DashNote>
-                </DashCell>
-              </DashReadings>
-            </View>
-          </View>
-        </Rise>
-
-        {/* The board by the door. */}
-        <Rise index={1} style={styles.section}>
-          <SectionHeading
-            title="Key board"
-            count={vehicles.isPending ? undefined : vehicleList.length}
-          />
-          <Text style={[typeScale.caption, styles.lede, { color: theme.mutedForeground }]}>
-            {canManage
-              ? 'Who takes what. Press a key to hand it over or take it back.'
-              : 'Who takes what. Press a key to open its vehicle.'}
-          </Text>
-          <View style={[styles.board, { backgroundColor: theme.cardRaised }, rimmed(theme)]}>
-            <View style={[styles.rail, { backgroundColor: theme.borderStrong }]} />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.hooks}
-            >
-              {loading ? (
-                [0, 1, 2].map((key) => (
-                  <View key={key} style={styles.key}>
-                    <View style={[styles.peg, { backgroundColor: theme.borderStrong }]} />
-                    <Skeleton width={KEY} height={196} radius={radius.xl} />
-                  </View>
-                ))
-              ) : vehicleList.length === 0 ? (
-                <View style={styles.emptyBoard}>
-                  <Text style={[typeScale.label, { color: theme.foreground }]}>
-                    No keys on the board yet
+                    ))}
+                {!loading && canAddVehicle ? <AddKey onPress={addVehicle} /> : null}
+                {!loading && !canAddVehicle && vehicleList.length === 0 ? (
+                  <Text
+                    style={[typeScale.caption, styles.noKeys, { color: theme.mutedForeground }]}
+                  >
+                    No vehicles yet.
                   </Text>
-                  <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
-                    Add a vehicle and its key hangs here.
-                  </Text>
-                  <Button label="Add a vehicle" size="sm" icon="add" onPress={addVehicle} />
-                </View>
-              ) : (
-                vehicleList.map((vehicle, index) => (
-                  <Key
-                    key={vehicle.id}
-                    vehicle={vehicle}
-                    holders={holdersOf(vehicle.id)}
-                    index={index}
-                    onPress={() => {
-                      if (canManage) setSheet({ kind: 'keys', vehicleId: vehicle.id });
-                      else openVehicle(vehicle.id);
-                    }}
-                  />
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </Rise>
-
-        <Rise index={2} style={styles.section}>
-          <SectionHeading
-            title="People"
-            count={members.isPending ? undefined : memberList.length}
-          />
-          {members.isPending ? (
-            <Skeleton width="100%" height={144} style={leaf('md')} />
-          ) : (
+                ) : null}
+              </ScrollView>
+            </Rise>
+          </>
+        ) : members.isPending ? (
+          <Skeleton width="100%" height={144} style={leaf('md')} />
+        ) : (
+          <Rise index={1}>
             <Group>
               {memberList.map((member) => (
                 <PersonRow
@@ -338,17 +242,12 @@ export default function GarageScreen() {
                   <View style={[styles.addIcon, { backgroundColor: theme.primarySoft }]}>
                     <Ionicons name="person-add" size={18} color={theme.primary} />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[typeScale.label, { color: theme.primary }]}>Add someone</Text>
-                    <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
-                      By email, then hand them keys.
-                    </Text>
-                  </View>
+                  <Text style={[typeScale.label, { color: theme.primary }]}>Add someone</Text>
                 </PressableScale>
               ) : null}
             </Group>
-          )}
-        </Rise>
+          </Rise>
+        )}
       </ScrollView>
 
       {keysFor && garage ? (
@@ -367,6 +266,15 @@ export default function GarageScreen() {
           vehicles={vehicleList}
           isYou={person.userId === profile.data?.id}
           onLeft={() => router.back()}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
+      {sheet?.kind === 'garage' && garage ? (
+        <GarageSheet
+          garage={garage}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          onDeleted={() => router.back()}
           onClose={() => setSheet(null)}
         />
       ) : null}
@@ -493,6 +401,105 @@ function Key({
         </Animated.View>
       </PressableScale>
     </Rise>
+  );
+}
+
+/** How a garage totals money in other currencies, in a word, and in a line. */
+const COSTS: Record<CostReportingMode, { word: string; line: (home: string) => string }> = {
+  STRICT: { word: 'Exact', line: () => 'Other currencies are listed beside the total.' },
+  CONVERTED: { word: 'Converted', line: (home) => `Converted into ${home} at the latest rate.` },
+};
+
+/**
+ * The garage's card: its name and description, the options key, and its settings as three small
+ * readings — currency, how costs are totalled, and your role. Words, no picture (user,
+ * 2026-11-28). The hero's leaf, like Home's and the vehicle's.
+ */
+function GarageHero({ garage, onOptions }: { garage?: Garage; onOptions?: () => void }) {
+  const theme = useTheme();
+  const settings = garage
+    ? [
+        { label: 'Currency', value: garage.defaultCurrency, mono: true },
+        { label: 'Costs', value: COSTS[garage.costReporting].word, mono: false },
+        { label: 'You', value: humanise(garage.role), mono: false },
+      ]
+    : null;
+  return (
+    <View style={[styles.hero, { backgroundColor: theme.cardRaised }, rimmed(theme)]}>
+      <View style={styles.heroHead}>
+        <View style={[styles.heroIcon, { backgroundColor: theme.primarySoft }]}>
+          <Icon name="garage" size={22} color={theme.primary} />
+        </View>
+        {onOptions ? (
+          <RoundKey icon="ellipsis-horizontal" label="Garage options" onPress={onOptions} />
+        ) : null}
+      </View>
+      <View style={{ gap: 4 }}>
+        {garage ? (
+          <Text numberOfLines={2} style={[styles.name, { color: theme.foreground }]}>
+            {garage.name}
+          </Text>
+        ) : (
+          <Skeleton width={200} height={30} />
+        )}
+        {garage?.description ? (
+          <Text numberOfLines={3} style={[typeScale.caption, { color: theme.mutedForeground }]}>
+            {garage.description}
+          </Text>
+        ) : null}
+      </View>
+      <View style={styles.settings}>
+        {settings
+          ? settings.map((setting) => (
+              <View
+                key={setting.label}
+                accessible
+                accessibilityLabel={`${setting.label}: ${setting.value}`}
+                style={[styles.setting, { backgroundColor: theme.muted }]}
+              >
+                <Text style={[typeScale.overline, { color: theme.mutedForeground }]}>
+                  {setting.label}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typeScale.headline,
+                    setting.mono ? figure : null,
+                    { color: theme.foreground },
+                  ]}
+                >
+                  {setting.value}
+                </Text>
+              </View>
+            ))
+          : [0, 1, 2].map((key) => (
+              <Skeleton key={key} height={56} style={[styles.setting, { flex: 1 }]} />
+            ))}
+      </View>
+    </View>
+  );
+}
+
+/** The board's last hook: an open tag, dashed, that adds a vehicle to this garage. */
+function AddKey({ onPress }: { onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.key}>
+      <View style={[styles.peg, { backgroundColor: theme.borderStrong }]} />
+      <View style={[styles.ring, styles.dashed, { borderColor: theme.borderStrong }]} />
+      <PressableScale
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="Add a vehicle"
+        scaleTo={0.96}
+        style={[styles.tag, styles.addTag, styles.dashed, { borderColor: theme.borderStrong }]}
+      >
+        <View style={[styles.addIcon, { backgroundColor: theme.primarySoft }]}>
+          <Ionicons name="add" size={22} color={theme.primary} />
+        </View>
+        <Text style={[typeScale.label, { color: theme.primary }]}>Add vehicle</Text>
+      </PressableScale>
+    </View>
   );
 }
 
@@ -950,6 +957,149 @@ function PersonSheet({
 }
 
 /**
+ * The garage's options: edit its name and description, or delete it — the delete a second step in
+ * the same sheet that says what goes with it, in the web's words.
+ */
+function GarageSheet({
+  garage,
+  canEdit,
+  canDelete,
+  onDeleted,
+  onClose,
+}: {
+  garage: Garage;
+  canEdit: boolean;
+  canDelete: boolean;
+  onDeleted: () => void;
+  onClose: () => void;
+}) {
+  const theme = useTheme();
+  const queryClient = useQueryClient();
+  const [step, setStep] = useState<'menu' | 'edit' | 'delete'>('menu');
+  const [name, setName] = useState(garage.name);
+  const [description, setDescription] = useState(garage.description ?? '');
+  const [costs, setCosts] = useState<CostReportingMode>(garage.costReporting);
+  const unchanged =
+    name.trim() === garage.name &&
+    description.trim() === (garage.description ?? '') &&
+    costs === garage.costReporting;
+
+  const save = useMutation({
+    mutationFn: () =>
+      api.garages.update(garage.id, {
+        name: name.trim(),
+        description: description.trim() || null,
+        costReporting: costs,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.garages() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard() });
+      onClose();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.garages.remove(garage.id),
+    onSuccess: () => {
+      onClose();
+      onDeleted();
+      // Its vehicles, their records and the plan's usage all went with it.
+      void queryClient.invalidateQueries();
+    },
+  });
+
+  if (step === 'delete') {
+    return (
+      <MenuSheet
+        title={`Delete ${garage.name}?`}
+        message="It goes for every member, along with what is recorded in it."
+        options={[
+          {
+            label: remove.isPending ? 'Deleting…' : 'Delete for everyone',
+            icon: 'trash-outline',
+            destructive: true,
+            onPress: () => {
+              if (!remove.isPending) remove.mutate();
+            },
+          },
+          { label: 'Keep it', icon: 'arrow-undo-outline', onPress: () => setStep('menu') },
+        ]}
+        onClose={onClose}
+      >
+        <ErrorLine error={remove.error} />
+      </MenuSheet>
+    );
+  }
+
+  if (step === 'edit') {
+    return (
+      <MenuSheet title="Edit garage" onClose={onClose}>
+        <Field label="Name" value={name} onChangeText={setName} maxLength={120} autoFocus />
+        <Field
+          label="Description"
+          value={description}
+          onChangeText={setDescription}
+          placeholder="Optional"
+          maxLength={2000}
+          multiline
+        />
+        <View style={{ gap: spacing.sm }}>
+          <Eyebrow>Costs in other currencies</Eyebrow>
+          <View style={styles.roles}>
+            {(Object.keys(COSTS) as CostReportingMode[]).map((mode) => (
+              <Chip
+                key={mode}
+                label={COSTS[mode].word}
+                selected={costs === mode}
+                onPress={() => setCosts(mode)}
+              />
+            ))}
+          </View>
+          <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
+            {COSTS[costs].line(garage.defaultCurrency)}
+          </Text>
+        </View>
+        <ErrorLine error={save.error} />
+        <Button
+          label="Save"
+          variant="primary"
+          loading={save.isPending}
+          disabled={!name.trim() || unchanged}
+          onPress={() => save.mutate()}
+        />
+      </MenuSheet>
+    );
+  }
+
+  return (
+    <MenuSheet
+      title={garage.name}
+      options={[
+        ...(canEdit
+          ? [
+              {
+                label: 'Edit garage',
+                icon: 'create-outline' as const,
+                onPress: () => setStep('edit'),
+              },
+            ]
+          : []),
+        ...(canDelete
+          ? [
+              {
+                label: 'Delete garage',
+                icon: 'trash-outline' as const,
+                destructive: true,
+                onPress: () => setStep('delete'),
+              },
+            ]
+          : []),
+      ]}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
  * Adding someone: their address and the role they get. Driver by default — on a key board, the
  * person being added is usually someone who needs a key. Membership is for an account that
  * already exists; the hint says so before the server has to.
@@ -1050,26 +1200,39 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: -spacing.sm,
   },
-  name: { fontSize: 24, lineHeight: 29, fontWeight: '700', letterSpacing: -0.8 },
-  readings: { marginHorizontal: -spacing.sm, marginBottom: -spacing.sm },
-  hookDot: { width: 6, height: 6, borderRadius: 3 },
-  section: { gap: spacing.sm },
-  lede: { marginTop: -spacing.xs },
-  plate: { ...leaf('lg'), padding: spacing.lg, gap: spacing.md },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  crewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  crew: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  board: { ...leaf('md'), overflow: 'hidden', paddingTop: spacing.md },
-  // The rail the hooks are screwed to, across the top of the board.
+  name: { fontSize: 28, lineHeight: 33, fontWeight: '700', letterSpacing: -0.9 },
+  tabs: { width: 180 },
+  hero: { ...petal('lg'), padding: spacing.lg, gap: spacing.md },
+  heroHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heroIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settings: { flexDirection: 'row', gap: 6, marginTop: spacing.xs },
+  // The hero's own small leaf, like the dash tiles in Home's and the vehicle's.
+  setting: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    ...petal('sm'),
+  },
+  // No card: the keys hang on the page, their scroll running to the screen's edges.
+  board: { marginHorizontal: -spacing.lg },
+  // The rail the hooks are screwed to, gutter to gutter.
   rail: {
     position: 'absolute',
-    top: spacing.md,
-    left: spacing.md,
-    right: spacing.md,
+    top: 0,
+    left: spacing.lg,
+    right: spacing.lg,
     height: 4,
     borderRadius: 999,
   },
-  hooks: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg, gap: spacing.md },
+  hooks: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
   key: { width: KEY, alignItems: 'center' },
   peg: { width: 6, height: 12, borderRadius: 3 },
   ring: { width: 20, height: 20, borderRadius: 999, borderWidth: 2.5, marginTop: -4 },
@@ -1087,13 +1250,10 @@ const styles = StyleSheet.create({
   hole: { position: 'absolute', top: 7, width: 10, height: 10, borderRadius: 999 },
   band: { position: 'absolute', top: 0, left: 0, right: 0, height: 3 },
   tagFoot: { height: 28, justifyContent: 'center' },
-  emptyBoard: {
-    width: 280,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.sm,
-    gap: spacing.sm,
-    alignItems: 'flex-start',
-  },
+  dashed: { borderStyle: 'dashed' },
+  // As tall as the keys beside it: a hook waiting for one.
+  addTag: { flex: 1, minHeight: 176, justifyContent: 'center', borderWidth: 1.5 },
+  noKeys: { paddingTop: spacing.xl },
   more: { borderRadius: 999, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   badge: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   // A row of the people card: the card is the surface, the rows only lay out.

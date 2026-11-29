@@ -37,6 +37,8 @@ import type {
   CreateShareLink,
   CreateValuation,
   Dashboard,
+  PumpCountry,
+  PumpPrices,
   CreateEvent,
   CreateExpense,
   CreateGarage,
@@ -582,6 +584,13 @@ export function createApiClient(options: ClientOptions) {
 
     /** Everything the home screen shows, in one request (PRD §25). */
     dashboard: () => request<Dashboard>('GET', '/dashboard'),
+
+    /** Published pump prices: the countries there are, and one country's (Home's hero). */
+    pumpPrices: {
+      countries: () => request<PumpCountry[]>('GET', '/fuel-prices/countries'),
+      get: (country: string) =>
+        request<PumpPrices>('GET', `/fuel-prices/${encodeURIComponent(country)}`),
+    },
 
     search: (query: { q: string; type?: string; limit?: number }) =>
       request<SearchResponse>('GET', '/search', undefined, query),

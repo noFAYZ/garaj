@@ -182,9 +182,9 @@ export const PressableScale = forwardRef<
     Animated.spring(progress, {
       toValue,
       useNativeDriver: true,
-      speed: toValue === 1 ? 60 : 22,
-      // Straight down on press, a small bounce on release: the button settling back.
-      bounciness: toValue === 1 ? 0 : 9,
+      speed: toValue === 1 ? 60 : 30,
+      // Straight down on press, a small quick bounce on release: the button settling back.
+      bounciness: toValue === 1 ? 0 : 6,
     }).start();
   };
 

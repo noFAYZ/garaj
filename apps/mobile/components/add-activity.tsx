@@ -61,6 +61,7 @@ import {
   FigureInput,
   formLabel,
   Glyph,
+  Icon,
   Panel,
   PanelCell,
   Segmented,
@@ -1808,7 +1809,7 @@ function VehicleSelect({
           current?.vehicle ? (
             <VehicleThumb vehicle={current.vehicle} />
           ) : (
-            <Ionicons name="home-outline" size={17} color={theme.mutedForeground} />
+            <Icon name="garage" size={18} color={theme.mutedForeground} />
           )
         }
         // One vehicle and nothing else to choose: the cell says which, and opens nothing.
@@ -1852,7 +1853,7 @@ function VehicleSelect({
                     {option.vehicle ? (
                       <VehicleThumb vehicle={option.vehicle} />
                     ) : (
-                      <Ionicons name="home-outline" size={17} color={theme.mutedForeground} />
+                      <Icon name="garage" size={18} color={theme.mutedForeground} />
                     )}
                   </View>
                   <View style={styles.choiceWords}>

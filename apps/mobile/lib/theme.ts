@@ -69,31 +69,38 @@ export function useTheme(): Theme {
 /** A 4pt grid — the web's Tailwind spacing, in points. */
 export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 
-/** The web's radii: instrument-like rather than toy-like. `xxl` is `rounded-2xl`, a card. */
-export const radius = { sm: 7, md: 10, lg: 13, xl: 16, xxl: 20, xxxl: 24, pill: 999 } as const;
+/** Corner radii for controls, sheets and dialogs — rounder since 2026-11-28 (user: "radius app wide more"). */
+export const radius = { sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 28, pill: 999 } as const;
 
 /**
- * The house card silhouette, from Home's dash (user, 2026-11-20: every card the same, "creative and
- * modern"): a leaf. The top-left corner, where a card is entered and read from, and the bottom-right,
- * where it ends and its action sits, are swept wide; the other two are held tight. Every curve is
- * continuous (a squircle on iOS), never a quarter circle.
+ * The house card corners (user, 2026-11-28: "uniform all corners"): one even, continuous curve (a
+ * squircle on iOS). `lg` for a screen's lead card, `md` for content cards, `sm` for small ones and
+ * tiles. `inset` is for what sits inside a card along its edge: its corners are the card's less the
+ * inset, so the curves stay concentric.
  *
  * Containers only: cards, panels, list groups, previews. Controls (buttons, chips, inputs, keys)
- * keep symmetric corners so an action never reads as a container, and sheets and dialogs keep theirs.
- *
- * `lg` for a screen's lead card (Home's dash, the vehicle's stage and dash, a showroom bay, the
- * Logs card), `md` for content cards, `sm` for small ones and tiles. `inset` is for what sits inside
- * a card along its edge: its corners are the card's less the inset, so the curves stay concentric.
+ * keep their own corners, and sheets and dialogs keep theirs.
  */
-export const LEAF = {
-  // Softer since 2026-11-28 (user asked), so a card's visible edge does not look lopsided.
-  lg: { wide: 22, tight: 12 },
-  md: { wide: 18, tight: 10 },
-  sm: { wide: 14, tight: 7 },
-} as const;
-export type LeafSize = keyof typeof LEAF;
+// Rounder since 2026-11-28 (user: "radius app wide more"); was 18 / 14 / 10.
+export const CARD = { lg: 24, md: 20, sm: 14 } as const;
+export type LeafSize = keyof typeof CARD;
 
 export function leaf(size: LeafSize = 'md', inset = 0): ViewStyle {
+  return { borderRadius: Math.max(0, CARD[size] - inset), borderCurve: 'continuous' };
+}
+
+/**
+ * The leaf: top-left and bottom-right swept wide, the other two tight. Only the bottom dock, Home's
+ * hero dash and the vehicle hero wear it now (user, 2026-11-28); every other card is `leaf()`.
+ */
+export const LEAF = {
+  // Softer, then rounder, since 2026-11-28 (user asked both times).
+  lg: { wide: 28, tight: 16 },
+  md: { wide: 22, tight: 12 },
+  sm: { wide: 18, tight: 10 },
+} as const;
+
+export function petal(size: LeafSize = 'md', inset = 0): ViewStyle {
   const wide = Math.max(0, LEAF[size].wide - inset);
   const tight = Math.max(0, LEAF[size].tight - inset);
   return {

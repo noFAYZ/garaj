@@ -114,6 +114,12 @@ function region(): string | null {
   }
 }
 
+/** The phone's country as an ISO code, for a first guess at whose pump prices to show. */
+export function regionCountry(): string | null {
+  const where = region();
+  return where && where !== 'EU' ? where : null;
+}
+
 export interface RegionDefaults {
   currency: string;
   distanceUnit: DistanceUnit;

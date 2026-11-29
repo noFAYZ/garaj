@@ -100,6 +100,17 @@ export function compactMoney(amountMinor: number, currency: string): string {
   return `${symbol}${figure}`;
 }
 
+/**
+ * A spend as a small tile or a card's foot can hold it: whole units while they are short
+ * ("$1,240"), the compact figure once they are not ("PKR 48,250" is "PKR48k").
+ * ponytail: a length cut, not a measured one; six characters is what a third of a 360pt card
+ * holds at a readable size.
+ */
+export function spentFigure(spent: { amountMinor: number; currency: string }): string {
+  const whole = formatMoney(spent, true);
+  return whole.length > 6 ? compactMoney(spent.amountMinor, spent.currency) : whole;
+}
+
 /** `07` — two digits, the way the instruments print a count. */
 export const pad = (value: number) => String(value).padStart(2, '0');
 

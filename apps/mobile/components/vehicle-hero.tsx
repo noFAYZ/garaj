@@ -38,9 +38,9 @@ import {
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { api } from '@/lib/api';
 import { Glyph } from '@/lib/instrument';
-import { compactMoney, pad, DATE_LOCALE, formatMoney, humanise } from '@/lib/format';
+import { pad, DATE_LOCALE, formatMoney, humanise, spentFigure } from '@/lib/format';
 import { ease, Gauge, PressableScale, useIgnition, useReduceMotion } from '@/lib/motion';
-import { figure, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
+import { figure, rimmed, spacing, typeScale, useTheme, petal } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
 
 // UTC, as the spend is bucketed.
@@ -601,17 +601,6 @@ function RestingDial() {
  * The six months this one closes, as a column a month — this month in copper, the rest quiet —
  * rising in a wave from the oldest. How this month compares, before a figure is read.
  */
-/**
- * The month's spend as its tile can hold it beside the spark: whole units while they are short
- * ("$1,240"), the compact figure Home's dash uses once they are not ("PKR 48,250" is "PKR48k").
- * ponytail: a length cut, not a measured one; six characters is what a third of a 360pt card
- * holds next to the spark at a readable size.
- */
-function spentFigure(spent: { amountMinor: number; currency: string }): string {
-  const whole = formatMoney(spent, true);
-  return whole.length > 6 ? compactMoney(spent.amountMinor, spent.currency) : whole;
-}
-
 function Spark({
   points,
   month,
@@ -908,9 +897,9 @@ const styles = StyleSheet.create({
   stageSlot: {
     marginHorizontal: -GUTTER + STAGE_INSET,
     marginTop: STAGE_INSET,
-    ...leaf('lg'),
+    ...petal('lg'),
   },
-  stage: leaf('lg'),
+  stage: petal('lg'),
   sky: { position: 'absolute', top: 0, left: 0 },
   // Above the docked dash, where the floor shows.
   foot: {
@@ -976,7 +965,7 @@ const styles = StyleSheet.create({
   chipValue: { fontSize: 10.5, fontWeight: '600' },
   chipAdd: { fontSize: 11.5, fontWeight: '600' },
   // Docked up over the stage's foot; the hero's gap is cancelled so the overlap is exactly DOCK.
-  dock: { marginTop: -(DOCK + spacing.md), ...leaf('lg') },
+  dock: { marginTop: -(DOCK + spacing.md), ...petal('lg') },
   spark: {
     flexShrink: 0,
     height: SPARK,
