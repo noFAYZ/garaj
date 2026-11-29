@@ -93,14 +93,12 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
 
       {/* The land the card stands on: the verge's colour, paling into the page. */}
       <View>
-    
         <Rise
           index={1}
           style={[
             styles.card,
             {
-              
-           borderWidth:0,
+              borderWidth: 0,
               borderColor: theme.hairline,
             },
           ]}
@@ -309,7 +307,7 @@ function Scene() {
         ))}
 
         {/* The verge, the road and its edges. */}
-        
+
         <Rect x="-4" y="216" width="398" height="58" fill="url(#road)" />
         <Rect x="-4" y="216" width="398" height="1.5" fill="#FFF6EC" fillOpacity={0.4} />
         <Rect x="-4" y="271" width="398" height="2.5" fill="#FFF6EC" fillOpacity={0.5} />
@@ -486,10 +484,7 @@ function Coupe() {
       <Path d="M128 45.5 L139 32.5 L142.5 33.6 L133 45.5 Z" fill="#FFFFFF" fillOpacity={0.14} />
 
       {/* The door's seams, its flush handle, and the mirror at the screen's foot. */}
-      {[
-        'M112 48.5 C111.5 58 112 68 113.5 76',
-        'M152 47.5 C151 58 151.5 68 153 76',
-      ].map((d) => (
+      {['M112 48.5 C111.5 58 112 68 113.5 76', 'M152 47.5 C151 58 151.5 68 153 76'].map((d) => (
         <Path key={d} d={d} stroke="#7E3311" strokeOpacity={0.5} strokeWidth={1.1} fill="none" />
       ))}
       <Rect x="119" y="56" width="13" height="2.6" rx="1.3" fill="#FFFFFF" fillOpacity={0.5} />
@@ -592,12 +587,12 @@ const styles = StyleSheet.create({
   hero: { flex: 1, justifyContent: 'flex-end' },
   card: {
     marginTop: -spacing.lg,
- 
+
     paddingTop: spacing.xl,
     paddingBottom: spacing.xl,
     gap: spacing.lg,
-    borderRadius:0,
-    
+    borderRadius: 0,
+
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
@@ -605,7 +600,7 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', gap: 6, alignSelf: 'center' },
   dot: { height: 7, borderRadius: 3.5 },
   words: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl },
-  title: { fontSize: 30, lineHeight: 38, fontWeight: '800', letterSpacing: -0.8,  },
+  title: { fontSize: 30, lineHeight: 38, fontWeight: '800', letterSpacing: -0.8 },
   line: { textAlign: 'center', minHeight: 44 },
   key: {
     alignSelf: 'center',
