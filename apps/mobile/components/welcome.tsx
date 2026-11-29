@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   Animated,
+  Easing,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,139 +13,532 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { parseDone, type TokenKind } from '@vehicle-os/ui';
-import logoTextLight from '@/assets/logo-text-light.png';
-import logoText from '@/assets/logo-text.png';
-import { BayStage } from '@/components/bay-stage';
-import { Footer, TwoTone } from '@/components/onboarding-kit';
-import { useScheme } from '@/lib/appearance';
-import { Glyph } from '@/lib/instrument';
-import { ease, Gauge, PressableScale, useReduceMotion } from '@/lib/motion';
-import { figure, leaf, rimmed, spacing, useTheme, type Theme } from '@/lib/theme';
-import { Button } from '@/lib/ui';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  G,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
+import { composite } from '@vehicle-os/ui';
+import { ease, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
+import { spacing, typeScale, useTheme, type Theme } from '@/lib/theme';
 
 /*
- * The welcome: three things Garajj does, each shown working rather than described — a bay whose
- * light flickers on as a vehicle rolls in; a line typed the way a person says it, picked apart by
- * the app's own quick-entry parser as it is typed; and a gauge running up to a service that falls
- * due, its reminder dropping in. One idea a screen, each with its own small moment.
- *
- * One short centred title a scene, no more (user, 2026-11-28: "too much text"), and one way in —
- * the form has its own Sign in / Create account switch. The scenes turn by themselves only until
- * the person touches them.
+ * The welcome, drawn after the user's reference (2026-11-29): a full-bleed copper sky over hills and
+ * a road, a copper coupe driving on it, and a white card standing on the ground below — dots, a copper
+ * title, one line, and a round arrow key. The picture stays; the card's words turn, by a swipe or the
+ * key, and the key on the last one opens the form on Create account (the form has its own Sign in).
  */
 
 const SCENES = [
-  { key: 'bay', lead: 'Every vehicle.', rest: 'One garage.' },
-  { key: 'line', lead: 'Just type it.', rest: 'We log it.' },
-  { key: 'ahead', lead: 'Stay ahead.', rest: 'Never miss a service.' },
+  {
+    title: 'All your vehicles',
+    line: 'Cars, bikes, boats — every fill-up, service and paper in one garage.',
+  },
+  {
+    title: 'Log it in a line',
+    line: "Type a fill-up or a service the way you'd say it. We fill in the rest.",
+  },
+  {
+    title: 'Never miss a service',
+    line: 'A nudge before oil, tyres, insurance or tax fall due.',
+  },
+  {
+    title: 'Know what it costs',
+    line: "Monthly spend, fuel economy and today's pump prices at a glance.",
+  },
 ] as const;
 
-/** How long a scene stays before the next, while nobody has touched them. */
-const DWELL_MS = 5200;
+const CARD_MARGIN = spacing.md;
+
+/** The page's copper at a strength, made solid over the page — so layers never show through. */
+const tint = (theme: Theme, strength: number) =>
+  composite(
+    `${theme.primary}${Math.round(strength * 255)
+      .toString(16)
+      .padStart(2, '0')}`,
+    theme.background,
+  );
 
 export function Welcome({ onFinish }: { onFinish: () => void }) {
   const theme = useTheme();
-  const scheme = useScheme();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const reduce = useReduceMotion();
   const pager = useRef<ScrollViewInstance>(null);
   const [index, setIndex] = useState(0);
-  // Turning by itself stops for good the moment the person takes over, or a screen reader is on.
-  const [auto, setAuto] = useState(!reduce);
-  useEffect(() => {
-    void AccessibilityInfo.isScreenReaderEnabled().then((on) => on && setAuto(false));
-  }, []);
-
-  const stage = {
-    width: width - spacing.lg * 2,
-    height: Math.round(Math.min(320, Math.max(200, height * 0.36))),
-  };
+  const page = width - CARD_MARGIN * 2;
+  const last = index === SCENES.length - 1;
 
   const go = (next: number) => {
     const clamped = Math.max(0, Math.min(SCENES.length - 1, next));
-    pager.current?.scrollTo({ x: clamped * width, animated: !reduce });
+    pager.current?.scrollTo({ x: clamped * page, animated: !reduce });
     setIndex(clamped);
   };
-
-  useEffect(() => {
-    if (!auto) return;
-    const timer = setTimeout(() => go(index === SCENES.length - 1 ? 0 : index + 1), DWELL_MS);
-    return () => clearTimeout(timer);
-    // `go` reads the latest width; the timer restarts on each scene.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auto, index]);
-
-  const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = Math.round(event.nativeEvent.contentOffset.x / width);
-    setIndex(next);
-  };
+  const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) =>
+    setIndex(Math.round(event.nativeEvent.contentOffset.x / page));
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + spacing.sm }]}>
-      <View style={styles.top}>
-        <Image
-          source={scheme === 'light' ? logoText : logoTextLight}
-          style={styles.logo}
-          contentFit="contain"
-          accessibilityLabel="Garajj"
-        />
+    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+      <Sky />
+
+      <View style={[styles.hero, { paddingTop: insets.top }]}>
+        <Scene />
       </View>
 
-      <ScrollView
-        ref={pager}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScrollBeginDrag={() => setAuto(false)}
-        onMomentumScrollEnd={settle}
-        style={styles.pager}
-        accessibilityRole="adjustable"
-        accessibilityLabel={`${SCENES[index]!.lead} ${SCENES[index]!.rest}`}
-        accessibilityValue={{ text: `${index + 1} of ${SCENES.length}` }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(event) => {
-          setAuto(false);
-          go(index + (event.nativeEvent.actionName === 'increment' ? 1 : -1));
-        }}
-      >
-        {SCENES.map((scene, place) => (
-          <View key={scene.key} style={[styles.scene, { width }]}>
-            <PressableScale
-              onPress={() => {
-                setAuto(false);
-                go(place === SCENES.length - 1 ? 0 : place + 1);
-              }}
-              accessible={false}
-              scaleTo={0.985}
-              style={[styles.stage, { height: stage.height }, stageSurface(theme)]}
-            >
-              {scene.key === 'bay' ? (
-                <BayScene active={index === place} width={stage.width} height={stage.height} />
-              ) : scene.key === 'line' ? (
-                <LineScene active={index === place} />
-              ) : (
-                <AheadScene active={index === place} height={stage.height} />
-              )}
-            </PressableScale>
-            <TwoTone lead={scene.lead} rest={scene.rest} align="center" />
-          </View>
-        ))}
-      </ScrollView>
+      {/* The land the card stands on: the verge's colour, paling into the page. */}
+      <View>
+        <Rise
+          index={1}
+          style={[
+            styles.card,
+            {
+              borderWidth: 0,
+              borderColor: theme.hairline,
+            },
+          ]}
+        >
+          <Dots index={index} count={SCENES.length} />
 
-      <Footer>
-        <Dots index={index} count={SCENES.length} />
-        <Button label="Get started" variant="primary" pill onPress={onFinish} />
-      </Footer>
+          <ScrollView
+            ref={pager}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={settle}
+            accessibilityRole="adjustable"
+            accessibilityLabel={`${SCENES[index]!.title}. ${SCENES[index]!.line}`}
+            accessibilityValue={{ text: `${index + 1} of ${SCENES.length}` }}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            onAccessibilityAction={(event) =>
+              go(index + (event.nativeEvent.actionName === 'increment' ? 1 : -1))
+            }
+          >
+            {SCENES.map((scene) => (
+              <View key={scene.title} style={[styles.words, { width: page }]}>
+                <Text style={[styles.title, { color: theme.foreground }]}>{scene.title}</Text>
+                <Text style={[typeScale.body, styles.line, { color: theme.mutedForeground }]}>
+                  {scene.line}
+                </Text>
+              </View>
+            ))}
+          </ScrollView>
+
+          <PressableScale
+            onPress={() => (last ? onFinish() : go(index + 1))}
+            accessibilityRole="button"
+            accessibilityLabel={last ? 'Get started' : 'Next'}
+            scaleTo={0.92}
+            style={[styles.key, { backgroundColor: theme.primary }]}
+          >
+            <Ionicons name="arrow-forward" size={24} color={theme.primaryForeground} />
+          </PressableScale>
+        </Rise>
+      </View>
     </View>
   );
 }
 
-/** The stage a scene plays on: the app's lead card, raised. */
-const stageSurface = (theme: Theme) => [{ backgroundColor: theme.cardRaised }, rimmed(theme)];
+/**
+ * The sky: copper at the top, paling toward the horizon — the app's own colour, so it holds in both
+ * schemes.
+ */
+function Sky() {
+  const theme = useTheme();
+  return (
+    <Svg
+      style={StyleSheet.absoluteFill}
+      width="100%"
+      height="100%"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      pointerEvents="none"
+    >
+      <Defs>
+        <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={theme.muted} stopOpacity={theme.dark ? 0.5 : 0.55} />
+          <Stop offset="0.5" stopColor={theme.primary} stopOpacity={0.18} />
+          <Stop offset="1" stopColor={theme.muted} stopOpacity={0.1} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100" height="100" fill="url(#sky)" />
+    </Svg>
+  );
+}
 
-/** Which scene: a copper pill for this one, dots for the others. */
+/*
+ * The scene, authored on a 390 × 300 board drawn at the screen's width and standing on the card.
+ * Its top is open, so the sky shows through; the hills and ground are solid copper tints, paler with
+ * distance, so the far hills melt into the sky and the verge runs on into the land under the card.
+ * Shapes and gradients only: react-native-svg filters crash Android.
+ */
+const BOARD = { w: 390, h: 300 };
+/** The road's dashes: their centre line, length and spacing. */
+const LANE = { y: 244, dash: 24, gap: 54 };
+/** Where the car is drawn on the board: its 240 × 100 drawing, scaled, wheels on the near lane. */
+const CAR = { x: 73, y: 169, s: 0.98 };
+/** The car's wheels, in its own drawing. */
+const WHEELS = [
+  { cx: 56, cy: 80 },
+  { cx: 188, cy: 80 },
+];
+const WHEEL_R = 19;
+
+function Scene() {
+  const theme = useTheme();
+  const reduce = useReduceMotion();
+  const { width } = useWindowDimensions();
+  const k = width / BOARD.w;
+  const asphalt = theme.dark ? ['#3A302B', '#241D19'] : ['#5A4A41', '#3A2F2A'];
+  const ink = theme.dark ? '#E8B48C' : '#8A4A2A';
+
+  // One clock for the drive: the road rolls back under the car, its wheels turn, it rides a little.
+  const [drive] = useState(() => new Animated.Value(0));
+  const [ride] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduce) {
+      drive.setValue(0);
+      ride.setValue(0);
+      return;
+    }
+    const roll = Animated.loop(
+      Animated.timing(drive, {
+        toValue: 1,
+        duration: 600,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    const bob = Animated.loop(
+      Animated.sequence([
+        Animated.timing(ride, {
+          toValue: 1,
+          duration: 420,
+          easing: ease.inOut,
+          useNativeDriver: true,
+        }),
+        Animated.timing(ride, {
+          toValue: 0,
+          duration: 420,
+          easing: ease.inOut,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    roll.start();
+    bob.start();
+    return () => {
+      roll.stop();
+      bob.stop();
+    };
+  }, [drive, ride, reduce]);
+
+  const height = BOARD.h * k;
+  const board = { width, height, viewBox: `0 0 ${BOARD.w} ${BOARD.h}` };
+  const lift = ride.interpolate({ inputRange: [0, 1], outputRange: [0, -0.9 * k] });
+  const spin = drive.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+
+  return (
+    <View
+      style={{ width, height }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Svg {...board}>
+        <Defs>
+          <RadialGradient id="sun-glow" cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor="#FFF1D2" stopOpacity={theme.dark ? 0.3 : 0.9} />
+            <Stop offset="1" stopColor="#FFF1D2" stopOpacity={0} />
+          </RadialGradient>
+          <LinearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={asphalt[0]} />
+            <Stop offset="1" stopColor={asphalt[1]} />
+          </LinearGradient>
+        </Defs>
+
+        {/* The sun, setting behind the hills, and its glow in the sky. */}
+        <Circle cx="300" cy="150" r="120" fill="url(#sun-glow)" />
+        <Circle cx="300" cy="150" r="28" fill="#FFE6B8" fillOpacity={theme.dark ? 0.5 : 1} />
+
+        {/* Two clouds and two birds, small and pale. */}
+        <Path
+          d="M40 70 C40 60 54 55 62 60 C67 50 86 50 91 62 C101 60 108 67 104 75 L44 75 C38 75 36 72 40 70 Z"
+          fill="#FFFFFF"
+          fillOpacity={theme.dark ? 0.08 : 0.6}
+        />
+        <Path
+          d="M232 40 C234 33 244 31 249 36 C254 29 268 31 270 40 C277 40 280 46 276 49 L236 49 C231 49 229 44 232 40 Z"
+          fill="#FFFFFF"
+          fillOpacity={theme.dark ? 0.06 : 0.5}
+        />
+        <Path
+          d="M150 96 q5 -5 10 0 q5 -5 10 0 M176 86 q4 -4 8 0 q4 -4 8 0"
+          stroke={ink}
+          strokeOpacity={0.5}
+          strokeWidth={1.6}
+          strokeLinecap="round"
+          fill="none"
+        />
+
+        {/* Hills, far then near: solid tints, deepening with nearness. */}
+        <Path
+          d="M-4 170 C44 146 96 146 146 160 C196 174 236 142 292 152 C336 160 362 148 394 155 L394 304 L-4 304 Z"
+          fill={tint(theme, theme.dark ? 0.16 : 0.24)}
+        />
+        <Path
+          d="M-4 191 C64 170 124 178 178 186 C240 196 306 170 394 183 L394 304 L-4 304 Z"
+          fill={tint(theme, theme.dark ? 0.22 : 0.32)}
+        />
+        {[
+          [22, 184, 0.9],
+          [40, 180, 0.7],
+          [352, 178, 0.8],
+          [370, 182, 1],
+        ].map(([x, y, s]) => (
+          <G key={x} transform={`translate(${x} ${y}) scale(${s})`}>
+            <Rect x="-1.4" y="0" width="2.8" height="9" rx="1.4" fill={ink} fillOpacity={0.7} />
+            <Circle cx="0" cy="-3" r="8" fill={tint(theme, theme.dark ? 0.4 : 0.5)} />
+          </G>
+        ))}
+
+        {/* The verge, the road and its edges. */}
+
+        <Rect x="-4" y="216" width="398" height="58" fill="url(#road)" />
+        <Rect x="-4" y="216" width="398" height="1.5" fill="#FFF6EC" fillOpacity={0.4} />
+        <Rect x="-4" y="271" width="398" height="2.5" fill="#FFF6EC" fillOpacity={0.5} />
+      </Svg>
+
+      {/* The dashes, rolling back: wider than the screen by one gap, so the loop never shows. */}
+      <Animated.View
+        style={[
+          styles.lane,
+          {
+            top: (LANE.y - 2) * k,
+            width: width + LANE.gap * k,
+            height: Math.max(3, 4 * k),
+            transform: [
+              {
+                translateX: drive.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, -LANE.gap * k],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
+        {Array.from({ length: Math.ceil(BOARD.w / LANE.gap) + 2 }, (_, place) => (
+          <View
+            key={place}
+            style={[
+              styles.dash,
+              { left: place * LANE.gap * k, width: LANE.dash * k, height: Math.max(3, 4 * k) },
+            ]}
+          />
+        ))}
+      </Animated.View>
+
+      {/* The car's shadow stays on the road; the car rides above it. */}
+      <Svg {...board} style={StyleSheet.absoluteFill}>
+        <Ellipse
+          cx={CAR.x + 124 * CAR.s}
+          cy={CAR.y + 99 * CAR.s}
+          rx={118 * CAR.s}
+          ry={5}
+          fill="#000000"
+          fillOpacity={0.3}
+        />
+        {/* Speed behind it. */}
+        {[
+          [24, 204, 64],
+          [8, 222, 56],
+          [28, 240, 68],
+        ].map(([x0, y, x1]) => (
+          <Path
+            key={y}
+            d={`M${x0} ${y} L${x1} ${y}`}
+            stroke="#FFFFFF"
+            strokeOpacity={theme.dark ? 0.35 : 0.75}
+            strokeWidth={3}
+            strokeLinecap="round"
+          />
+        ))}
+      </Svg>
+
+      <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateY: lift }] }]}>
+        <Svg {...board}>
+          <G transform={`translate(${CAR.x} ${CAR.y}) scale(${CAR.s})`}>
+            <Coupe />
+          </G>
+        </Svg>
+      </Animated.View>
+
+      {WHEELS.map((wheel) => {
+        const r = WHEEL_R * CAR.s * k;
+        return (
+          <Animated.View
+            key={wheel.cx}
+            style={{
+              position: 'absolute',
+              left: (CAR.x + wheel.cx * CAR.s) * k - r,
+              top: (CAR.y + wheel.cy * CAR.s) * k - r,
+              width: r * 2,
+              height: r * 2,
+              transform: [{ rotate: spin }],
+            }}
+          >
+            <Wheel size={r * 2} />
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * The car, side on and facing its way (right, the way the road rolls): a copper fastback with the
+ * proportions that say which end is which (user: it read as reversing) — a long bonnet ahead of a
+ * raked screen, the cabin set back, the roof falling in one long line to a short tail with a
+ * ducktail lip. Lit from above, a gloss band along the shoulder, dark glass in bright trim, a
+ * darker sill, the head lamp's beam on the road ahead. Drawn on 240 × 100 (wheels touch y 99);
+ * the wheels are drawn apart (`Wheel`) so they can turn.
+ */
+function Coupe() {
+  return (
+    <>
+      <Defs>
+        <LinearGradient id="coupe-body" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#F6A872" />
+          <Stop offset="0.42" stopColor="#DE6F34" />
+          <Stop offset="1" stopColor="#9E4318" />
+        </LinearGradient>
+        <LinearGradient id="coupe-gloss" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0} />
+          <Stop offset="0.55" stopColor="#FFFFFF" stopOpacity={0.42} />
+          <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0.08} />
+        </LinearGradient>
+        <LinearGradient id="coupe-glass" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#4A5672" />
+          <Stop offset="1" stopColor="#161925" />
+        </LinearGradient>
+        <LinearGradient id="coupe-beam" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#FFF3C4" stopOpacity={0.55} />
+          <Stop offset="1" stopColor="#FFF3C4" stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+
+      {/* The head lamp's beam, laid on the road ahead. */}
+      <Path d="M236 60 L314 52 L314 96 L236 70 Z" fill="url(#coupe-beam)" />
+
+      {/*
+       * Body and cabin in one sweep, tail to nose: bumper, short deck, the fastback's long fall,
+       * roof, raked screen, the long bonnet, the nose.
+       */}
+      <Path
+        d="M16 84 L13 71 C12.5 64 15 59 22 57 C28 55.5 36 54.5 44 53.5 C56 44 72 30 96 24.5 C106 22.5 118 22 128 23 C140 25.5 151 34 161 45.5 C180 47 204 49.5 222 53.5 C231 55.5 237 60 238 67 L237.5 75 C237 80.5 234.5 84 230 84 Z"
+        fill="url(#coupe-body)"
+      />
+      {/* The ducktail's lip, at the end of the deck. */}
+      <Path d="M22 56.6 L40 54.2 L40.5 56.4 L23.5 58.8 Z" fill="#9A4218" />
+      {/* The sill in shade, and the arches the wheels sit in. */}
+      <Path d="M18 76 L236.5 76 L235 84 L17 84 Z" fill="#6E2C0E" fillOpacity={0.45} />
+      {WHEELS.map(({ cx }) => (
+        <Path
+          key={cx}
+          d={`M${cx - 24} 84 L${cx - 24} 80 A24 24 0 0 1 ${cx + 24} 80 L${cx + 24} 84 Z`}
+          fill="#2B1408"
+        />
+      ))}
+
+      {/* The gloss along the shoulder, and the crease under it catching the light. */}
+      <Path
+        d="M30 56 C80 51.5 160 49.5 228 55.5 L228 59 C160 54 80 56 30 60 Z"
+        fill="url(#coupe-gloss)"
+      />
+      <Path
+        d="M34 66.5 C100 63.5 170 62.5 231 65.5"
+        stroke="#FFFFFF"
+        strokeOpacity={0.3}
+        strokeWidth={1.2}
+        strokeLinecap="round"
+        fill="none"
+      />
+
+      {/* Glass, split by the pillar, in a bright trim, with a sheen across it. */}
+      <Path d="M68 47.6 C79 37.5 92 30 106 27.4 L111 27.2 L111 47.2 Z" fill="url(#coupe-glass)" />
+      <Path d="M116 47 L116 27 L125 26.9 C135 28.6 144 35.4 151 45.8 Z" fill="url(#coupe-glass)" />
+      <Path
+        d="M66 48.2 C78 37 92 29.2 106 26.6 L126 26.2 C136.5 27.9 145.5 35 153 46.2"
+        stroke="#F3EEE8"
+        strokeOpacity={0.8}
+        strokeWidth={1.2}
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Path d="M84 45 L98 31 L103 30.4 L90 45 Z" fill="#FFFFFF" fillOpacity={0.18} />
+      <Path d="M128 45.5 L139 32.5 L142.5 33.6 L133 45.5 Z" fill="#FFFFFF" fillOpacity={0.14} />
+
+      {/* The door's seams, its flush handle, and the mirror at the screen's foot. */}
+      {['M112 48.5 C111.5 58 112 68 113.5 76', 'M152 47.5 C151 58 151.5 68 153 76'].map((d) => (
+        <Path key={d} d={d} stroke="#7E3311" strokeOpacity={0.5} strokeWidth={1.1} fill="none" />
+      ))}
+      <Rect x="119" y="56" width="13" height="2.6" rx="1.3" fill="#FFFFFF" fillOpacity={0.5} />
+      <Path d="M147 44 L155.5 40.5 L158.5 43 L151.5 47.5 Z" fill="#B9521F" />
+
+      {/* Lamps: the slim head lamp and its running light, the tail lamp's strip. */}
+      <Path
+        d="M219 55.4 C227 55.8 233 57.6 236.5 60.5 L224.5 61.2 C221.8 59.6 220 57.6 219 55.4 Z"
+        fill="#FFF6D6"
+      />
+      <Path d="M204 53 L225 55.2" stroke="#FFF6D6" strokeWidth={1.2} strokeLinecap="round" />
+      <Path d="M13 59.6 L26 57.9 L26 61.9 L13 63.6 Z" fill="#E8453C" />
+      {/* The nose's intake and the rear diffuser. */}
+      <Rect x="211" y="72.5" width="23" height="3.2" rx="1.6" fill="#2A140A" fillOpacity={0.6} />
+      <Rect x="15" y="78" width="18" height="4" rx="1.5" fill="#2A140A" fillOpacity={0.6} />
+    </>
+  );
+}
+
+/** A wheel: tyre, a silver rim of five doubled spokes round a copper ring, a hub. It turns whole. */
+function Wheel({ size }: { size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="-20 -20 40 40">
+      <Defs>
+        <RadialGradient id="rim" cx="40%" cy="35%" r="70%">
+          <Stop offset="0" stopColor="#F4F1EE" />
+          <Stop offset="1" stopColor="#A9A29C" />
+        </RadialGradient>
+      </Defs>
+      <Circle r="20" fill="#1C191F" />
+      <Circle r="18.4" fill="none" stroke="#38333D" strokeWidth={1.2} />
+      <Circle r="13.6" fill="url(#rim)" />
+      <Circle r="11.2" fill="#3A3438" />
+      {[0, 72, 144, 216, 288].flatMap((angle) =>
+        [-7, 7].map((spread) => (
+          <Rect
+            key={`${angle}${spread}`}
+            x="-0.9"
+            y="-12.6"
+            width="1.8"
+            height="10"
+            rx="0.9"
+            fill="url(#rim)"
+            transform={`rotate(${angle + spread})`}
+          />
+        )),
+      )}
+      <Circle r="11.2" fill="none" stroke="#D9692F" strokeWidth={0.9} />
+      <Circle r="3.6" fill="url(#rim)" />
+      <Circle r="1.4" fill="#5E5753" />
+    </Svg>
+  );
+}
+
 function Dots({ index, count }: { index: number; count: number }) {
   const theme = useTheme();
   return (
@@ -181,7 +573,7 @@ function Dot({ on, color, off }: { on: boolean; color: string; off: string }) {
       style={[
         styles.dot,
         {
-          width: grow.interpolate({ inputRange: [0, 1], outputRange: [6, 22] }),
+          width: grow.interpolate({ inputRange: [0, 1], outputRange: [7, 22] }),
           backgroundColor: grow.interpolate({ inputRange: [0, 1], outputRange: [off, color] }),
         },
       ]}
@@ -189,396 +581,35 @@ function Dot({ on, color, off }: { on: boolean; color: string; off: string }) {
   );
 }
 
-/**
- * Scene one: a bay in the dark. Its strip light stutters on the way a workshop tube does, and a
- * vehicle rolls in under it and settles; its card slides up under the floor.
- */
-function BayScene({ active, width, height }: { active: boolean; width: number; height: number }) {
-  const theme = useTheme();
-  const reduce = useReduceMotion();
-  const [lit] = useState(() => new Animated.Value(reduce ? 1 : 0.08));
-  const [roll] = useState(() => new Animated.Value(reduce ? 0 : 1));
-  const [card] = useState(() => new Animated.Value(reduce ? 1 : 0));
-
-  useEffect(() => {
-    if (!active || reduce) return;
-    lit.setValue(0.08);
-    roll.setValue(1);
-    card.setValue(0);
-    const flick = (toValue: number, duration: number) =>
-      Animated.timing(lit, { toValue, duration, useNativeDriver: false });
-    const run = Animated.sequence([
-      Animated.delay(200),
-      // The tube: a stutter, a catch, then on.
-      flick(0.6, 60),
-      flick(0.15, 80),
-      flick(0.85, 70),
-      flick(0.35, 120),
-      flick(1, 180),
-      Animated.parallel([
-        Animated.spring(roll, { toValue: 0, speed: 6, bounciness: 7, useNativeDriver: true }),
-        Animated.sequence([
-          Animated.delay(520),
-          Animated.timing(card, {
-            toValue: 1,
-            duration: 420,
-            easing: ease.out,
-            useNativeDriver: true,
-          }),
-        ]),
-      ]),
-    ]);
-    run.start();
-    return () => {
-      run.stop();
-    };
-  }, [active, reduce, lit, roll, card]);
-
-  return (
-    <View style={[StyleSheet.absoluteFill, styles.clip]}>
-      <BayStage
-        id="welcome-bay"
-        photo={null}
-        make={null}
-        vehicleType="CAR"
-        width={width}
-        height={height}
-        number={1}
-        lit={lit}
-        drive={roll.interpolate({ inputRange: [0, 1], outputRange: [0, width * 0.75] })}
-      />
-      <Animated.View
-        style={[
-          styles.bayCard,
-          { backgroundColor: `${theme.cardRaised}F2` },
-          rimmed(theme),
-          {
-            opacity: card,
-            transform: [
-              { translateY: card.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
-            ],
-          },
-        ]}
-      >
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={[styles.bayName, { color: theme.foreground }]}>
-            Daily driver
-          </Text>
-          <Text numberOfLines={1} style={[styles.bayLine, { color: theme.mutedForeground }]}>
-            Bay 01 · ready
-          </Text>
-        </View>
-        <View style={styles.bayFigures}>
-          <Text style={[figure, styles.bayFigure, { color: theme.foreground }]}>128,400</Text>
-          <Text style={[figure, styles.bayUnit, { color: theme.mutedForeground }]}>KM</Text>
-        </View>
-      </Animated.View>
-    </View>
-  );
-}
-
-const LINE = 'Filled 40 L at Shell, $62.40, 52,300 km';
-/** Per character, a quick typist's pace. */
-const KEY_MS = 46;
-
-/** The facts the parser finds, in the order a reader takes them in. */
-const FACT_ORDER: readonly TokenKind[] = ['kind', 'quantity', 'money', 'odometer', 'place'];
-
-/**
- * Scene two: the quick line, typed. The app's own parser reads it as it is typed — each fact lights
- * in its colour in the line and drops in below as a chip the moment it is whole.
- */
-function LineScene({ active }: { active: boolean }) {
-  const theme = useTheme();
-  const reduce = useReduceMotion();
-  const [typed, setTyped] = useState(reduce ? LINE.length : 0);
-
-  useEffect(() => {
-    if (!active || reduce) return;
-    setTyped(0);
-    let count = 0;
-    const timer = setInterval(() => {
-      count += 1;
-      setTyped(count);
-      if (count >= LINE.length) clearInterval(timer);
-    }, KEY_MS);
-    return () => clearInterval(timer);
-  }, [active, reduce]);
-
-  const text = LINE.slice(0, typed);
-  const parsed = useMemo(() => parseDone(text), [text]);
-  // Only a token the typing has finished: a half-typed "52,3" is not yet a reading.
-  const whole = parsed.tokens.filter((token) => token.end < text.length || typed === LINE.length);
-  const hue: Record<TokenKind, string> = {
-    kind: theme.foreground,
-    quantity: theme.chartRefuel,
-    money: theme.primary,
-    odometer: theme.chartTrip,
-    place: theme.chartService,
-    date: theme.chartExpense,
-    interval: theme.chartExpense,
-  };
-
-  // The line in runs: plain text, and each recognised fact in its colour.
-  const runs: { text: string; kind: TokenKind | null }[] = [];
-  let cursor = 0;
-  for (const token of [...whole].sort((a, b) => a.start - b.start)) {
-    if (token.start > cursor) runs.push({ text: text.slice(cursor, token.start), kind: null });
-    runs.push({ text: text.slice(token.start, token.end), kind: token.kind });
-    cursor = token.end;
-  }
-  if (cursor < text.length) runs.push({ text: text.slice(cursor), kind: null });
-
-  const facts = FACT_ORDER.filter((kind) => whole.some((token) => token.kind === kind));
-  const label = (kind: TokenKind) =>
-    kind === 'kind'
-      ? 'Fuel'
-      : kind === 'quantity'
-        ? (parsed.quantity ?? '')
-        : kind === 'money'
-          ? `$${parsed.amount ?? ''}`
-          : kind === 'odometer'
-            ? `${(parsed.odometer ?? 0).toLocaleString()} km`
-            : (parsed.place ?? '');
-
-  return (
-    <View style={styles.lineScene}>
-      <View style={[styles.lineField, { backgroundColor: theme.background }, rimmed(theme)]}>
-        <Text style={[styles.spark, { color: theme.primary }]}>✦</Text>
-        <Text style={[styles.lineText, { color: theme.foreground }]}>
-          {runs.map((run, place) => (
-            <Text
-              key={place}
-              style={[
-                styles.lineText,
-                run.kind
-                  ? {
-                      color: hue[run.kind],
-                      fontWeight: run.kind === 'kind' ? '700' : '600',
-                    }
-                  : null,
-              ]}
-            >
-              {run.text}
-            </Text>
-          ))}
-          <Caret />
-        </Text>
-      </View>
-      <View style={styles.facts}>
-        {facts.map((kind) => (
-          <FactChip key={kind} color={hue[kind]} text={label(kind)} glyph={kind === 'kind'} />
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/** The caret, blinking after the last letter. */
-function Caret() {
-  const theme = useTheme();
-  const reduce = useReduceMotion();
-  const [on, setOn] = useState(true);
-  useEffect(() => {
-    if (reduce) return;
-    const timer = setInterval(() => setOn((value) => !value), 520);
-    return () => clearInterval(timer);
-  }, [reduce]);
-  return <Text style={[styles.lineText, { color: on ? theme.primary : 'transparent' }]}>▍</Text>;
-}
-
-function FactChip({ color, text, glyph }: { color: string; text: string; glyph: boolean }) {
-  const theme = useTheme();
-  const reduce = useReduceMotion();
-  const [pop] = useState(() => new Animated.Value(reduce ? 1 : 0));
-  useEffect(() => {
-    if (reduce) return;
-    Animated.spring(pop, { toValue: 1, speed: 18, bounciness: 12, useNativeDriver: true }).start();
-  }, [pop, reduce]);
-  return (
-    <Animated.View
-      style={[
-        styles.fact,
-        { backgroundColor: `${color}1A`, borderColor: `${color}55` },
-        {
-          opacity: pop,
-          transform: [
-            { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) },
-            { translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
-          ],
-        },
-      ]}
-    >
-      {glyph ? (
-        <Glyph size={14}>⛽</Glyph>
-      ) : (
-        <View style={[styles.factDot, { backgroundColor: color }]} />
-      )}
-      <Text style={[figure, styles.factText, { color: theme.foreground }]}>{text}</Text>
-    </Animated.View>
-  );
-}
-
-/**
- * Scene three: what is next. The service's gauge runs up to where it stands — most of the way
- * round, amber — and its reminder drops in from the top the way a notification does.
- */
-function AheadScene({ active, height }: { active: boolean; height: number }) {
-  const theme = useTheme();
-  const reduce = useReduceMotion();
-  const [sweep] = useState(() => new Animated.Value(reduce ? 0.86 : 0));
-  const [note] = useState(() => new Animated.Value(reduce ? 1 : 0));
-  const dial = Math.round(Math.min(150, height * 0.5));
-
-  useEffect(() => {
-    if (!active || reduce) return;
-    sweep.setValue(0);
-    note.setValue(0);
-    const run = Animated.parallel([
-      Animated.timing(sweep, {
-        toValue: 0.86,
-        duration: 1300,
-        delay: 250,
-        easing: ease.out,
-        useNativeDriver: false,
-      }),
-      Animated.sequence([
-        Animated.delay(1400),
-        Animated.spring(note, { toValue: 1, speed: 10, bounciness: 9, useNativeDriver: true }),
-      ]),
-    ]);
-    run.start();
-    return () => {
-      run.stop();
-    };
-  }, [active, reduce, sweep, note]);
-
-  return (
-    <View style={[StyleSheet.absoluteFill, styles.clip, styles.ahead]}>
-      <Animated.View
-        style={[
-          styles.notice,
-          { backgroundColor: `${theme.popover}F5` },
-          rimmed(theme),
-          {
-            opacity: note,
-            transform: [
-              { translateY: note.interpolate({ inputRange: [0, 1], outputRange: [-70, 0] }) },
-            ],
-          },
-        ]}
-      >
-        <View style={[styles.noticeIcon, { backgroundColor: theme.primary }]}>
-          <Ionicons name="notifications" size={13} color={theme.primaryForeground} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={[styles.noticeTitle, { color: theme.foreground }]}>
-            Oil change due soon
-          </Text>
-          <Text numberOfLines={1} style={[styles.noticeLine, { color: theme.mutedForeground }]}>
-            Daily driver · in 12 days
-          </Text>
-        </View>
-        <Text style={[figure, styles.noticeWhen, { color: theme.mutedForeground }]}>now</Text>
-      </Animated.View>
-
-      <View style={styles.dialRow}>
-        <Gauge progress={sweep} size={dial} color={theme.warning} redlineFrom={0.9} label="">
-          <Glyph size={Math.round(dial * 0.2)}>🛢️</Glyph>
-        </Gauge>
-        <Text style={[styles.dialWord, { color: theme.mutedForeground }]}>OIL CHANGE</Text>
-        <Text style={[figure, styles.dialFigure, { color: theme.foreground }]}>
-          12 days · 480 km left
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
-    minHeight: 44,
-  },
-  logo: { width: 109, height: 29 },
-  pager: { flex: 1 },
-  scene: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg },
-  stage: { ...leaf('lg'), overflow: 'hidden' },
-  clip: { ...leaf('lg'), overflow: 'hidden' },
-  dots: { flexDirection: 'row', gap: 6, alignSelf: 'center', marginBottom: spacing.xs },
-  dot: { height: 6, borderRadius: 3 },
+  // The scene, standing on the card's land; the card rises over the road's near edge.
+  hero: { flex: 1, justifyContent: 'flex-end' },
+  card: {
+    marginTop: -spacing.lg,
 
-  bayCard: {
-    ...leaf('sm'),
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  bayName: { fontSize: 14, lineHeight: 19, fontWeight: '700', letterSpacing: -0.2 },
-  bayLine: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
-  bayFigures: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
-  bayFigure: { fontSize: 15, lineHeight: 20, fontWeight: '600', letterSpacing: 0 },
-  bayUnit: { fontSize: 9, lineHeight: 12, fontWeight: '600', letterSpacing: 0.4 },
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.xl,
+    gap: spacing.lg,
+    borderRadius: 0,
 
-  lineScene: { flex: 1, justifyContent: 'center', padding: spacing.lg, gap: spacing.lg },
-  lineField: {
-    ...leaf('sm'),
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    minHeight: 78,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
-  spark: { fontSize: 18, lineHeight: 24 },
-  lineText: { flexShrink: 1, fontSize: 17, lineHeight: 24, fontWeight: '500', letterSpacing: -0.2 },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, minHeight: 64 },
-  fact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 28,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  factDot: { width: 6, height: 6, borderRadius: 3 },
-  factText: { fontSize: 12, lineHeight: 16, fontWeight: '600', letterSpacing: 0 },
-
-  ahead: { alignItems: 'center', justifyContent: 'flex-end', paddingBottom: spacing.lg },
-  notice: {
-    ...leaf('sm'),
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  noticeIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
+  dots: { flexDirection: 'row', gap: 6, alignSelf: 'center' },
+  dot: { height: 7, borderRadius: 3.5 },
+  words: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl },
+  title: { fontSize: 30, lineHeight: 38, fontWeight: '800', letterSpacing: -0.8 },
+  line: { textAlign: 'center', minHeight: 44 },
+  key: {
+    alignSelf: 'center',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  noticeTitle: { fontSize: 13.5, lineHeight: 18, fontWeight: '700' },
-  noticeLine: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
-  noticeWhen: { fontSize: 10, lineHeight: 14, fontWeight: '600' },
-  dialRow: { alignItems: 'center', gap: 2 },
-  dialWord: { fontSize: 10, lineHeight: 13, fontWeight: '600', letterSpacing: 1.2, marginTop: -6 },
-  dialFigure: { fontSize: 14, lineHeight: 19, fontWeight: '600', letterSpacing: 0 },
+  lane: { position: 'absolute', left: 0 },
+  dash: { position: 'absolute', top: 0, borderRadius: 3, backgroundColor: '#F7CF6A' },
 });

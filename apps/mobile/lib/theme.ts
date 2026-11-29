@@ -45,7 +45,7 @@ const LIGHT: Theme = {
   ...SHARED_LIGHT,
   // The phone's page is plain white (user asked); the web keeps its warm paper. Resting cards still
   // mix against the paper, so they read as a faint warm tint on the white.
-  background: '#ffffff',
+  background: '#fafafa',
   // Lighter than the web's muted (0.925), yet a step under the cards so a tile shows on one.
   muted: oklchToHex('oklch(0.945 0.008 78)'),
   // Cards are white on the white page, edged by a hairline, no shadow (user asked); stats, tiles

@@ -1,138 +1,242 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { pumpCountriesQuery, pumpPricesQuery } from '@vehicle-os/api-client/react';
-import { Flag, groupSurface } from '@/components/settings-kit';
+import type { PumpPrice } from '@vehicle-os/contracts';
+import { NotchCard } from '@/components/bay-stage';
+import { groupSurface } from '@/components/settings-kit';
 import { api } from '@/lib/api';
 import { DATE_LOCALE } from '@/lib/format';
 import {
+  changeFigure,
   gradeName,
+  MAX_SHOWN,
   pumpFigure,
+  pumpParts,
   setFuelChoice,
   shownGrades,
   unitName,
   useFuelChoice,
 } from '@/lib/fuel-prices';
-import { Chip } from '@/lib/instrument';
 import { flagUrl } from '@/lib/locale-options';
-import { PressableScale } from '@/lib/motion';
+import { PressableScale, useReduceMotion } from '@/lib/motion';
 import { ListPicker } from '@/lib/pickers';
-import { figure, leaf, spacing, typeScale, useTheme } from '@/lib/theme';
-import { Button, Skeleton } from '@/lib/ui';
+import { figure, spacing, typeScale, useTheme } from '@/lib/theme';
+import { Skeleton } from '@/lib/ui';
 
 const DAY = new Intl.DateTimeFormat(DATE_LOCALE, { day: 'numeric', month: 'short' });
-/** Home's strip has room for three figures side by side. */
-const MOST = 3;
+/** The hero's middle pill, snug round the flag and the day side by side (user asked). */
+const DISC = 100;
+const DISC_TALL = 44;
 
 /**
- * Today's pump prices along the foot of Home's hero (user asked, 2026-11-29): the grades picked,
- * each its name over its figure and unit; under them the country, the day the figures are from,
- * and the source's credit — a licence term (CC BY 4.0), and a link. The strip opens the picker.
+ * Today's pump prices as the foot of Home's hero (user asked, 2026-11-29): the hero is a notched
+ * card like the vehicle tickets, and its disc — the one dark thing — holds where and when, the flag
+ * over the day. Either side of it one grade on the card's own ground: the grade and unit in small
+ * capitals, the figure with its unlit segments ghosted behind it, and how far it moved since the
+ * last figure — down green, up red. Two at most, one each side. The disc opens the picker; the
+ * source's credit lives there.
  *
- * Quiet when the feed is down: the hero is about the garage, and a missing aside is no error.
+ * Quiet when the feed is down: a line saying so, the hero is about the garage.
  */
-export function PumpStrip() {
+export function usePumpFoot(interactive = true): {
+  left: ReactNode;
+  right: ReactNode;
+  disc: ReactNode;
+  discWidth: number;
+  discHeight: number;
+  said: string;
+  open: () => void;
+} {
   const theme = useTheme();
   const router = useRouter();
   const { country, grades } = useFuelChoice();
   const prices = useQuery({ ...pumpPricesQuery(api, country ?? ''), enabled: Boolean(country) });
+  const open = () => router.push('/settings/fuel');
+  const press = (child: ReactNode, end = false) => {
+    const look = [
+      styles.stat,
+      { backgroundColor: theme.muted },
+      end ? styles.edgeEnd : styles.edgeStart,
+    ];
+    return interactive ? (
+      // The disc is the button a screen reader hears; the figures are a bigger target for a thumb.
+      <PressableScale
+        onPress={open}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        scaleTo={0.97}
+        style={look}
+      >
+        {child}
+      </PressableScale>
+    ) : (
+      <View style={look}>{child}</View>
+    );
+  };
 
   if (!country) {
-    return (
-      <PressableScale
-        onPress={() => router.push('/settings/fuel')}
-        accessibilityRole="button"
-        scaleTo={0.98}
-        style={[styles.strip, styles.empty, { borderTopColor: theme.border }]}
-      >
-        <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
-          Show today's fuel prices
-        </Text>
-        <Text style={[typeScale.caption, styles.pick, { color: theme.primary }]}>Pick country</Text>
-      </PressableScale>
-    );
+    return {
+      left: press(
+        <Text style={[styles.hint, { color: theme.mutedForeground }]}>Today's fuel prices</Text>,
+      ),
+      right: press(
+        <Text style={[styles.hint, styles.pick, { color: theme.primary }]}>Pick country</Text>,
+        true,
+      ),
+      disc: <Ionicons name="flame" size={20} color={theme.background} />,
+      discWidth: DISC,
+      discHeight: DISC_TALL,
+      said: 'Fuel prices. Pick a country',
+      open,
+    };
   }
   if (prices.isPending) {
-    return (
-      <View style={[styles.strip, { borderTopColor: theme.border }]}>
-        <View style={styles.cells}>
-          {[0, 1].map((key) => (
-            <View key={key} style={styles.cell}>
-              <Skeleton width={44} height={9} />
-              <Skeleton width={72} height={15} />
-            </View>
-          ))}
-        </View>
-      </View>
-    );
+    return {
+      left: press(<StatSkeleton />),
+      right: press(<StatSkeleton />, true),
+      disc: <FlagCoin code={country} />,
+      discWidth: DISC,
+      discHeight: DISC_TALL,
+      said: 'Fuel prices, loading',
+      open,
+    };
   }
-  if (!prices.data) return null;
+  if (!prices.data) {
+    return {
+      left: press(
+        <Text style={[styles.hint, { color: theme.mutedForeground }]}>Prices unavailable</Text>,
+      ),
+      right: null,
+      disc: <FlagCoin code={country} />,
+      discWidth: DISC,
+      discHeight: DISC_TALL,
+      said: 'Fuel prices unavailable. Change the country or fuels',
+      open,
+    };
+  }
 
   const data = prices.data;
-  const shown = shownGrades(
+  const [first, second] = shownGrades(
     data.prices.map((price) => price.grade),
     grades,
   ).flatMap((grade) => data.prices.filter((price) => price.grade === grade));
-  const said = shown
-    .map(
-      (price) =>
-        `${gradeName(price.grade, data.country)} ${pumpFigure(price.price, price.currency)} a ${unitName(price.unit)}`,
-    )
-    .join(', ');
+  const day = DAY.format(new Date(data.fetchedAt));
+  const said = [first, second]
+    .filter((price): price is PumpPrice => Boolean(price))
+    .map((price) => {
+      const move =
+        typeof price.change === 'number' && price.change !== 0
+          ? `, ${price.change < 0 ? 'down' : 'up'} ${changeFigure(price.change)}`
+          : '';
+      return `${gradeName(price.grade, data.country)} ${pumpFigure(price.price, price.currency)} a ${unitName(price.unit)}${move}`;
+    })
+    .join('; ');
 
+  return {
+    left: first ? press(<PumpStat price={first} country={data.country} />) : null,
+    right: second ? press(<PumpStat price={second} country={data.country} />, true) : null,
+    disc: (
+      <>
+        <FlagCoin code={data.country} />
+        <Text style={[figure, styles.day, { color: theme.background }]}>{day.toUpperCase()}</Text>
+      </>
+    ),
+    discWidth: DISC,
+    discHeight: DISC_TALL,
+    said: `Fuel prices in ${data.countryName}, ${day}: ${said}. Change the country or fuels`,
+    open,
+  };
+}
+
+/** One grade: its name and unit, then its figure, and the move beside it. */
+function PumpStat({ price, country }: { price: PumpPrice; country: string }) {
+  const theme = useTheme();
+  const { symbol, digits } = pumpParts(price.price, price.currency);
+  const change = typeof price.change === 'number' && price.change !== 0 ? price.change : null;
+  const tone = change && change < 0 ? theme.success : theme.destructive;
   return (
-    <View style={[styles.strip, { borderTopColor: theme.border }]}>
-      <PressableScale
-        onPress={() => router.push('/settings/fuel')}
-        accessibilityRole="button"
-        accessibilityLabel={`Fuel prices in ${data.countryName}: ${said}`}
-        accessibilityHint="Change the country or fuels"
-        scaleTo={0.98}
-        style={styles.cells}
-      >
-        {shown.map((price) => (
-          <View key={price.grade} style={styles.cell}>
-            <Text numberOfLines={1} style={[styles.grade, { color: theme.mutedForeground }]}>
-              {gradeName(price.grade, data.country).toUpperCase()}
-            </Text>
-            <View style={styles.figureLine}>
-              <Text numberOfLines={1} style={[figure, styles.price, { color: theme.foreground }]}>
-                {pumpFigure(price.price, price.currency)}
-              </Text>
-              <Text style={[styles.unit, { color: theme.mutedForeground }]}>
-                /{unitName(price.unit)}
-              </Text>
-            </View>
-          </View>
-        ))}
-      </PressableScale>
-      <View style={styles.foot}>
-        <Flag currency={data.country} />
-        <Text
-          numberOfLines={1}
-          style={[styles.footText, styles.where, { color: theme.mutedForeground }]}
-        >
-          {data.countryName} · {DAY.format(new Date(data.fetchedAt))}
-        </Text>
-        <Pressable
-          onPress={() => void Linking.openURL(data.attribution.url).catch(() => undefined)}
-          accessibilityRole="link"
-          hitSlop={8}
-          style={styles.credit}
-        >
-          <Text numberOfLines={1} style={[styles.footText, { color: theme.mutedForeground }]}>
-            {data.attribution.label}
+    <>
+      <Text numberOfLines={1} style={[styles.grade, { color: theme.mutedForeground }]}>
+        {gradeName(price.grade, country).toUpperCase()}
+      </Text>
+      <View style={styles.reading}>
+        <Text style={[styles.symbol, { color: theme.mutedForeground }]}>{symbol}</Text>
+        <View style={styles.digitsSlot}>
+          {/* The board's unlit segments: every digit an 8, faint, behind the lit ones. */}
+          <Text
+            numberOfLines={1}
+            style={[figure, styles.digits, styles.ghost, { color: theme.foreground }]}
+          >
+            {digits.replace(/\d/g, '8')}
           </Text>
-        </Pressable>
+          <Text numberOfLines={1} style={[figure, styles.digits, { color: theme.foreground }]}>
+            {digits}
+          </Text>
+        </View>
+        <Text style={[styles.unit, { color: theme.mutedForeground }]}>/{unitName(price.unit)}</Text>
+        {change ? (
+          <View style={styles.move}>
+            <Ionicons name={change < 0 ? 'caret-down' : 'caret-up'} size={9} color={tone} />
+            <Text style={[figure, styles.moveText, { color: tone }]}>{changeFigure(change)}</Text>
+          </View>
+        ) : null}
       </View>
+    </>
+  );
+}
+
+function StatSkeleton() {
+  return (
+    <>
+      <Skeleton width={52} height={9} />
+      <Skeleton width={76} height={18} />
+    </>
+  );
+}
+
+/** The country's flag on a round coin, for the disc. */
+function FlagCoin({ code }: { code: string }) {
+  return (
+    <View style={styles.coin}>
+      <Image
+        source={{ uri: flagUrl(code) }}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        cachePolicy="disk"
+      />
     </View>
   );
 }
 
 /**
- * Whose prices and which fuels, for Settings and onboarding: the country (the phone's, until
- * changed) and its grades as chips, each with today's price, up to three of them on.
+ * Home's hero foot as it will read, live as the picks change: the two pills and the flag between
+ * them. Not a button here — this is the page they open.
+ */
+export function PumpPreview() {
+  const pump = usePumpFoot(false);
+  return (
+    <View style={{ paddingBottom: pump.discHeight / 2 }}>
+      <NotchCard
+        style={styles.preview}
+        left={pump.left}
+        right={pump.right}
+        disc={pump.disc}
+        discWidth={pump.discWidth}
+        discHeight={pump.discHeight}
+      >
+        {null}
+      </NotchCard>
+    </View>
+  );
+}
+
+/**
+ * Whose prices and which fuels, for Settings and onboarding: the country as one field (the
+ * phone's, until changed), then the grades as chips, each with today's price — two on.
  */
 export function PumpPicker() {
   const theme = useTheme();
@@ -142,47 +246,55 @@ export function PumpPicker() {
   const [picking, setPicking] = useState(false);
 
   const current = countries.data?.find((option) => option.code === country);
+  const name = current?.name ?? prices.data?.countryName ?? country;
   const available = current?.grades ?? prices.data?.prices.map((price) => price.grade) ?? [];
   const shown = shownGrades(available, grades);
   const toggle = (grade: string) => {
     const next = shown.includes(grade)
       ? shown.filter((on) => on !== grade)
-      : [...shown, grade].slice(-MOST);
-    // One at least: a strip with nothing on it is the empty state, reached by no country.
+      : [...shown, grade].slice(-MAX_SHOWN);
+    // One at least: Home's foot with nothing on it is the empty state, reached by no country.
     if (next.length > 0) setFuelChoice({ grades: next });
   };
 
   return (
-    <View style={[styles.picker, groupSurface(theme)]}>
-      <View style={styles.pickerRow}>
-        {country ? <Flag currency={country} /> : null}
-        <Text numberOfLines={1} style={[styles.pickerName, { color: theme.foreground }]}>
-          {current?.name ?? prices.data?.countryName ?? (country ? country : 'No country yet')}
+    <View style={styles.picker}>
+      <PressableScale
+        onPress={() => setPicking(true)}
+        accessibilityRole="button"
+        accessibilityLabel={name ? `Country, ${name}` : 'Pick a country'}
+        accessibilityHint="Change the country"
+        scaleTo={0.98}
+        style={[styles.field, groupSurface(theme)]}
+      >
+        {country ? (
+          <FlagCoin code={country} />
+        ) : (
+          <Ionicons name="globe-outline" size={22} color={theme.mutedForeground} />
+        )}
+        <Text
+          numberOfLines={1}
+          style={[styles.fieldText, { color: name ? theme.foreground : theme.mutedForeground }]}
+        >
+          {name ?? 'Pick a country'}
         </Text>
-        <Button
-          label={country ? 'Change' : 'Pick'}
-          size="sm"
-          icon="chevron-down"
-          onPress={() => setPicking(true)}
-          a11yLabel={`Country for fuel prices${current ? `, ${current.name}` : ''}. Change`}
-        />
-      </View>
+        <Ionicons name="chevron-down" size={18} color={theme.mutedForeground} />
+      </PressableScale>
+
       {country ? (
-        <>
-          <View style={[styles.rule, { backgroundColor: theme.border }]} />
-          <Text style={[typeScale.overline, { color: theme.mutedForeground }]}>
-            On Home · up to {MOST}
-          </Text>
+        <View style={styles.fuels}>
+          <Text style={[styles.section, { color: theme.mutedForeground }]}>PICK {MAX_SHOWN}</Text>
           {prices.isPending && countries.isPending ? (
-            <Skeleton width="70%" height={32} radius={999} />
+            <Skeleton width="70%" height={38} radius={999} />
           ) : available.length > 0 ? (
             <View style={styles.chips}>
               {available.map((grade) => {
                 const price = prices.data?.prices.find((one) => one.grade === grade);
                 return (
-                  <Chip
+                  <GradeChip
                     key={grade}
-                    label={`${gradeName(grade, country)}${price ? ` · ${pumpFigure(price.price, price.currency)}` : ''}`}
+                    name={gradeName(grade, country)}
+                    price={price ? pumpFigure(price.price, price.currency) : null}
                     selected={shown.includes(grade)}
                     onPress={() => toggle(grade)}
                   />
@@ -192,16 +304,16 @@ export function PumpPicker() {
           ) : (
             <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
               {countries.isError || prices.isError
-                ? 'Prices could not be loaded. Try again later.'
-                : 'No published prices for this country yet.'}
+                ? 'Prices could not be loaded.'
+                : 'No prices published here yet.'}
             </Text>
           )}
-        </>
+        </View>
       ) : null}
 
       {picking ? (
         <ListPicker
-          title="Fuel prices for"
+          title="Country"
           value={country ?? undefined}
           options={(countries.data ?? []).map((option) => ({
             value: option.code,
@@ -221,30 +333,166 @@ export function PumpPicker() {
   );
 }
 
+/** The tick's size, and the room it opens before the name. */
+const TICK = 20;
+const TICK_ROOM = TICK + 7;
+
+/**
+ * A grade: its name and today's price on a muted chip (user asked: chips only). On, a green duo
+ * tick springs in at its start — opening its own room, turning up into place — and folds away
+ * when it goes off. Under reduce motion it simply appears and goes.
+ */
+function GradeChip({
+  name,
+  price,
+  selected,
+  onPress,
+}: {
+  name: string;
+  price: string | null;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const reduce = useReduceMotion();
+  const [on] = useState(() => new Animated.Value(selected ? 1 : 0));
+  useEffect(() => {
+    if (reduce) {
+      on.setValue(selected ? 1 : 0);
+      return;
+    }
+    // Width can't ride the native driver, so all of it runs on JS: a handful of chips, briefly.
+    const animation = Animated.spring(on, {
+      toValue: selected ? 1 : 0,
+      useNativeDriver: false,
+      speed: 18,
+      bounciness: selected ? 10 : 0,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [on, selected, reduce]);
+
+  return (
+    <PressableScale
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={price ? `${name}, ${price}` : name}
+      scaleTo={0.94}
+      style={[styles.gradeChip, { backgroundColor: theme.muted }]}
+    >
+      <Animated.View
+        style={[
+          styles.tickSlot,
+          {
+            width: on.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, TICK_ROOM],
+              extrapolate: 'clamp',
+            }),
+          },
+        ]}
+      >
+        <Animated.View
+          style={[
+            styles.tick,
+            {
+              backgroundColor: theme.success + '2E',
+              opacity: on.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, 1],
+                extrapolate: 'clamp',
+              }),
+              transform: [
+                { scale: on.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) },
+                { rotate: on.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) },
+              ],
+            },
+          ]}
+        >
+          <Ionicons name="checkmark" size={13} color={theme.success} />
+        </Animated.View>
+      </Animated.View>
+      <Text
+        numberOfLines={1}
+        style={[
+          typeScale.label,
+          styles.gradeName,
+          { color: selected ? theme.foreground : theme.mutedForeground },
+        ]}
+      >
+        {name}
+      </Text>
+      {price ? (
+        <Text style={[figure, styles.gradePrice, { color: theme.mutedForeground }]}>{price}</Text>
+      ) : null}
+    </PressableScale>
+  );
+}
+
 const styles = StyleSheet.create({
-  strip: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    marginHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 12,
-    gap: 8,
+  // A pill each, filling its side from the tiles' edge to the notch (user asked).
+  stat: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 30,
   },
-  empty: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pick: { fontWeight: '600' },
-  cells: { flexDirection: 'row', gap: spacing.md },
-  cell: { flex: 1, minWidth: 0, gap: 3 },
-  grade: { fontSize: 10, lineHeight: 13, fontWeight: '600', letterSpacing: 1 },
-  figureLine: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
-  price: { flexShrink: 1, fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  unit: { fontSize: 11, lineHeight: 20, fontWeight: '500' },
-  foot: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  footText: { fontSize: 11, lineHeight: 14, fontWeight: '500' },
-  // The credit is a licence term: the country gives way before it does.
-  where: { flexShrink: 1 },
-  credit: { marginLeft: 'auto', flexShrink: 0 },
-  picker: { ...leaf('md'), padding: spacing.md, gap: spacing.md },
-  pickerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  pickerName: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 21, fontWeight: '600' },
-  rule: { height: StyleSheet.hairlineWidth },
+  // In from the card's edge as the readings' tiles above are.
+  edgeStart: { marginLeft: 6 },
+  edgeEnd: { marginRight: 6 },
+  hint: { fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
+  pick: { fontWeight: '700' },
+  grade: { fontSize: 8.5, lineHeight: 11, fontWeight: '600', letterSpacing: 0.4 },
+  unit: { fontSize: 10, lineHeight: 22, fontWeight: '500' },
+  reading: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
+  symbol: { fontSize: 10, lineHeight: 22, fontWeight: '600' },
+  digitsSlot: { flexShrink: 1 },
+  digits: { fontSize: 18, lineHeight: 22, fontWeight: '700', letterSpacing: 0.3 },
+  ghost: { position: 'absolute', left: 0, top: 0, opacity: 0.06 },
+  move: { flexDirection: 'row', alignItems: 'center', gap: 1, marginLeft: 4 },
+  moveText: { fontSize: 9.5, lineHeight: 12, fontWeight: '600' },
+  coin: { width: 26, height: 26, borderRadius: 11, overflow: 'hidden' },
+  day: { fontSize: 12, lineHeight: 15, fontWeight: '700', letterSpacing: 0 },
+  preview: { paddingVertical: 10 },
+  picker: { gap: spacing.lg },
+  field: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: 999,
+  },
+  fieldText: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 21, fontWeight: '700' },
+  fuels: { gap: 10 },
+  section: {
+    fontSize: 10.5,
+    lineHeight: 13,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    paddingLeft: 4,
+  },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  // No gap: the tick's room carries its own, so an off chip has no space before its name.
+  gradeChip: {
+    height: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 999,
+  },
+  tickSlot: { height: TICK, overflow: 'hidden' },
+  tick: {
+    width: TICK,
+    height: TICK,
+    borderRadius: TICK / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gradeName: { fontWeight: '600' },
+  gradePrice: { marginLeft: 6, fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
 });

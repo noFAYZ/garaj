@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
@@ -19,7 +19,14 @@ import { api } from '@/lib/api';
 import { ToneChip } from '@/lib/instrument';
 import { PressableScale, Rise } from '@/lib/motion';
 import { pendingCount } from '@/lib/offline';
-import { sendConfirmationEmail } from '@/lib/auth';
+import {
+  GOOGLE_SIGN_IN,
+  linkGoogle,
+  requestPasswordReset,
+  sendConfirmationEmail,
+  signInMethods,
+  unlinkGoogle,
+} from '@/lib/auth';
 import { openStoreManagement, storeBilled, storeName } from '@/lib/store';
 import { usePlan } from '@/lib/upgrade';
 import { useProfile } from '@/lib/vehicle-units';
@@ -215,11 +222,13 @@ export default function AccountScreen() {
         />
       </Group>
 
+      {GOOGLE_SIGN_IN && me ? <GoogleSignIn email={me.email} index={3} /> : null}
+
       {/*
        * Apart from everything routine, on its own tint, and two presses: the second, in the app's
        * dialog, says exactly what happens, including what is lost.
        */}
-      <Rise index={3} style={[styles.danger, { backgroundColor: theme.destructiveSoft }]}>
+      <Rise index={4} style={[styles.danger, { backgroundColor: theme.destructiveSoft }]}>
         <View style={styles.dangerTop}>
           <Ionicons name="log-out-outline" size={20} color={theme.destructive} />
           <View style={{ flex: 1, gap: 2 }}>
@@ -243,7 +252,7 @@ export default function AccountScreen() {
        * Deleting the account (the stores require it to be here, in the app): the same two presses,
        * and the second says plainly what goes — for everyone, not only this person.
        */}
-      <Rise index={4} style={[styles.danger, { backgroundColor: theme.destructiveSoft }]}>
+      <Rise index={5} style={[styles.danger, { backgroundColor: theme.destructiveSoft }]}>
         <View style={styles.dangerTop}>
           <Ionicons name="trash-outline" size={20} color={theme.destructive} />
           <View style={{ flex: 1, gap: 2 }}>
@@ -293,6 +302,105 @@ export default function AccountScreen() {
         </MenuSheet>
       ) : null}
     </SettingsPage>
+  );
+}
+
+/**
+ * Google as a way into this account: linked with Google's own sheet, unlinked with a second press.
+ * Only the Google account with this account's email links, and the last way in cannot go — someone
+ * who has only Google is offered a password first.
+ */
+function GoogleSignIn({ email, index }: { email: string; index: number }) {
+  const queryClient = useQueryClient();
+  const methods = useQuery({ queryKey: ['sign-in-methods'], queryFn: signInMethods });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['sign-in-methods'] });
+  const link = useMutation({
+    mutationFn: linkGoogle,
+    onSuccess: (linked) => (linked ? refresh() : undefined),
+    onError: (error) => dialog('Could not link Google', error.message, undefined, FAILED),
+  });
+  const unlink = useMutation({
+    mutationFn: unlinkGoogle,
+    onSuccess: refresh,
+    onError: (error) => dialog('Could not unlink Google', error.message, undefined, FAILED),
+  });
+  const google = methods.data?.google ?? null;
+  const busy = link.isPending || unlink.isPending;
+
+  const press = () => {
+    if (!methods.data || busy) return;
+    if (!google) return link.mutate();
+    if (!methods.data.password) {
+      dialog(
+        'Google is your only way in',
+        `Set a password before unlinking it, so you can still sign in. We'll email a link to ${email}.`,
+        [
+          { text: 'Not now', style: 'cancel' },
+          {
+            text: 'Email me a link',
+            onPress: () =>
+              void requestPasswordReset(email)
+                .then(() =>
+                  dialog(
+                    'Check your email',
+                    'The link sets a password. Then come back here to unlink Google.',
+                    [],
+                    { icon: 'mail-outline' },
+                  ),
+                )
+                .catch((error: unknown) =>
+                  dialog('Could not send the link', (error as Error).message, undefined, FAILED),
+                ),
+          },
+        ],
+        { icon: 'key-outline' },
+      );
+      return;
+    }
+    dialog('Unlink Google?', 'You will sign in with your email and password instead.', [
+      { text: 'Keep it', style: 'cancel' },
+      { text: 'Unlink', style: 'destructive', onPress: () => unlink.mutate(google) },
+    ]);
+  };
+
+  return (
+    <Group
+      title="Sign-in"
+      index={index}
+      footer={
+        google
+          ? 'Google signs you in to this account, beside your email and password.'
+          : `Link the Google account that uses ${email} to sign in with one tap.`
+      }
+    >
+      <Row
+        icon="logo-google"
+        label="Google"
+        hint={
+          methods.isError
+            ? 'Could not check. Try again.'
+            : methods.data
+              ? google
+                ? 'Linked'
+                : 'Not linked'
+              : undefined
+        }
+      >
+        {methods.isError ? (
+          <Button size="xs" label="Retry" onPress={() => void methods.refetch()} />
+        ) : (
+          <Button
+            size="xs"
+            variant={google ? 'ghost' : 'secondary'}
+            label={google ? 'Unlink' : 'Link'}
+            a11yLabel={google ? 'Unlink Google' : 'Link Google'}
+            loading={busy}
+            disabled={!methods.data}
+            onPress={press}
+          />
+        )}
+      </Row>
+    </Group>
   );
 }
 

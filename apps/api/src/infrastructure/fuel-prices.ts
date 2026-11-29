@@ -56,6 +56,7 @@ interface FeedCountry {
   units?: Record<string, string> | null;
   currencies?: Record<string, string> | null;
   prices?: Record<string, number | null> | null;
+  price_changes?: Record<string, number | null> | null;
   fetched_at?: string;
   is_excluded?: boolean;
 }
@@ -76,12 +77,17 @@ export function parseFuelFeed(body: unknown): Map<string, CountryFuel> {
     const prices = GRADES.flatMap((grade) => {
       const price = entry.prices?.[grade];
       if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return [];
+      const change = entry.price_changes?.[grade];
       return [
         {
           grade,
           price,
           currency: entry.currencies?.[grade] ?? entry.currency!,
           unit: entry.units?.[grade] ?? entry.unit ?? 'liter',
+          change:
+            typeof change === 'number' && Number.isFinite(change)
+              ? Math.round(change * 10_000) / 10_000
+              : null,
         },
       ];
     });

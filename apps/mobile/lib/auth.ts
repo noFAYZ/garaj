@@ -28,12 +28,17 @@ export interface Credentials {
 }
 
 /** Auth calls get the same patience as the API client, so a dead network is an answer too. */
-async function post(path: string, body: unknown, headers: Record<string, string> = {}) {
+async function call(
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+  method: 'GET' | 'POST' = 'POST',
+) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
   try {
     return await fetch(`${API_URL}/api/auth${path}`, {
-      method: 'POST',
+      method,
       headers: {
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...headers,
@@ -94,13 +99,13 @@ async function adopt(response: Response, fallback: string): Promise<void> {
 
 export async function signIn({ email, password }: Credentials): Promise<void> {
   await adopt(
-    await post('/sign-in/email', { email, password }),
+    await call('/sign-in/email', { email, password }),
     'That email and password did not match.',
   );
 }
 
 export async function signUp(input: Credentials & { name: string }): Promise<void> {
-  await adopt(await post('/sign-up/email', input), 'Could not create that account.');
+  await adopt(await call('/sign-up/email', input), 'Could not create that account.');
 }
 
 /**
@@ -121,25 +126,48 @@ export const GOOGLE_SIGN_IN = Boolean(
 );
 
 /**
- * Google's own account sheet, then its ID token to the API — signing in and signing up are the
- * same call. Resolves `false` when the sheet is dismissed. Only offered when `GOOGLE_SIGN_IN`.
+ * Google's own account sheet: the chosen account's ID token, or `null` when the sheet is dismissed.
+ * Only reachable when `GOOGLE_SIGN_IN`.
  */
-export async function signInWithGoogle(): Promise<boolean> {
+async function googleIdToken(): Promise<string | null> {
   // Loaded on first press, not at launch: nobody signed in needs it.
-  const { GoogleSignin } = await import('@react-native-google-signin/google-signin');
+  const { GoogleSignin, isErrorWithCode, statusCodes } =
+    await import('@react-native-google-signin/google-signin');
 
   GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
-  await GoogleSignin.hasPlayServices();
-  const result = await GoogleSignin.signIn();
-  if (result.type !== 'success') return false;
+  let result: Awaited<ReturnType<typeof GoogleSignin.signIn>>;
+  try {
+    await GoogleSignin.hasPlayServices();
+    result = await GoogleSignin.signIn();
+  } catch (error) {
+    // The library's own messages are codes and a troubleshooting URL, not something to show.
+    const code = isErrorWithCode(error) ? error.code : null;
+    // The first press's sheet is still up.
+    if (code === statusCodes.IN_PROGRESS) return null;
+    let message = 'Google sign-in failed. Try again, or use your email and password.';
+    if (code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE)
+      message = 'This phone has no Google Play services. Use your email and password instead.';
+    // DEVELOPER_ERROR: no Android OAuth client for the key this build is signed with (pending.md).
+    if (code === '10')
+      message = 'Google sign-in is not set up for this build yet. Use your email and password.';
+    throw new Error(message, { cause: error });
+  }
+  if (result.type !== 'success') return null;
   // Forgotten straight away, so the next press offers every account again instead of this one.
   void GoogleSignin.signOut().catch(() => undefined);
   if (!result.data.idToken) throw new Error('Google did not hand over the account. Try again.');
+  return result.data.idToken;
+}
 
-  const response = await post('/sign-in/social', {
-    provider: 'google',
-    idToken: { token: result.data.idToken },
-  });
+/**
+ * Google's sheet, then its ID token to the API — signing in and signing up are the same call.
+ * Resolves `false` when the sheet is dismissed.
+ */
+export async function signInWithGoogle(): Promise<boolean> {
+  const token = await googleIdToken();
+  if (!token) return false;
+
+  const response = await call('/sign-in/social', { provider: 'google', idToken: { token } });
   if (response.status === 401) {
     const payload = (await response
       .clone()
@@ -147,11 +175,76 @@ export async function signInWithGoogle(): Promise<boolean> {
       .catch(() => null)) as { message?: string } | null;
     if (payload?.message === 'account not linked')
       throw new Error(
-        'That email already has a Garajj password. Sign in with it — once the address is confirmed, Google works too.',
+        'That email already has a Garajj password. Sign in with it, then link Google in Settings → Account.',
       );
   }
   await adopt(response, 'Could not sign in with Google.');
   return true;
+}
+
+/** An auth call as the signed-in account: a read without a body, a change with one. */
+const asMe = (path: string, body?: unknown) =>
+  call(
+    path,
+    body,
+    { authorization: `Bearer ${sessionToken() ?? ''}` },
+    body === undefined ? 'GET' : 'POST',
+  );
+
+/** What Better Auth answers a refused link or unlink with, said for this app. */
+const ACCOUNT_ERRORS: Record<string, string> = {
+  LINKING_DIFFERENT_EMAILS_NOT_ALLOWED:
+    'That Google account uses a different email. Choose the one with your Garajj email.',
+  SOCIAL_ACCOUNT_ALREADY_LINKED: 'That Google account already signs in to another Garajj account.',
+  LINKING_NOT_ALLOWED: 'Google has not confirmed that address, so it cannot be linked.',
+  FAILED_TO_UNLINK_LAST_ACCOUNT: 'Google is your only way in. Set a password first.',
+  // Unlinking asks for a session under a day old, so a phone left unlocked cannot do it.
+  SESSION_NOT_FRESH:
+    'For your safety, Google can only be unlinked within a day of signing in. Sign out, sign back in, then try again.',
+};
+
+async function expectOk(response: Response, fallback: string): Promise<void> {
+  if (response.ok) return;
+  const payload = (await response.json().catch(() => null)) as {
+    code?: string;
+    message?: string;
+  } | null;
+  throw new Error(ACCOUNT_ERRORS[payload?.code ?? ''] ?? errorFrom(payload, fallback));
+}
+
+export interface SignInMethods {
+  /** The linked Google account's id (Better Auth's, for unlinking), or `null`. */
+  readonly google: string | null;
+  readonly password: boolean;
+}
+
+/** The ways into this account. */
+export async function signInMethods(): Promise<SignInMethods> {
+  const response = await asMe('/list-accounts');
+  await expectOk(response, 'Could not load how you sign in.');
+  const accounts = (await response.json()) as { id: string; providerId: string }[];
+  return {
+    google: accounts.find((account) => account.providerId === 'google')?.id ?? null,
+    password: accounts.some((account) => account.providerId === 'credential'),
+  };
+}
+
+/**
+ * Google's sheet again, its account added as a way into this one. Only the Google account with
+ * this account's email links (Better Auth's default). Resolves `false` when the sheet is dismissed.
+ */
+export async function linkGoogle(): Promise<boolean> {
+  const token = await googleIdToken();
+  if (!token) return false;
+  await expectOk(
+    await asMe('/link-social', { provider: 'google', idToken: { token } }),
+    'Could not link Google.',
+  );
+  return true;
+}
+
+export async function unlinkGoogle(accountId: string): Promise<void> {
+  await expectOk(await asMe('/unlink-account', { accountId }), 'Could not unlink Google.');
 }
 
 /**
@@ -160,7 +253,7 @@ export async function signInWithGoogle(): Promise<boolean> {
  * never tell anyone who uses Garajj.
  */
 export async function requestPasswordReset(email: string): Promise<void> {
-  const response = await post('/request-password-reset', { email });
+  const response = await call('/request-password-reset', { email });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => null);
     throw new Error(errorFrom(payload, 'Could not send the link. Try again.'));
@@ -170,7 +263,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 /** Sends the confirmation link again, to the signed-in account's own address. */
 export async function sendConfirmationEmail(email: string): Promise<void> {
   const token = sessionToken();
-  const response = await post(
+  const response = await call(
     '/send-verification-email',
     { email },
     token ? { authorization: `Bearer ${token}` } : {},
@@ -193,7 +286,7 @@ export async function signOut(): Promise<void> {
   const token = sessionToken();
   await unregisterForPush().catch(() => undefined);
   if (token) {
-    await post('/sign-out', undefined, { authorization: `Bearer ${token}` }).catch(() => undefined);
+    await call('/sign-out', undefined, { authorization: `Bearer ${token}` }).catch(() => undefined);
   }
   await setSessionToken(null);
   await AsyncStorage.removeItem(ACCOUNT_KEY).catch(() => undefined);

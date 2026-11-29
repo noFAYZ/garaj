@@ -71,7 +71,8 @@ The code is in (API `socialProviders.google`, web `components/google-button.tsx`
       clients must live in this same project as the web client.
 - [ ] **Android clients** (no secret, just package `xyz.fayzan.garajj` + a SHA-1 each): the EAS
       keystore's (`7B:73:45:E0:AA:ED:87:D8:B2:74:93:EB:99:14:AB:9A:F7:BA:9E:4C`) for test APKs,
-      and Play's app-signing key (Play Console → App integrity) for store installs. A missing one shows as `DEVELOPER_ERROR` on the phone.
+      and Play's app-signing key (Play Console → App integrity) for store installs. A missing one (`DEVELOPER_ERROR`) shows as "Google sign-in is not set up for
+      this build yet" on the phone.
 - [ ] **Web:** `NEXT_PUBLIC_GOOGLE_SIGN_IN=1` in `apps/web` env where it is deployed.
 - [ ] **New build:** the phone needs one (native module). An OTA update on an older binary just
       says "update the app" when the button is pressed.

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   RefreshControl,
@@ -11,6 +11,7 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDockSpace } from '@/components/dock';
@@ -23,8 +24,9 @@ import { api } from '@/lib/api';
 import { humanise } from '@/lib/format';
 import { Chip, ToneTile } from '@/lib/instrument';
 import { PressableScale, Rise, useScrollY } from '@/lib/motion';
+import { Dropdown, type Anchor } from '@/lib/pickers';
 import { radius, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
-import { Button, IconButton, LargeHeader } from '@/lib/ui';
+import { Button, IconButton } from '@/lib/ui';
 
 /** Past this many vehicles, finding one by name is quicker than scrolling for it. */
 const SEARCH_FROM = 5;
@@ -42,7 +44,7 @@ export default function VehiclesScreen() {
   const insets = useSafeAreaInsets();
   const dockSpace = useDockSpace();
   const card = useWindowDimensions().width - spacing.lg * 2;
-  const { y, onScroll } = useScrollY();
+  const { onScroll } = useScrollY();
   const vehicles = useQuery(vehiclesQuery(api));
   const garages = useQuery(garagesQuery(api));
   const [status, setStatus] = useState<VehicleStatus | null>(null);
@@ -50,6 +52,8 @@ export default function VehiclesScreen() {
   // A garage card on the Garage tab opens this tab scoped to that garage.
   const { garageId } = useLocalSearchParams<{ garageId?: string }>();
   const [garage, setGarage] = useState<string | null>(garageId ?? null);
+  const [picking, setPicking] = useState<Anchor | null>(null);
+  const selector = useRef<ViewInstance>(null);
   useEffect(() => {
     if (garageId) setGarage(garageId);
   }, [garageId]);
@@ -71,6 +75,12 @@ export default function VehiclesScreen() {
           .some((field) => field!.toLowerCase().includes(needle)),
     );
   const filtered = Boolean(garage || status || needle);
+  const garageTitle = garage
+    ? (garageName.get(garage) ?? 'Garage')
+    : garageList.length === 1
+      ? garageList[0]!.name
+      : 'All garages';
+  const countIn = (id: string) => all.filter((vehicle) => vehicle.garageId === id).length;
   // Where a vehicle lives only matters when the grid mixes garages.
   const showGarage = garageList.length > 1 && !garage;
 
@@ -100,20 +110,39 @@ export default function VehiclesScreen() {
         ListHeaderComponent={
           <View style={{ gap: spacing.lg, marginBottom: spacing.xs }}>
             <Rise>
-              <LargeHeader
-                eyebrow="Your garage"
-                title="Vehicles"
-                count={vehicles.data ? all.length : undefined}
-                y={y}
-                actions={
-                  <IconButton
-                    icon="add"
-                    tone="primary"
-                    label="Add a vehicle"
-                    onPress={() => router.push('/add/vehicle')}
-                  />
-                }
-              />
+              {/*
+               * The garage, chosen in a selector where the title stood (user asked, 2026-11-29): its
+               * name and a chevron, the list dropping from it. With one garage it simply names it.
+               */}
+              <View style={styles.top}>
+                <PressableScale
+                  ref={selector}
+                  onPress={() =>
+                    selector.current?.measureInWindow((x, top, width, height) =>
+                      setPicking({ x, y: top, width, height }),
+                    )
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`Garage, ${garageTitle}`}
+                  accessibilityHint="Choose a garage"
+                  scaleTo={0.96}
+                  style={[styles.selector, { backgroundColor: theme.muted }]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.selectorText, { color: theme.foreground }]}
+                  >
+                    {garageTitle}
+                  </Text>
+                  <Ionicons name="chevron-down" size={16} color={theme.mutedForeground} />
+                </PressableScale>
+                <IconButton
+                  icon="add"
+                  tone="primary"
+                  label="Add a vehicle"
+                  onPress={() => router.push('/add/vehicle')}
+                />
+              </View>
             </Rise>
 
             {all.length >= SEARCH_FROM ? (
@@ -147,47 +176,23 @@ export default function VehiclesScreen() {
               </View>
             ) : null}
 
-            {/* One row of filters: garages, then a rule, then statuses. */}
-            {garageList.length > 1 || statuses.length > 1 ? (
+            {/* The statuses, once there is more than one; the garage is the title's. */}
+            {statuses.length > 1 ? (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 style={{ marginHorizontal: -spacing.lg }}
                 contentContainerStyle={styles.filters}
               >
-                {garageList.length > 1 ? (
-                  <>
-                    <Chip
-                      label="All"
-                      count={all.length}
-                      selected={garage === null}
-                      onPress={() => setGarage(null)}
-                    />
-                    {garageList.map((item) => (
-                      <Chip
-                        key={item.id}
-                        label={item.name}
-                        count={all.filter((vehicle) => vehicle.garageId === item.id).length}
-                        selected={garage === item.id}
-                        onPress={() => setGarage(garage === item.id ? null : item.id)}
-                      />
-                    ))}
-                  </>
-                ) : null}
-                {garageList.length > 1 && statuses.length > 1 ? (
-                  <View style={[styles.rule, { backgroundColor: theme.border }]} />
-                ) : null}
-                {statuses.length > 1
-                  ? statuses.map((value) => (
-                      <Chip
-                        key={value}
-                        label={humanise(value)}
-                        count={inGarage.filter((vehicle) => vehicle.status === value).length}
-                        selected={status === value}
-                        onPress={() => setStatus(status === value ? null : value)}
-                      />
-                    ))
-                  : null}
+                {statuses.map((value) => (
+                  <Chip
+                    key={value}
+                    label={humanise(value)}
+                    count={inGarage.filter((vehicle) => vehicle.status === value).length}
+                    selected={status === value}
+                    onPress={() => setStatus(status === value ? null : value)}
+                  />
+                ))}
               </ScrollView>
             ) : null}
           </View>
@@ -254,12 +259,75 @@ export default function VehiclesScreen() {
           </Rise>
         )}
       />
+
+      {picking ? (
+        <Dropdown
+          anchor={picking}
+          options={[
+            ...(garageList.length > 1
+              ? [
+                  {
+                    label: 'All garages',
+                    hint: String(all.length),
+                    selected: garage === null,
+                    onPress: () => {
+                      setGarage(null);
+                      setPicking(null);
+                    },
+                  },
+                ]
+              : []),
+            ...garageList.map((item) => ({
+              label: item.name,
+              hint: String(countIn(item.id)),
+              selected: garage === item.id || (garage === null && garageList.length === 1),
+              onPress: () => {
+                setGarage(item.id);
+                setPicking(null);
+              },
+            })),
+            {
+              label: 'New garage',
+              icon: 'add' as const,
+              onPress: () => {
+                setPicking(null);
+                router.push('/add/garage');
+              },
+            },
+          ]}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  selector: {
+    flexShrink: 1,
+    minWidth: 0,
+    height: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 16,
+    paddingRight: 12,
+    borderRadius: 999,
+  },
+  selectorText: {
+    flexShrink: 1,
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -276,7 +344,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: 4,
   },
-  rule: { width: StyleSheet.hairlineWidth * 2, height: 20, marginHorizontal: 2 },
   empty: {
     alignItems: 'center',
     gap: spacing.sm,
