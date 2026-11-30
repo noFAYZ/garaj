@@ -7,11 +7,40 @@
  * `audit_logs`. Conflating the three is how a timeline ends up full of `USER_LOGGED_IN`.
  */
 
-import { bigint, char, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  char,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { eventTypeEnum, recordSourceEnum, tripPurposeEnum } from './enums';
 import { odometerColumns, primaryId, timestamps } from './_shared';
 import { vehicles } from './vehicles';
 import { users } from './auth';
+
+/** A point on the map, in degrees (WGS 84). */
+export interface GeoPointValue {
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
+/** A named point: a trip's start or end. */
+export interface PlaceValue extends GeoPointValue {
+  readonly name: string;
+}
+
+/** Where a trip went: its ends, and the GPS trace when it was tracked live. */
+export interface TripRouteValue {
+  readonly from?: PlaceValue | null;
+  readonly to?: PlaceValue | null;
+  /** `[longitude, latitude]` pairs, thinned on the phone before they are sent. */
+  readonly path?: readonly (readonly [number, number])[];
+}
 
 export const vehicleEvents = pgTable(
   'vehicle_events',
@@ -34,6 +63,13 @@ export const vehicleEvents = pgTable(
     costCurrency: char('cost_currency', { length: 3 }),
 
     provider: text('provider'),
+    /*
+     * Where it happened, on the map: the coordinates of the place `provider` names. Nullable —
+     * most entries were typed with a name only, and a name without a point is still a place.
+     */
+    location: jsonb('location').$type<GeoPointValue>(),
+    /** Only on `TRIP`: where it started and ended, and the trace when tracked live. */
+    route: jsonb('route').$type<TripRouteValue>(),
 
     /*
      * Mileage-log detail, set only on `TRIP` events (GAPS §6). The distance is stored even

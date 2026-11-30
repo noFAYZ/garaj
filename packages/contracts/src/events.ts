@@ -48,6 +48,47 @@ export const TripInput = Type.Object(
 );
 export type TripInput = Static<typeof TripInput>;
 
+/** A point on the map, in degrees. */
+export const GeoPoint = Type.Object(
+  {
+    latitude: Type.Number({ minimum: -90, maximum: 90 }),
+    longitude: Type.Number({ minimum: -180, maximum: 180 }),
+  },
+  { additionalProperties: false },
+);
+export type GeoPoint = Static<typeof GeoPoint>;
+
+/** A named point: a trip's start or end. */
+export const Place = Type.Object(
+  {
+    name: Type.String({ minLength: 1, maxLength: 200 }),
+    latitude: Type.Number({ minimum: -90, maximum: 90 }),
+    longitude: Type.Number({ minimum: -180, maximum: 180 }),
+  },
+  { additionalProperties: false },
+);
+export type Place = Static<typeof Place>;
+
+/** Where a trip went: from, to, and the GPS trace when it was tracked live. */
+export const TripRoute = Type.Object(
+  {
+    from: Type.Optional(Nullable(Place)),
+    to: Type.Optional(Nullable(Place)),
+    /** `[longitude, latitude]` pairs, thinned on the phone. */
+    path: Type.Optional(
+      Type.Array(
+        Type.Tuple([
+          Type.Number({ minimum: -180, maximum: 180 }),
+          Type.Number({ minimum: -90, maximum: 90 }),
+        ]),
+        { maxItems: 2000 },
+      ),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type TripRoute = Static<typeof TripRoute>;
+
 export const VehicleEvent = Type.Object({
   id: Uuid,
   vehicleId: Uuid,
@@ -62,6 +103,10 @@ export const VehicleEvent = Type.Object({
   provider: Nullable(Type.String()),
   /** Present on `TRIP` events that were logged with mileage detail. */
   trip: Nullable(Trip),
+  /** The point `provider` names, when it was chosen on the map or from the phone's position. */
+  location: Type.Optional(Nullable(GeoPoint)),
+  /** Only on `TRIP`: from, to, and the trace. */
+  route: Type.Optional(Nullable(TripRoute)),
   source: Type.String(),
   createdBy: Nullable(Uuid),
   createdAt: IsoDateTime,
@@ -84,6 +129,9 @@ const eventFields = {
   provider: Type.Optional(Type.String({ maxLength: 200 })),
   /** Only on `eventType: 'TRIP'`. */
   trip: Type.Optional(TripInput),
+  location: Type.Optional(GeoPoint),
+  /** Only on `eventType: 'TRIP'`. */
+  route: Type.Optional(TripRoute),
   /** What went in: parts and fluids, saved with the entry in one write. */
   parts: Type.Optional(PartLines),
 };
@@ -105,6 +153,9 @@ export const UpdateEvent = Type.Object(
     provider: Type.Optional(Nullable(Type.String({ maxLength: 200 }))),
     /** Replaces the trip detail whole; `null` removes it. */
     trip: Type.Optional(Nullable(TripInput)),
+    location: Type.Optional(Nullable(GeoPoint)),
+    /** Replaces the route whole; `null` removes it. */
+    route: Type.Optional(Nullable(TripRoute)),
   },
   { additionalProperties: false },
 );
