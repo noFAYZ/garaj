@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View, type ViewInstance } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { AiAttachment, EntryDraft, MaintenancePlan, Vehicle } from '@vehicle-os/contracts';
 import {
@@ -38,7 +39,6 @@ import {
   photoRead,
   quantityUnit,
   rankKinds,
-  spanOfDays,
   splitQuantity,
   stampForDay,
   symbolOf,
@@ -48,29 +48,24 @@ import { readDue } from '@/components/activity-feed';
 import { DateKey, Fact, Line, PhotoKey, Rail, SelectCell, TwoWay } from '@/components/add-kit';
 import { BrandLogo } from '@/components/brand-logo';
 import { PartLinesField, toLine, useParts, type PartDraft } from '@/components/parts-kit';
+import { markOf, type MapMark } from '@/components/place-map';
+import { PlacePicker, type PickedPlace } from '@/components/place-picker';
 import { photoKey, RemoteImage } from '@/components/remote-image';
+import { RouteCard } from '@/components/route-card';
 import { vehicleIcon } from '@/components/vehicle-card';
 import { api } from '@/lib/api';
 import { DateField } from '@/lib/date-picker';
 import { useReportDirty } from '@/lib/discard';
 import { eventEmoji, jobEmoji } from '@/lib/emoji';
 import { pickPhoto, readBase64, type PickedFile } from '@/lib/file-picker';
-import { formatDistance, formatMoney, humanise, toMinorUnits } from '@/lib/format';
-import {
-  Eyebrow,
-  FigureInput,
-  formLabel,
-  Glyph,
-  Icon,
-  Panel,
-  PanelCell,
-  Segmented,
-} from '@/lib/instrument';
+import { formatMoney, humanise, toMinorUnits } from '@/lib/format';
+import { Eyebrow, FigureInput, formLabel, Glyph, Icon, Panel, PanelCell } from '@/lib/instrument';
 import { PressableScale, Pulse, Rise } from '@/lib/motion';
 import { enqueue, enqueueUpload, flush } from '@/lib/offline';
-import { MenuSheet } from '@/lib/pickers';
+import { Dropdown, type Anchor } from '@/lib/pickers';
+import { useFoundPlace, useRoad, type TrackedTrip } from '@/lib/places';
 import { askForPush } from '@/lib/push';
-import { figure, radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
+import { figure, radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button, Skeleton } from '@/lib/ui';
 import { useUnitsFor } from '@/lib/vehicle-units';
 import { dialog } from '@/lib/dialog';
@@ -158,13 +153,14 @@ const typed = (value: string | null) => Boolean(value?.trim());
  */
 export function AddActivity({
   vehicleId,
-  initialMode = 'done',
+  mode = 'done',
   initialKind = null,
   initialLine = '',
   initialScheduleId = null,
   initialPhoto = null,
+  initialTrip = null,
   initialEntry,
-  lead,
+  close,
   inSheet = false,
   footerInset = 0,
   onDirty,
@@ -173,17 +169,20 @@ export function AddActivity({
 }: {
   /** Bound to one vehicle; absent, a rail of vehicles asks which. */
   vehicleId?: string;
-  initialMode?: ActivityMode;
+  /** A log of something done, or a reminder: each its own dialog, never switched inside one. */
+  mode?: ActivityMode;
   initialKind?: EventType | null;
   initialLine?: string;
   /** A reminder's Log: the form opens on completing that schedule. */
   initialScheduleId?: string | null;
   /** A photo taken before the form opened — the sheet's "A receipt". */
   initialPhoto?: PickedFile | null;
+  /** A trip recorded by GPS (app/trip): its distance, ends and trace, to log. */
+  initialTrip?: TrackedTrip | null;
   /** Opens on this way of saying it; else the one chosen last, else the line. */
   initialEntry?: EntryStyle;
-  /** Beside the mode switch: the sheet's back key. */
-  lead?: ReactNode;
+  /** At the header's end: the dialog's close key. */
+  close?: ReactNode;
   /** In the + sheet: the fields scroll in a bounded box over the footer. */
   inSheet?: boolean;
   /** Under the footer: the home indicator, on a screen. */
@@ -194,7 +193,6 @@ export function AddActivity({
   onAddVehicle: () => void;
 }) {
   const theme = useTheme();
-  const [mode, setMode] = useState<ActivityMode>(initialMode);
   const [entry, setEntryShown] = useState<EntryStyle>(initialEntry ?? lastEntry ?? 'quick');
   const setEntry = (next: EntryStyle) => {
     lastEntry = next;
@@ -246,40 +244,27 @@ export function AddActivity({
   return (
     <View style={inSheet ? styles.sheet : styles.screen}>
       <View style={[styles.top, inSheet ? null : { paddingHorizontal: spacing.lg }]}>
-        {lead}
         <View style={styles.heading}>
           <Text
             numberOfLines={1}
             accessibilityRole="header"
             style={[styles.headingTitle, { color: theme.foreground }]}
           >
-            {initialScheduleId ? 'Log reminder' : mode === 'done' ? 'Log it' : 'Plan it'}
+            {initialScheduleId ? 'Log reminder' : mode === 'done' ? 'Log it' : 'New reminder'}
           </Text>
-          {/* Bound to one vehicle there is no For to choose: the header says which. */}
+          {/*
+           * Which vehicle, under the title: bound to one, the header just says which; else the
+           * name is the selector, its list dropping from it.
+           */}
           {vehicleId && vehicle ? (
             <Text numberOfLines={1} style={[typeScale.caption, { color: theme.mutedForeground }]}>
               {vehicle.displayName}
             </Text>
-          ) : null}
+          ) : (
+            select
+          )}
         </View>
-        {/*
-         * What the form is, as a switch rather than tabs: it flips the form, it does not go
-         * anywhere. Opened for a reminder, the form is for completing it: nothing to flip.
-         */}
-        {initialScheduleId ? null : (
-          <View style={styles.modeSwitch}>
-            <Segmented
-              small
-              variant="switch"
-              value={mode}
-              options={[
-                { value: 'done', label: 'Done', icon: 'checkmark-done' },
-                { value: 'planned', label: 'Reminder', icon: 'alarm-outline' },
-              ]}
-              onChange={setMode}
-            />
-          </View>
-        )}
+        {close}
       </View>
 
       {waiting ? (
@@ -291,7 +276,6 @@ export function AddActivity({
         vehicle ? (
           <DoneForm
             key={vehicle.id}
-            head={select}
             entry={entry}
             onEntry={setEntry}
             vehicle={vehicle}
@@ -299,6 +283,7 @@ export function AddActivity({
             initialLine={initialLine}
             initialScheduleId={initialScheduleId}
             initialPhoto={initialPhoto}
+            initialTrip={initialTrip}
             inSheet={inSheet}
             footerInset={footerInset}
             onDirty={onDirty}
@@ -310,7 +295,6 @@ export function AddActivity({
       ) : (
         <PlannedForm
           key={garageWork ? GARAGE : (vehicle?.id ?? GARAGE)}
-          head={select}
           entry={entry}
           onEntry={setEntry}
           vehicle={garageWork ? null : (vehicle ?? null)}
@@ -376,7 +360,6 @@ type Scan =
   | { readonly state: 'nothing' | 'failed' };
 
 function DoneForm({
-  head,
   entry,
   onEntry,
   vehicle,
@@ -384,13 +367,12 @@ function DoneForm({
   initialLine,
   initialScheduleId,
   initialPhoto,
+  initialTrip,
   inSheet,
   footerInset,
   onDirty,
   onDone,
 }: {
-  /** Beside the kind in the form's first panel: the vehicle's selector. */
-  head: ReactNode;
   entry: EntryStyle;
   onEntry: (next: EntryStyle) => void;
   vehicle: Vehicle;
@@ -398,12 +380,14 @@ function DoneForm({
   initialLine: string;
   initialScheduleId: string | null;
   initialPhoto: PickedFile | null;
+  initialTrip: TrackedTrip | null;
   inSheet: boolean;
   footerInset: number;
   onDirty?: (dirty: boolean) => void;
   onDone: () => void;
 }) {
   const theme = useTheme();
+  const router = useRouter();
   const { currency, odometerUnit } = useUnitsFor(vehicle);
   const unit = odometerUnit === 'MI' ? 'mi' : 'km';
   const lastReading = vehicle.currentOdometer;
@@ -419,21 +403,37 @@ function DoneForm({
   const kinds = ranked ?? rankKinds(EVENT_TYPES, []);
 
   const [line, setLine] = useState(initialLine);
-  const parsed = useMemo(() => parseDone(line, { lastReading }), [line, lastReading]);
   // Set by hand; `null` is "not touched", and then the line, the photo, the default decide.
   const [kindSet, setKind] = useState<EventType | null>(initialKind);
+  const parsed = useMemo(
+    () => parseDone(line, { lastReading, trip: kindSet === 'TRIP' }),
+    [line, lastReading, kindSet],
+  );
   const [scheduleId, setScheduleId] = useState<string | null>(initialScheduleId);
-  const [choosingKind, setChoosingKind] = useState(false);
-  // The title as Details types it; `null` until then, and the line says it.
-  const [titleSet, setTitle] = useState<string | null>(null);
+  const [kindAnchor, setKindAnchor] = useState<Anchor | null>(null);
   const [daySet, setDay] = useState<string | null>(null);
   const [odometerSet, setOdometer] = useState<string | null>(null);
   const [costSet, setCost] = useState<string | null>(null);
   const [quantitySet, setQuantity] = useState<string | null>(null);
   // '' once its chip is dropped: neither the line nor the photo says it any more.
   const [placeSet, setPlace] = useState<string | null>(null);
+  // Where it was on the map, when the place was chosen there or from the phone's position.
+  const [placePoint, setPlacePoint] = useState<{ latitude: number; longitude: number } | null>(
+    null,
+  );
   const [purpose, setPurpose] = useState<TripPurpose | null>(null);
-  const [distanceSet, setDistance] = useState<string | null>(null);
+  // A tracked trip arrives with its distance in the vehicle's unit, whole (the log keeps integers).
+  const [distanceSet] = useState<string | null>(
+    initialTrip
+      ? String(Math.max(1, Math.round(initialTrip.meters / (unit === 'mi' ? 1609.344 : 1000))))
+      : null,
+  );
+  // Set by hand: `undefined` until then (the line says them), `null` once cleared.
+  const [fromSet, setFrom] = useState<PickedPlace | null | undefined>(
+    initialTrip?.from ?? undefined,
+  );
+  const [toSet, setTo] = useState<PickedPlace | null | undefined>(initialTrip?.to ?? undefined);
+  const [picking, setPicking] = useState<'where' | 'from' | 'to' | null>(null);
   const [rate, setRate] = useState('');
   const [photo, setPhoto] = useState<PickedFile | null>(initialPhoto);
   const [scan, setScan] = useState<Scan | null>(null);
@@ -444,7 +444,9 @@ function DoneForm({
   useReportDirty(
     !saved &&
       (line.trim() !== initialLine.trim() ||
-        [titleSet, odometerSet, costSet, quantitySet, placeSet, distanceSet, rate].some(typed) ||
+        [odometerSet, costSet, quantitySet, placeSet, distanceSet, rate].some(typed) ||
+        fromSet !== undefined ||
+        toSet !== undefined ||
         linesSet !== null ||
         photo !== initialPhoto),
     onDirty,
@@ -476,13 +478,41 @@ function DoneForm({
   const lines = takesParts ? (linesSet ?? seeded) : [];
   const today = localDay();
   const day = daySet ?? parsed.day ?? receipt?.date ?? today;
-  const odometer =
+  const trip = kind === 'TRIP' && !schedule;
+  /*
+   * A trip's ends: chosen in the picker, else named in the line and found on the map. With both
+   * pinned, the road between them says how far (user, 2026-12-01: "calculate distance from from
+   * and to … and add to odometer").
+   */
+  const fromWritten = useFoundPlace(trip && fromSet === undefined ? parsed.from : null);
+  const toWritten = useFoundPlace(trip && toSet === undefined ? parsed.to : null);
+  const from = fromSet === undefined ? fromWritten : fromSet;
+  const to = toSet === undefined ? toWritten : toSet;
+  const road = useRoad(trip && !initialTrip ? from : null, trip && !initialTrip ? to : null);
+  const perUnit = unit === 'mi' ? 1609.344 : 1000;
+  const roadDistance = road ? String(Math.max(1, Math.round(road.meters / perUnit))) : '';
+  // On a trip, "160 km" below the last reading is how far it went, not where the odometer stands.
+  const lineDistance =
+    trip && parsed.odometer !== null && lastReading !== null && parsed.odometer < lastReading
+      ? String(parsed.odometer)
+      : '';
+  const odometerSaid =
     odometerSet ??
-    (parsed.odometer !== null
+    (parsed.odometer !== null && !lineDistance
       ? String(parsed.odometer)
       : receipt?.odometer !== undefined
         ? String(receipt.odometer)
         : '');
+  const measured =
+    odometerSaid && lastReading !== null && Number(odometerSaid) > lastReading
+      ? String(Number(odometerSaid) - lastReading)
+      : '';
+  // Typed (or tracked) first, then the line's, the readings', and the road's.
+  const distance = distanceSet ?? (lineDistance || measured || roadDistance);
+  // A trip with no reading given moves the odometer on by how far it went.
+  const odometer =
+    odometerSaid ||
+    (trip && distance && lastReading !== null ? String(lastReading + Number(distance)) : '');
   // Saved in the currency it was written in: "€62", or a receipt printed in euros, is euros.
   const fromReceipt = costSet === null && parsed.amount === null && receipt?.amount !== undefined;
   const costCurrency =
@@ -506,7 +536,10 @@ function DoneForm({
     said?.amount ??
     (measure === 'L' && receipt?.litres !== undefined ? String(receipt.litres) : '');
   const place = placeSet ?? parsed.place ?? receipt?.provider ?? '';
-  const titleShown = titleSet ?? (parsed.title.trim() || receipt?.note?.trim() || '');
+  // A trip with its ends says them: "Home → Office", unless a title was given.
+  const tripTitle = kind === 'TRIP' && from && to ? `${from.name} → ${to.name}` : '';
+  // No title field (user, 2026-12-01): the line says it, else a receipt, else a trip's ends.
+  const titleShown = parsed.title.trim() || receipt?.note?.trim() || tripTitle;
   const title = titleShown.trim();
   const auto = {
     kind: !schedule && kindSet === null && parsed.kind !== null,
@@ -517,16 +550,20 @@ function DoneForm({
     day: daySet === null && day !== today,
   };
   const mark = (label: string, filled: boolean) => (filled ? `${label} ✦` : label);
-  const trip = kind === 'TRIP' && !schedule;
-  const measured =
-    odometer && lastReading !== null && Number(odometer) > lastReading
-      ? String(Number(odometer) - lastReading)
-      : '';
-  const distance = distanceSet ?? measured;
   // A purpose puts the trip in the mileage log, and the log needs how far: asked, not dropped.
   const tripShort = trip && purpose !== null && !distance;
+  const trace = initialTrip?.path ?? road?.path ?? [];
+  // On the map (where the binary has one): a trip's pinned ends, or the entry's place.
+  const pinned = (spot: PickedPlace | null, tone: MapMark['tone']): MapMark[] =>
+    spot?.latitude !== undefined && spot.longitude !== undefined
+      ? [markOf({ latitude: spot.latitude, longitude: spot.longitude }, tone)]
+      : [];
+  const mapMarks: MapMark[] = trip
+    ? [...pinned(from, 'start'), ...pinned(to, 'end')]
+    : placePoint
+      ? [markOf(placePoint, 'here')]
+      : [];
   const reading = odometer ? Number(odometer) : null;
-  const delta = reading !== null && lastReading !== null ? reading - lastReading : null;
   const photoIs = photoRead(kind).name;
 
   const offered = schedules
@@ -640,8 +677,25 @@ function DoneForm({
       const amount =
         cost && Number(cost) > 0 ? toMinorUnits(Number(cost), costCurrency) : undefined;
       const where = place.trim();
-      // The measured amount leads the note, where the logbook reads it back as a fact.
-      const note = measure && quantity ? `${quantity} ${quantityIn}` : '';
+      // The measured amount leads the note, where the logbook reads it back as a fact; a trip
+      // outside the mileage log keeps its distance there too.
+      const note =
+        measure && quantity
+          ? `${quantity} ${quantityIn}`
+          : trip && !purpose && distance
+            ? `${Number(distance).toLocaleString()} ${unit}`
+            : '';
+      const point = (spot: PickedPlace | null) =>
+        spot?.latitude !== undefined && spot.longitude !== undefined
+          ? { name: spot.name, latitude: spot.latitude, longitude: spot.longitude }
+          : null;
+      const route = trip
+        ? {
+            ...(point(from) ? { from: point(from) } : {}),
+            ...(point(to) ? { to: point(to) } : {}),
+            ...(trace.length > 1 ? { path: trace } : {}),
+          }
+        : {};
       const labour = amount !== undefined ? { laborCostAmountMinor: amount, costCurrency } : {};
       // In the same write as the entry: offline, the lines queue and replay with it.
       const parts = lines.length > 0 ? { parts: lines.map(toLine) } : {};
@@ -714,7 +768,9 @@ function DoneForm({
             title: title || humanise(kind),
             occurredAt: when,
             ...(note ? { description: note } : {}),
-            ...(where ? { provider: where } : {}),
+            ...(where && !trip ? { provider: where } : {}),
+            ...(where && placePoint && !trip ? { location: placePoint } : {}),
+            ...(Object.keys(route).length > 0 ? { route } : {}),
             ...odometerFields,
             ...(amount !== undefined ? { costAmountMinor: amount, costCurrency } : {}),
             ...parts,
@@ -744,21 +800,10 @@ function DoneForm({
     onSuccess: () => {
       // Felt as well as seen: at a pump the phone is often already on its way to a pocket.
       setSaved(true);
-      // Long enough to read the confirmation, short enough not to be in the way.
-      setTimeout(onDone, 900);
+      // Closes at once (user, 2026-12-01: no delays); the entry shows in the feed.
+      onDone();
     },
   });
-
-  if (saved) {
-    return (
-      <Rise style={[styles.saved, { backgroundColor: theme.successSoft }]}>
-        <Ionicons name="checkmark-circle" size={20} color={theme.success} />
-        <Text style={[typeScale.caption, { flex: 1, color: theme.success, fontWeight: '600' }]}>
-          Saved. Sends itself.
-        </Text>
-      </Rise>
-    );
-  }
 
   const price =
     cost && Number(cost) > 0
@@ -779,6 +824,7 @@ function DoneForm({
     !photo &&
     !schedule &&
     !receipt?.note &&
+    !(trip && (distance || from || to)) &&
     lines.length === 0;
   const odometerError =
     reading !== null && reading > 100_000_000 ? 'That is past 100,000,000' : null;
@@ -794,22 +840,9 @@ function DoneForm({
       )}
     />
   );
-  // Under the kind, when this vehicle last had one: what the card is, without a caption.
-  const lastOfKind = logged?.find((event) => event.eventType === kind);
-  const sinceLast = lastOfKind
-    ? Math.max(0, Math.round((Date.now() - Date.parse(lastOfKind.occurredAt)) / 86_400_000))
-    : null;
-  const kindDetail = auto.kind
-    ? 'Read from your line'
-    : sinceLast === null
-      ? 'None logged yet'
-      : sinceLast === 0
-        ? 'Last one today'
-        : sinceLast === 1
-          ? 'Last one yesterday'
-          : `Last one ${spanOfDays(sinceLast)} ago`;
   const starts = line.trim() === '' && !schedule && again.length > 0;
   const chips =
+    trip ||
     starts ||
     Boolean(price) ||
     Boolean(measure && quantity) ||
@@ -818,36 +851,18 @@ function DoneForm({
     lines.length > 0;
 
   // Half a row each, so every note is a few words.
-  const odometerCell = asksOdometer(kind) ? (
-    <PanelCell
-      label={mark('Odometer', auto.odometer)}
-      note={
-        odometerError ??
-        (delta === null
-          ? lastReading === null
-            ? 'Optional'
-            : `Last ${lastReading.toLocaleString()}`
-          : delta >= 0
-            ? `+${delta.toLocaleString()} ${unit}`
-            : 'Below the last')
-      }
-      noteTone={odometerError ? 'destructive' : delta !== null && delta < 0 ? 'warning' : undefined}
-    >
-      <FigureInput
-        unit={unit}
-        value={reading !== null ? reading.toLocaleString() : ''}
-        onChangeText={(text) => setOdometer(digitsOnly(text, 10))}
-        placeholder={lastReading !== null ? lastReading.toLocaleString() : '0'}
-        keyboardType="number-pad"
-        accessibilityLabel={`Odometer in ${unit}`}
-      />
-    </PanelCell>
+  const odometerKey = asksOdometer(kind) ? (
+    <OdometerField
+      last={lastReading}
+      value={odometerSet ?? ''}
+      reading={reading}
+      unit={unit}
+      error={odometerError}
+      onChange={(text) => setOdometer(text === '' ? null : text)}
+    />
   ) : null;
   const costCell = (
-    <PanelCell
-      label={mark(costLabel(kind), auto.cost)}
-      note={cost ? 'Counts as spending' : 'Optional'}
-    >
+    <PanelCell label={mark(costLabel(kind), auto.cost)}>
       <FigureInput
         unit={costCurrency}
         value={cost}
@@ -859,10 +874,7 @@ function DoneForm({
     </PanelCell>
   );
   const quantityCell = measure ? (
-    <PanelCell
-      label={mark(measure === 'L' ? 'Fuel' : 'Energy', auto.quantity)}
-      note={measure === 'L' ? 'For economy' : 'For cost per kWh'}
-    >
+    <PanelCell label={mark(measure === 'L' ? 'Fuel' : 'Energy', auto.quantity)}>
       <FigureInput
         unit={quantityIn}
         value={quantity}
@@ -887,7 +899,6 @@ function DoneForm({
       >
         {schedule ? (
           <>
-            {head}
             <Completing
               schedule={schedule}
               unit={odometerUnit}
@@ -895,6 +906,7 @@ function DoneForm({
                 setScheduleId(null);
               }}
             />
+            {odometerKey ? <View style={styles.heads}>{odometerKey}</View> : null}
           </>
         ) : scheduleId !== null && activity.isPending ? (
           // The reminder it was opened for, while the vehicle's list arrives.
@@ -902,19 +914,18 @@ function DoneForm({
         ) : (
           <>
             {/*
-             * Which vehicle and what kind, a card each: what the entry is about, settled before what
-             * happened is said. Each card's quiet line says what it is; a press opens its list.
+             * What kind, settled before what happened is said, and beside it where the odometer
+             * stands and how far this moves it: two pills, each opening what it says.
              */}
-            <View style={styles.selects}>
-              {head}
+            <View style={styles.heads}>
               <SelectCell
                 value={humanise(kind)}
-                detail={kindDetail}
-                lead={<Glyph size={22}>{eventEmoji(kind)}</Glyph>}
+                lead={<Glyph size={16}>{eventEmoji(kind)}</Glyph>}
                 marked={auto.kind}
-                onPress={() => setChoosingKind(true)}
+                onPress={setKindAnchor}
                 accessibilityLabel={`Kind: ${humanise(kind)}`}
               />
+              {odometerKey}
             </View>
             {/* Up here, not under the figures: completing one decides what the rest are for. */}
             {offered.length > 0 ? (
@@ -994,20 +1005,32 @@ function DoneForm({
                       onPress={() => onEntry('detailed')}
                     />
                   ) : null}
-                  {reading !== null && asksOdometer(kind) ? (
-                    <Fact
-                      icon="speedometer-outline"
-                      label={`${reading.toLocaleString()} ${unit}`}
-                      marked={auto.odometer}
-                      onPress={() => onEntry('detailed')}
-                    />
-                  ) : null}
-                  {place ? (
+                  {place && !trip ? (
                     <Fact
                       icon="location-outline"
                       label={place}
                       marked={auto.place}
-                      onRemove={() => setPlace('')}
+                      onRemove={() => {
+                        setPlace('');
+                        setPlacePoint(null);
+                      }}
+                    />
+                  ) : null}
+                  {trip && (from || to) ? (
+                    <Fact
+                      icon="navigate-outline"
+                      label={`${from?.name ?? '…'} → ${to?.name ?? '…'}`}
+                      onPress={() => onEntry('detailed')}
+                    />
+                  ) : null}
+                  {trip && !initialTrip ? (
+                    <Fact
+                      icon="radio-button-on"
+                      label="Record with GPS"
+                      onPress={() => {
+                        onDone();
+                        router.push({ pathname: '/trip', params: { vehicleId: vehicle.id } });
+                      }}
                     />
                   ) : null}
                   {lines.length > 0 ? (
@@ -1024,7 +1047,8 @@ function DoneForm({
                   accessibilityRole="alert"
                   style={[typeScale.caption, styles.hint, { color: theme.destructive }]}
                 >
-                  {odometerError ?? 'The mileage log needs how far: add it in Details.'}
+                  {odometerError ??
+                    'The mileage log needs how far: add From and To, or the odometer.'}
                 </Text>
               ) : line.trim() !== '' || title ? (
                 <Text style={[typeScale.caption, styles.hint, { color: theme.mutedForeground }]}>
@@ -1034,92 +1058,73 @@ function DoneForm({
             </Rise>
           ) : (
             /*
-             * Details: each thing on its own — the title as the line it will become, then the
-             * figures, the day and the place as one panel, the way a logbook line reads.
+             * Details: each thing on its own — the figures as one panel, then where it happened.
+             * The title is the line's (Quick), a receipt's or a trip's ends: there is no field.
              */
             <Rise key="detailed" style={styles.body}>
               <Panel>
-                <View style={styles.row}>
-                  <PanelCell label={schedule ? 'Work done' : 'Title'}>
-                    <TextInput
-                      value={titleShown}
-                      onChangeText={setTitle}
-                      placeholder={schedule?.title ?? humanise(kind)}
-                      placeholderTextColor={theme.placeholder}
-                      maxLength={200}
-                      returnKeyType="done"
-                      accessibilityLabel="Title"
-                      style={[typeScale.headline, styles.textCell, { color: theme.foreground }]}
-                    />
-                  </PanelCell>
-                </View>
                 {measure ? (
-                  <>
-                    <View style={styles.row}>
-                      {costCell}
-                      {quantityCell}
-                    </View>
-                    {/*
-                     * A row of its own, as every line of the panel: a cell is `flex: 1` to share a
-                     * row, and straight in the column that let it shrink under its own label.
-                     */}
-                    {odometerCell ? <View style={styles.row}>{odometerCell}</View> : null}
-                  </>
-                ) : (
                   <View style={styles.row}>
-                    {odometerCell}
                     {costCell}
+                    {quantityCell}
+                  </View>
+                ) : (
+                  // One line: what it cost, and a logged trip's rate.
+                  <View style={styles.row}>
+                    {costCell}
+                    {trip && purpose ? (
+                      <PanelCell label={`Per ${unit}`}>
+                        <FigureInput
+                          unit={currency}
+                          value={rate}
+                          onChangeText={(text) => setRate(amountOnly(text))}
+                          placeholder="0.00"
+                          keyboardType="decimal-pad"
+                          accessibilityLabel={`Rate per ${unit} in ${currency}`}
+                        />
+                      </PanelCell>
+                    ) : null}
                   </View>
                 )}
-                {trip && purpose ? (
-                  <View style={styles.row}>
-                    <PanelCell
-                      label={mark('Distance', distanceSet === null && measured !== '')}
-                      note={
-                        tripShort
-                          ? 'Needed for the log'
-                          : distanceSet === null && measured
-                            ? 'From the odometer'
-                            : 'Or the odometer'
-                      }
-                      noteTone={tripShort ? 'warning' : undefined}
-                    >
-                      <FigureInput
-                        unit={unit}
-                        value={distance ? Number(distance).toLocaleString() : ''}
-                        onChangeText={(text) => setDistance(digitsOnly(text))}
-                        placeholder="0"
-                        keyboardType="number-pad"
-                        accessibilityLabel={`Distance in ${unit}`}
-                      />
-                    </PanelCell>
-                    <PanelCell label={`Rate per ${unit}`} note="Kept on this trip">
-                      <FigureInput
-                        unit={currency}
-                        value={rate}
-                        onChangeText={(text) => setRate(amountOnly(text))}
-                        placeholder="0.00"
-                        keyboardType="decimal-pad"
-                        accessibilityLabel={`Rate per ${unit} in ${currency}`}
-                      />
-                    </PanelCell>
-                  </View>
-                ) : null}
-                <View style={styles.row}>
-                  <PanelCell label={mark('Where', auto.place)}>
-                    <TextInput
-                      value={place}
-                      onChangeText={setPlace}
-                      placeholder="Optional"
-                      placeholderTextColor={theme.placeholder}
-                      maxLength={120}
-                      returnKeyType="done"
-                      accessibilityLabel="Where"
-                      style={[typeScale.headline, styles.textCell, { color: theme.foreground }]}
-                    />
-                  </PanelCell>
-                </View>
               </Panel>
+              {/* Where it happened, or where the trip went: the map, then the stops on it. */}
+              <RouteCard
+                stops={
+                  trip
+                    ? [
+                        { key: 'from', label: 'From', empty: 'Add the start', place: from ?? null },
+                        { key: 'to', label: 'To', empty: 'Add the destination', place: to ?? null },
+                      ]
+                    : [
+                        {
+                          key: 'where',
+                          label: mark('Where', auto.place),
+                          empty: 'Add a place',
+                          place: place
+                            ? {
+                                name: place,
+                                ...(placePoint ?? {}),
+                              }
+                            : null,
+                        },
+                      ]
+                }
+                marks={mapMarks}
+                path={trace}
+                span={
+                  initialTrip
+                    ? { meters: initialTrip.meters, path: initialTrip.path, byRoad: true }
+                    : road
+                }
+                tracked={Boolean(initialTrip)}
+                unit={unit}
+                perUnit={perUnit}
+                onPick={setPicking}
+                onSwap={() => {
+                  setFrom(to ?? null);
+                  setTo(from ?? null);
+                }}
+              />
               {trip ? (
                 <View style={styles.wrap}>
                   {TRIP_PURPOSES.map((option) => (
@@ -1188,12 +1193,47 @@ function DoneForm({
           />
         </View>
       </View>
-      {choosingKind ? (
-        <KindSheet
-          kinds={kinds}
-          value={kind}
-          onChange={setKind}
-          onClose={() => setChoosingKind(false)}
+      {picking ? (
+        <PlacePicker
+          title={picking === 'where' ? 'Where' : picking === 'from' ? 'From' : 'To'}
+          value={picking === 'where' ? place : ((picking === 'from' ? from : to)?.name ?? '')}
+          onPick={(chosen) => {
+            if (picking === 'from') setFrom(chosen);
+            else if (picking === 'to') setTo(chosen);
+            else {
+              setPlace(chosen.name);
+              setPlacePoint(
+                chosen.latitude !== undefined && chosen.longitude !== undefined
+                  ? { latitude: chosen.latitude, longitude: chosen.longitude }
+                  : null,
+              );
+            }
+          }}
+          onClear={() => {
+            if (picking === 'from') setFrom(null);
+            else if (picking === 'to') setTo(null);
+            else {
+              setPlace('');
+              setPlacePoint(null);
+            }
+          }}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
+      {kindAnchor ? (
+        // Every kind, the ones this vehicle logs most first, as the form ranks them.
+        <Dropdown
+          anchor={kindAnchor}
+          options={kinds.map((option) => ({
+            label: humanise(option),
+            lead: <Glyph size={16}>{eventEmoji(option)}</Glyph>,
+            selected: option === kind,
+            onPress: () => {
+              setKind(option);
+              setKindAnchor(null);
+            },
+          }))}
+          onClose={() => setKindAnchor(null)}
         />
       ) : null}
     </View>
@@ -1348,7 +1388,6 @@ function ScanNote({ scan, photo }: { scan: Scan; photo: string }) {
 /* ------------------------------------------------------------------------------------------- */
 
 function PlannedForm({
-  head,
   entry,
   onEntry,
   vehicle,
@@ -1357,8 +1396,6 @@ function PlannedForm({
   onDirty,
   onDone,
 }: {
-  /** The form's first panel: the vehicle's selector. */
-  head: ReactNode;
   entry: EntryStyle;
   onEntry: (next: EntryStyle) => void;
   /** Null for garage-wide work: a one-off for no vehicle in particular. */
@@ -1456,20 +1493,9 @@ function PlannedForm({
       setSaved(true);
       // A reminder is the one thing here that wants to reach the phone later: ask now, once.
       void askForPush();
-      setTimeout(onDone, 900);
+      onDone();
     },
   });
-
-  if (saved) {
-    return (
-      <Rise style={[styles.saved, { backgroundColor: theme.successSoft }]}>
-        <Ionicons name="checkmark-circle" size={20} color={theme.success} />
-        <Text style={[typeScale.caption, { flex: 1, color: theme.success, fontWeight: '600' }]}>
-          Saved. Sends itself.
-        </Text>
-      </Rise>
-    );
-  }
 
   // A repeat with no interval can never come due; the server refuses it, so the form does first.
   const missingInterval = repeats && !everyMonths && !everyDistance;
@@ -1513,7 +1539,6 @@ function PlannedForm({
           inSheet ? styles.sheetContent : styles.screenContent,
         ]}
       >
-        {head}
         <Rail
           label="Common jobs"
           inset={spacing.lg}
@@ -1764,9 +1789,9 @@ function PlannedForm({
 /* ------------------------------------------------------------------------------------------- */
 
 /**
- * Which vehicle it is for, as a selector: the chosen one's picture and name in a cell, and pressed,
- * a sheet of every vehicle on the road — its picture, its name, where its odometer stands — the
- * chosen one washed in copper and ticked. A reminder may be for the garage as a whole.
+ * Which vehicle it is for, under the dialog's title: the chosen one's name and a chevron, and
+ * pressed, a list dropping from it of every vehicle on the road — its picture and its
+ * whole name — the chosen one ticked. A reminder may be for the garage as a whole.
  */
 function VehicleSelect({
   vehicles,
@@ -1781,8 +1806,8 @@ function VehicleSelect({
   onChange: (id: string) => void;
 }) {
   const theme = useTheme();
-  const { height } = useWindowDimensions();
-  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const line = useRef<ViewInstance>(null);
   if (vehicles.length === 0 && !garage) return null;
   const options: { id: string; vehicle: Vehicle | null }[] = [
     ...vehicles.map((vehicle) => ({ id: vehicle.id, vehicle })),
@@ -1791,164 +1816,106 @@ function VehicleSelect({
   const current = options.find((option) => option.id === value) ?? null;
   const name = (option: { vehicle: Vehicle | null } | null) =>
     option ? (option.vehicle?.displayName ?? 'Garage work') : 'Choose';
+  const picture = (vehicle: Vehicle | null) =>
+    vehicle ? (
+      <VehicleThumb vehicle={vehicle} logo={18} />
+    ) : (
+      <Icon name="garage" size={16} color={theme.mutedForeground} />
+    );
 
   return (
     <>
-      <SelectCell
-        value={name(current)}
-        detail={
-          current?.vehicle
-            ? current.vehicle.currentOdometer !== null
-              ? formatDistance(current.vehicle.currentOdometer, current.vehicle.odometerUnit)
-              : humanise(current.vehicle.vehicleType)
-            : current
-              ? 'No vehicle in particular'
-              : undefined
+      {/* One vehicle and nothing else to choose: the line says which, and opens nothing. */}
+      <PressableScale
+        ref={line}
+        onPress={() =>
+          line.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }))
         }
-        lead={
-          current?.vehicle ? (
-            <VehicleThumb vehicle={current.vehicle} />
-          ) : (
-            <Icon name="garage" size={18} color={theme.mutedForeground} />
-          )
-        }
-        // One vehicle and nothing else to choose: the cell says which, and opens nothing.
-        onPress={options.length > 1 ? () => setOpen(true) : undefined}
+        disabled={options.length < 2}
+        hitSlop={10}
+        scaleTo={0.97}
+        accessibilityRole="button"
         accessibilityLabel={`For: ${name(current)}`}
-      />
-      {open ? (
-        <MenuSheet
-          title="Which vehicle?"
-          message={garage ? 'A one-off can be for the garage as a whole.' : undefined}
-          onClose={() => setOpen(false)}
-        >
-          <ScrollView
-            style={{ maxHeight: Math.round(height * 0.55) }}
-            contentContainerStyle={styles.choices}
-            accessibilityRole="radiogroup"
-          >
-            {options.map((option) => {
-              const selected = option.id === value;
-              return (
-                <PressableScale
-                  key={option.id}
-                  onPress={() => {
-                    if (!selected) {
-                      onChange(option.id);
-                    }
-                    setOpen(false);
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={
-                    option.vehicle?.displayName ?? 'The garage, no vehicle in particular'
-                  }
-                  scaleTo={0.97}
-                  style={[
-                    styles.choice,
-                    { backgroundColor: selected ? theme.primarySoft : theme.muted },
-                  ]}
-                >
-                  <View style={[styles.thumb, { backgroundColor: theme.cardRaised }]}>
-                    {option.vehicle ? (
-                      <VehicleThumb vehicle={option.vehicle} />
-                    ) : (
-                      <Icon name="garage" size={18} color={theme.mutedForeground} />
-                    )}
-                  </View>
-                  <View style={styles.choiceWords}>
-                    <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
-                      {name(option)}
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[figure, styles.choiceReading, { color: theme.mutedForeground }]}
-                    >
-                      {option.vehicle
-                        ? option.vehicle.currentOdometer !== null
-                          ? formatDistance(
-                              option.vehicle.currentOdometer,
-                              option.vehicle.odometerUnit,
-                            )
-                          : humanise(option.vehicle.vehicleType)
-                        : 'No vehicle'}
-                    </Text>
-                  </View>
-                  {selected ? (
-                    <View style={[styles.check, { backgroundColor: theme.primary }]}>
-                      <Ionicons name="checkmark" size={13} color={theme.primaryForeground} />
-                    </View>
-                  ) : null}
-                </PressableScale>
-              );
-            })}
-          </ScrollView>
-        </MenuSheet>
+        accessibilityHint={options.length > 1 ? 'Choose the vehicle' : undefined}
+        style={styles.forLine}
+      >
+        <Text numberOfLines={1} style={[styles.forName, { color: theme.foreground }]}>
+          {name(current)}
+        </Text>
+        {options.length > 1 ? (
+          <Ionicons name="chevron-down" size={14} color={theme.mutedForeground} />
+        ) : null}
+      </PressableScale>
+      {anchor ? (
+        <Dropdown
+          anchor={anchor}
+          options={options.map((option) => ({
+            label: name(option),
+            lead: picture(option.vehicle),
+            selected: option.id === value,
+            onPress: () => {
+              if (option.id !== value) onChange(option.id);
+              setAnchor(null);
+            },
+          }))}
+          onClose={() => setAnchor(null)}
+        />
       ) : null}
     </>
   );
 }
 
 /**
- * Every kind, as a sheet of tiles three to a row — the ones this vehicle logs most first, as the
- * form ranks them — the chosen one washed in copper and ticked. A press chooses and closes.
+ * The odometer, at the right of the kind (user, 2026-12-01: no chip, no sheet): typed where it
+ * stands. Empty, it shows the current reading; how far this entry moves it follows in copper —
+ * "12,156 mi +163" — and the reading turns red past what an odometer can say.
  */
-function KindSheet({
-  kinds,
+function OdometerField({
+  last,
   value,
+  reading,
+  unit,
+  error,
   onChange,
-  onClose,
 }: {
-  kinds: readonly EventType[];
-  value: EventType;
-  onChange: (kind: EventType) => void;
-  onClose: () => void;
+  last: number | null;
+  /** As typed; '' leaves it to the trip, the line or the last reading. */
+  value: string;
+  /** What will be saved: typed, or worked out. */
+  reading: number | null;
+  unit: string;
+  error: string | null;
+  onChange: (text: string) => void;
 }) {
   const theme = useTheme();
-  const { height } = useWindowDimensions();
+  const delta = reading !== null && last !== null && reading !== last ? reading - last : null;
+  const ink = error ? theme.destructive : theme.foreground;
   return (
-    <MenuSheet title="What kind?" message="The ones you log most come first." onClose={onClose}>
-      <ScrollView
-        style={{ maxHeight: Math.round(height * 0.6) }}
-        contentContainerStyle={styles.kindGrid}
-        accessibilityRole="radiogroup"
-      >
-        {kinds.map((option) => {
-          const selected = option === value;
-          return (
-            <PressableScale
-              key={option}
-              onPress={() => {
-                onChange(option);
-                onClose();
-              }}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              accessibilityLabel={humanise(option)}
-              scaleTo={0.94}
-              style={[
-                styles.kindTile,
-                { backgroundColor: selected ? theme.primarySoft : theme.muted },
-              ]}
-            >
-              <Glyph size={24}>{eventEmoji(option)}</Glyph>
-              <Text numberOfLines={2} style={[styles.kindLabel, { color: theme.foreground }]}>
-                {humanise(option)}
-              </Text>
-              {selected ? (
-                <View style={[styles.check, styles.kindCheck, { backgroundColor: theme.primary }]}>
-                  <Ionicons name="checkmark" size={12} color={theme.primaryForeground} />
-                </View>
-              ) : null}
-            </PressableScale>
-          );
-        })}
-      </ScrollView>
-    </MenuSheet>
+    <View style={styles.odo}>
+      <Ionicons name="speedometer-outline" size={16} color={error ? ink : theme.mutedForeground} />
+      <TextInput
+        value={value ? Number(value).toLocaleString() : ''}
+        onChangeText={(text) => onChange(digitsOnly(text, 10))}
+        placeholder={last !== null ? last.toLocaleString() : 'Odometer'}
+        placeholderTextColor={last !== null ? theme.foreground : theme.placeholder}
+        keyboardType="number-pad"
+        returnKeyType="done"
+        selectTextOnFocus
+        accessibilityLabel={`Odometer in ${unit}${last !== null ? `, last ${last.toLocaleString()}` : ''}`}
+        style={[figure, styles.odoInput, { color: ink }]}
+      />
+      <Text style={[styles.odoUnit, { color: theme.mutedForeground }]}>{unit}</Text>
+      {delta ? (
+        <Text
+          style={[figure, styles.odoDelta, { color: delta > 0 ? theme.primary : theme.warning }]}
+        >
+          {delta > 0 ? `+${delta.toLocaleString()}` : `−${Math.abs(delta).toLocaleString()}`}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
-/** A vehicle in miniature: its photo or cutout, else its make's badge, else its kind. */
 function VehicleThumb({ vehicle, logo = 24 }: { vehicle: Vehicle; logo?: number }) {
   const theme = useTheme();
   const photo = vehicle.primaryPhoto?.thumbnailUrl ? vehicle.primaryPhoto : null;
@@ -1991,13 +1958,35 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 },
   heading: { flex: 1, minWidth: 0 },
   headingTitle: { fontSize: 18, lineHeight: 23, fontWeight: '700', letterSpacing: -0.45 },
-  // Each side holds "Reminder" with its icon: a switch, not a bar across the sheet.
-  modeSwitch: { width: 184 },
   section: { gap: spacing.sm },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: 4 },
   body: { gap: spacing.sm },
-  // The cards that say what the entry is about, apart from one another.
-  selects: { gap: spacing.sm },
+  // The vehicle's name under the title, as its selector.
+  forLine: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
+  forName: { flexShrink: 1, fontSize: 13.5, lineHeight: 18, fontWeight: '600' },
+  // The kind at the left, the odometer at the right.
+  heads: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // The reading fills the row's right; a press anywhere there types it.
+  odo: {
+    flex: 1,
+    minWidth: 0,
+    height: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 5,
+  },
+  odoInput: {
+    flex: 1,
+    minWidth: 48,
+    textAlign: 'right',
+    fontSize: 17,
+    fontWeight: '700',
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+  },
+  odoUnit: { fontSize: 12.5, fontWeight: '600' },
+  odoDelta: { fontSize: 14, lineHeight: 18, fontWeight: '700', marginLeft: 3 },
   // A word field in the panel (the title, the place), the height of the figures around it.
   textCell: { minHeight: 26, padding: 0 },
   fields: { gap: spacing.md },
@@ -2007,36 +1996,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: StyleSheet.hairlineWidth },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm - 2 },
   hint: { paddingHorizontal: 4 },
-  choices: { gap: 6 },
-  choice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 58,
-    paddingLeft: 8,
-    paddingRight: spacing.md,
-    ...leaf('sm'),
-  },
-  choiceWords: { flex: 1, minWidth: 0 },
-  choiceReading: { fontSize: 11.5, lineHeight: 15 },
-  check: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  kindGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
-  kindTile: {
-    width: '31.9%',
-    minHeight: 80,
-    padding: 10,
-    gap: 8,
-    justifyContent: 'space-between',
-    ...leaf('sm'),
-  },
-  kindLabel: { fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
-  kindCheck: { position: 'absolute', top: 8, right: 8 },
   twin: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4 },
   scan: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 4 },
   banner: { borderRadius: radius.lg, padding: 14 },
@@ -2064,13 +2023,6 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  saved: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderRadius: 14,
-    padding: spacing.sm,
   },
   thumb: {
     width: 38,

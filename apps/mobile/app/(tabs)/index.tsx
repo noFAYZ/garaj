@@ -43,7 +43,14 @@ import { markSetupOffered, wasSetupOffered } from '@/lib/onboarding';
 import { api } from '@/lib/api';
 import { jobEmoji } from '@/lib/emoji';
 import { ledgerDate } from '@/lib/ledger';
-import { compactMoney, formatDistance, formatMoney, humanise, pad } from '@/lib/format';
+import {
+  compactMoney,
+  formatDistance,
+  formatMoney,
+  humanise,
+  pad,
+  readableComponent,
+} from '@/lib/format';
 import {
   ease,
   Gauge,
@@ -615,7 +622,14 @@ function actionFor(item: Item): {
     };
   }
   if (item.kind === 'recalls') {
-    return { label: 'Check', icon: 'shield-checkmark', href: '/notifications' };
+    // That recall, open in its sheet on the notifications screen.
+    return {
+      label: 'Check',
+      icon: 'shield-checkmark',
+      href: item.notificationId
+        ? { pathname: '/notifications', params: { open: item.notificationId } }
+        : '/notifications',
+    };
   }
   // The schedule itself, so the drawer's form opens on completing it.
   return {
@@ -646,6 +660,8 @@ interface Item {
   documentType?: DocumentType;
   /** A service's schedule, so logging it completes that one. */
   planId?: string;
+  /** A recall's notification, which its Check opens. */
+  notificationId?: string;
 }
 
 /** A schedule's due in words, as the web's `readDue` says it. */
@@ -686,15 +702,6 @@ const PAPER: Partial<Record<DocumentType, string>> = {
   WARRANTY: '🧾',
   INSPECTION_REPORT: '🔍',
 };
-
-/** A recall's component as a person reads it: NHTSA's `EQUIPMENT:OTHER:LABELS` as `Equipment · Other · Labels`. */
-function readable(text: string): string {
-  if (text !== text.toUpperCase()) return text;
-  return text
-    .split(':')
-    .map((part) => humanise(part.trim()))
-    .join(' · ');
-}
 
 /**
  * What needs the person, most urgent first: services overdue, then papers expired, then recalls
@@ -746,7 +753,8 @@ function itemsFrom(attention: Dashboard['attention']): Item[] {
       rank: 2,
       tone: 'late',
       kind: 'recalls',
-      title: readable(recall.component || recall.campaign),
+      title: readableComponent(recall.component || recall.campaign),
+      notificationId: recall.notificationId,
       vehicle: recall.vehicleName,
       due: 'May be under recall',
       short: 'Recall',
@@ -1046,7 +1054,7 @@ function NewGarageTile({ onPress }: { onPress: () => void }) {
     if (reduce) return turn.setValue(value);
     Animated.timing(turn, {
       toValue: value,
-      duration: 300,
+      duration: 150,
       easing: ease.out,
       useNativeDriver: true,
     }).start();

@@ -83,7 +83,12 @@ export function DialogHost() {
     if (!request) return;
     if (reduce) return enter.setValue(1);
     enter.setValue(0);
-    Animated.spring(enter, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 5 }).start();
+    Animated.timing(enter, {
+      toValue: 1,
+      duration: 140,
+      easing: ease.out,
+      useNativeDriver: true,
+    }).start();
     // A new request is a new card; its tone is read with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.id]);
@@ -97,7 +102,7 @@ export function DialogHost() {
     if (reduce) return done();
     Animated.timing(enter, {
       toValue: 0,
-      duration: 130,
+      duration: 110,
       easing: ease.in,
       useNativeDriver: true,
     }).start(done);

@@ -10,6 +10,7 @@ import type { Garage, UpdateUserProfile, UserProfile } from '@vehicle-os/contrac
 import { deleteAccount, signOut } from '@/lib/auth';
 import { Pop, PressableScale, Pulse, Rise, useReduceMotion } from '@/lib/motion';
 import { dialog } from '@/lib/dialog';
+import { DuoTick } from '@/lib/instrument';
 import { flagUrl } from '@/lib/locale-options';
 import { clearQueue, enqueue, flush, pendingCount } from '@/lib/offline';
 import type { ListOption } from '@/lib/pickers';
@@ -326,7 +327,7 @@ export function ChoiceList({
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={[option.label, option.hint, time].filter(Boolean).join(', ')}
                 scaleTo={0.99}
-                style={[styles.row, on ? { backgroundColor: theme.primarySoft } : null]}
+                style={[styles.row, on ? { backgroundColor: theme.muted } : null]}
               >
                 <View style={styles.choiceLead}>{leading(option)}</View>
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -353,9 +354,7 @@ export function ChoiceList({
                     {time}
                   </Text>
                 ) : null}
-                <View style={styles.check}>
-                  {on ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
-                </View>
+                <View style={styles.check}>{on ? <DuoTick /> : null}</View>
               </PressableScale>
             );
           })}

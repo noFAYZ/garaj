@@ -47,7 +47,7 @@ import { jobEmoji } from '@/lib/emoji';
 import { ledgerDate, unitPrice } from '@/lib/ledger';
 import { pad, DATE_LOCALE, formatDistance, formatMoney, humanise } from '@/lib/format';
 import { Glyph, StatusDot, ToneChip, type Tone } from '@/lib/instrument';
-import { ease, Pop, PressableScale, Pulse, Rise, useReduceMotion } from '@/lib/motion';
+import { Pop, PressableScale, Pulse, Rise } from '@/lib/motion';
 import {
   discard,
   enqueue,
@@ -451,22 +451,9 @@ export function readDue(
  */
 function SegmentGauge({ gauge, color }: { gauge: GaugeReading; color: string }) {
   const theme = useTheme();
-  const reduce = useReduceMotion();
   const percent = Math.round(gauge.progress * 100);
   const used = gauge.progress * gauge.cells;
-  const [fill] = useState(() => new Animated.Value(reduce ? 1 : 0));
-  useEffect(() => {
-    if (reduce) return;
-    const animation = Animated.timing(fill, {
-      toValue: 1,
-      duration: 700,
-      delay: 150,
-      easing: ease.out,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [fill, reduce]);
+  const [fill] = useState(() => new Animated.Value(1));
 
   return (
     <View
@@ -818,7 +805,14 @@ const DoneRow = memo(function DoneRow({
       occurredAt={event.occurredAt}
       previousAt={previousAt}
       nextAt={nextAt}
-      meta={[event.provider]}
+      // A trip's ends, unless its title already says them ("Sadiqabad → Faizabad").
+      meta={[
+        event.route?.from &&
+        event.route.to &&
+        event.title !== `${event.route.from.name} → ${event.route.to.name}`
+          ? `${event.route.from.name} → ${event.route.to.name}`
+          : event.provider,
+      ]}
       cost={event.cost}
       // Nothing paid: a trip says how far it went, a reading where the odometer stands.
       aside={

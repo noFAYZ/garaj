@@ -26,7 +26,6 @@ export function NotificationBell() {
     const to = (toValue: number, duration: number) =>
       Animated.timing(swing, { toValue, duration, easing: ease.inOut, useNativeDriver: true });
     const ring = Animated.sequence([
-      Animated.delay(500),
       to(1, 90),
       to(-0.8, 140),
       to(0.55, 130),

@@ -140,8 +140,6 @@ export function Launch({
   const intro = () => {
     if (reduce) return setIntroDone(true);
     Animated.sequence([
-      // A beat on the still mark, so the eye has it before it moves.
-      Animated.delay(120),
       // Wind back: the streaks pulled in, the tyre rocked back on its heels.
       Animated.parallel([
         timing(values.streak, 0.22, 180, ease.inOut),
@@ -163,14 +161,11 @@ export function Launch({
             spring(values.tilt, 0),
             spring(values.nudge, 0),
             spring(values.lock, 1, 9, 5),
-            Animated.sequence([
-              Animated.delay(90),
-              Animated.stagger(
-                60,
-                values.letters.map((letter) => timing(letter, 1, 460)),
-              ),
-            ]),
-            Animated.sequence([Animated.delay(260), timing(values.road, 1, 520)]),
+            Animated.stagger(
+              40,
+              values.letters.map((letter) => timing(letter, 1, 300)),
+            ),
+            timing(values.road, 1, 360),
           ]),
         ]),
       ]),
@@ -252,7 +247,7 @@ export function Launch({
           timing(values.tilt, 0, 200),
         ]),
       ]),
-      Animated.sequence([Animated.delay(320), timing(values.ground, 0, 320, ease.standard)]),
+      timing(values.ground, 0, 260, ease.standard),
     ]).start(onDone);
     // Once, when it starts to leave.
     // eslint-disable-next-line react-hooks/exhaustive-deps

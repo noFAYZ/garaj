@@ -100,6 +100,8 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
             {
               borderWidth: 0,
               borderColor: theme.hairline,
+              // Clear of the phone's own buttons (3-button nav / gesture bar) under the card.
+              paddingBottom: spacing.xl + insets.bottom,
             },
           ]}
         >
@@ -563,7 +565,7 @@ function Dot({ on, color, off }: { on: boolean; color: string; off: string }) {
     // Width, so on the JS driver: three small views, a few frames.
     Animated.timing(grow, {
       toValue: target,
-      duration: 320,
+      duration: 160,
       easing: ease.out,
       useNativeDriver: false,
     }).start();

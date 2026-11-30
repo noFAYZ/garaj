@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { fitLabels } from '@vehicle-os/ui';
 import { STATUS } from '@/lib/chart-colors';
-import { ease, PressableScale, useReduceMotion } from '@/lib/motion';
+import { PressableScale } from '@/lib/motion';
 import { figure, spacing, typeScale, useTheme } from '@/lib/theme';
 
 /*
@@ -347,21 +347,8 @@ export function ColumnChart({
   height?: number;
 }) {
   const theme = useTheme();
-  const reduce = useReduceMotion();
   const [chosen, setChosen] = useState<number | null>(null);
-  const [grow] = useState(() => new Animated.Value(reduce ? 1 : 0));
-  useEffect(() => {
-    if (reduce) return;
-    const animation = Animated.timing(grow, {
-      toValue: 1,
-      duration: 900,
-      delay: 150,
-      easing: ease.out,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [grow, reduce]);
+  const [grow] = useState(() => new Animated.Value(1));
 
   const totals = buckets.map((bucket) =>
     series.reduce((sum, line) => sum + (bucket.values[line.key] ?? 0), 0),

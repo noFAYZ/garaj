@@ -9,6 +9,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +17,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DuoTick } from './instrument';
 import { ease, PressableScale, useReduceMotion } from './motion';
 import { figure, lift, radius, rimmed, spacing, typeScale, useTheme } from './theme';
 
@@ -51,7 +53,7 @@ function SheetFrame({
     if (reduce) return;
     const rise = Animated.timing(shown, {
       toValue: 1,
-      duration: 300,
+      duration: 180,
       easing: ease.out,
       useNativeDriver: true,
     });
@@ -65,7 +67,7 @@ function SheetFrame({
     if (reduce) return onClose();
     Animated.timing(shown, {
       toValue: 0,
-      duration: 200,
+      duration: 140,
       easing: Easing.in(Easing.cubic),
       useNativeDriver: true,
     }).start(() => onClose());
@@ -383,7 +385,7 @@ export function ListPicker({
                     minHeight: 52,
                     paddingHorizontal: 12,
                     borderRadius: radius.md,
-                    backgroundColor: selected ? theme.primarySoft : 'transparent',
+                    backgroundColor: selected ? theme.muted : 'transparent',
                   }}
                 >
                   {item.image ? (
@@ -414,9 +416,7 @@ export function ListPicker({
                       </Text>
                     ) : null}
                   </View>
-                  {selected ? (
-                    <Ionicons name="checkmark" size={18} color={theme.foreground} />
-                  ) : null}
+                  {selected ? <DuoTick /> : null}
                 </PressableScale>
               );
             }}
@@ -442,8 +442,14 @@ export interface DropdownOption {
   readonly selected?: boolean;
   /** A leading icon, for an action row (New garage) among the choices. */
   readonly icon?: keyof typeof Ionicons.glyphMap;
+  /** A small picture ahead of the label: a vehicle's thumb, a kind's emoji. */
+  readonly lead?: ReactNode;
   readonly onPress: () => void;
 }
+
+/** A dropdown row's height and the card's padding, so its height is known before it lays out. */
+const DROP_ROW = 44;
+const DROP_PAD = 6;
 
 /**
  * A short list that drops from the control that opened it (the Vehicles tab's garage selector):
@@ -461,23 +467,42 @@ export function Dropdown({
 }) {
   const theme = useTheme();
   const reduce = useReduceMotion();
-  const { width: screen } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { width: screen, height: screenHeight } = useWindowDimensions();
   const [open] = useState(() => new Animated.Value(reduce ? 1 : 0));
   useEffect(() => {
     if (reduce) return;
-    const animation = Animated.spring(open, {
+    // Snappy: a short ease, no spring to settle (user, 2026-12-01).
+    const animation = Animated.timing(open, {
       toValue: 1,
+      duration: 120,
+      easing: ease.out,
       useNativeDriver: true,
-      speed: 24,
-      bounciness: 4,
     });
     animation.start();
     return () => animation.stop();
   }, [open, reduce]);
 
-  const width = Math.min(Math.max(anchor.width, 232), screen - anchor.x - spacing.lg);
+  // At least 232 wide, kept on screen: a control at the right pulls it back left.
+  const width = Math.min(Math.max(anchor.width, 232), screen - spacing.lg * 2);
+  const left = Math.max(spacing.lg, Math.min(anchor.x, screen - spacing.lg - width));
+  // Under the control when the list fits there (or there is more room below), else over it;
+  // a list taller than the room scrolls.
+  const tall = options.length * (DROP_ROW + 2) - 2 + DROP_PAD * 2;
+  const below = screenHeight - insets.bottom - spacing.lg - (anchor.y + anchor.height + 6);
+  const above = anchor.y - 6 - insets.top - spacing.lg;
+  const down = below >= tall || below >= above;
+  const height = Math.min(tall, down ? below : above);
+  const top = down ? anchor.y + anchor.height + 6 : anchor.y - 6 - height;
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
       <Pressable
         onPress={onClose}
         accessibilityRole="button"
@@ -488,67 +513,87 @@ export function Dropdown({
         accessibilityViewIsModal
         style={[
           dropdownStyles.dropdown,
-          { top: anchor.y + anchor.height + 6, left: anchor.x, width },
+          { top, left, width, height, transformOrigin: down ? 'top left' : 'bottom left' },
           { backgroundColor: theme.popover },
           rimmed(theme),
           lift(theme),
           {
             opacity: open,
             transform: [
-              { translateY: open.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) },
-              { scale: open.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+              {
+                translateY: open.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [down ? -4 : 4, 0],
+                }),
+              },
+              { scale: open.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }) },
             ],
           },
         ]}
       >
-        {options.map((option) => (
-          <Pressable
-            key={option.label}
-            onPress={option.onPress}
-            accessibilityRole="button"
-            accessibilityState={{ selected: Boolean(option.selected) }}
-            accessibilityLabel={option.hint ? `${option.label}, ${option.hint}` : option.label}
-            style={({ pressed }) => [
-              dropdownStyles.dropdownRow,
-              (pressed || option.selected) && { backgroundColor: theme.muted },
-            ]}
-          >
-            {option.icon ? (
-              <Ionicons name={option.icon} size={17} color={theme.mutedForeground} />
-            ) : null}
-            <Text
-              numberOfLines={1}
-              style={[
-                typeScale.label,
-                dropdownStyles.dropdownLabel,
-                { color: option.icon ? theme.mutedForeground : theme.foreground },
+        <ScrollView
+          style={dropdownStyles.dropdownScroll}
+          contentContainerStyle={dropdownStyles.dropdownList}
+          showsVerticalScrollIndicator={tall > height}
+        >
+          {options.map((option, index) => (
+            <Pressable
+              key={index}
+              onPress={option.onPress}
+              accessibilityRole="button"
+              accessibilityState={{ selected: Boolean(option.selected) }}
+              accessibilityLabel={option.hint ? `${option.label}, ${option.hint}` : option.label}
+              style={({ pressed }) => [
+                dropdownStyles.dropdownRow,
+                (pressed || option.selected) && { backgroundColor: theme.muted },
               ]}
             >
-              {option.label}
-            </Text>
-            {option.hint ? (
-              <Text style={[figure, dropdownStyles.dropdownHint, { color: theme.mutedForeground }]}>
-                {option.hint}
+              {option.icon ? (
+                <Ionicons name={option.icon} size={17} color={theme.mutedForeground} />
+              ) : option.lead ? (
+                <View style={dropdownStyles.dropdownLead}>{option.lead}</View>
+              ) : null}
+              <Text
+                numberOfLines={1}
+                style={[
+                  typeScale.label,
+                  dropdownStyles.dropdownLabel,
+                  { color: option.icon ? theme.mutedForeground : theme.foreground },
+                ]}
+              >
+                {option.label}
               </Text>
-            ) : null}
-            {option.selected ? <Ionicons name="checkmark" size={17} color={theme.primary} /> : null}
-          </Pressable>
-        ))}
+              {option.hint ? (
+                <Text
+                  style={[figure, dropdownStyles.dropdownHint, { color: theme.mutedForeground }]}
+                >
+                  {option.hint}
+                </Text>
+              ) : null}
+              {option.selected ? <DuoTick /> : null}
+            </Pressable>
+          ))}
+        </ScrollView>
       </Animated.View>
     </Modal>
   );
 }
 
 const dropdownStyles = StyleSheet.create({
-  dropdown: {
-    position: 'absolute',
-    padding: 6,
-    gap: 2,
-    borderRadius: radius.xl,
-    transformOrigin: 'top left',
+  dropdown: { position: 'absolute', borderRadius: radius.xl },
+  // Clipped to the card's round corners, so rows scrolling past them do not poke out.
+  dropdownScroll: { borderRadius: radius.xl, overflow: 'hidden' },
+  dropdownList: { padding: DROP_PAD, gap: 2 },
+  dropdownLead: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dropdownRow: {
-    minHeight: 44,
+    height: DROP_ROW,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
