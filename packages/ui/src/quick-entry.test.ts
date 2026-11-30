@@ -145,3 +145,38 @@ it('lifts a fill quantity off the front of its note', () => {
   expect(fillQuantity('FUEL', '40 Lanes road')).toEqual({ quantity: null, rest: '40 Lanes road' });
   expect(fillQuantity('FUEL', null)).toEqual({ quantity: null, rest: '' });
 });
+
+describe('parseDone: a trip\'s ends', () => {
+  const ends = (line: string, trip = false) => {
+    const parsed = parseDone(line, { trip });
+    return { from: parsed.from, to: parsed.to, title: parsed.title };
+  };
+
+  it('reads "from … to …" in any words', () => {
+    expect(ends('Drove from home to the office for a meeting')).toEqual({
+      from: 'home',
+      to: 'the office',
+      title: 'Drove for a meeting',
+    });
+  });
+
+  it('reads named ends either side of a bare "to"', () => {
+    expect(ends('Drove Karachi to Hyderabad', true)).toMatchObject({
+      from: 'Karachi',
+      to: 'Hyderabad',
+    });
+    expect(ends('Road trip to Lake Tahoe with the kids')).toMatchObject({
+      from: null,
+      to: 'Lake Tahoe',
+    });
+  });
+
+  it('leaves "to" alone off a trip, and lowercase words after a bare "to"', () => {
+    expect(ends('Took it to Kwik Fit for brakes')).toMatchObject({ from: null, to: null });
+    expect(ends('Trip to work')).toMatchObject({ from: null, to: null });
+    expect(ends('Took the kids to Lake Tahoe', true)).toMatchObject({
+      from: null,
+      to: 'Lake Tahoe',
+    });
+  });
+});

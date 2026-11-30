@@ -54,6 +54,10 @@ export interface ParsedDone {
   /** `YYYY-MM-DD`, in the person's own zone. */
   day: string | null;
   place: string | null;
+  /** A trip's start, as written: "from Home", "Karachi to …". */
+  from: string | null;
+  /** A trip's end, as written: "to Lake Tahoe". */
+  to: string | null;
   /** A measured quantity — "40 L", "32 kWh" — kept in the note, as the phone's quick entry does. */
   quantity: string | null;
   tokens: Token[];
@@ -181,6 +185,82 @@ function findPlace(line: string, taken: readonly Token[]): (Token & { value: str
   return null;
 }
 
+type Found = Token & { value: string };
+
+/** Where a name stops: at "for the weekend", "with the kids", "via the M4". */
+const JOINER = /\s+(?:for|on|at|by|and|with|via|in|then)\s+/i;
+/** A name as people write a place: every word capitalised ("Lake Tahoe", "New York"). */
+const NAMED = /^[A-Z0-9][^\s]*(?:\s+[A-Z0-9][^\s]*){0,3}$/;
+
+/**
+ * A trip's ends (user, 2026-12-01): "from Home to the office" — any words after "from"; "Karachi to
+ * Hyderabad", "trip to Lake Tahoe" — a capitalised name either side of a bare "to". Read on a trip
+ * (`loose`: the form's kind, or a trip word in the line), or when the line says both "from" and
+ * "to"; so "took it to Kwik Fit" stays a service's words.
+ */
+function findRoute(
+  line: string,
+  known: readonly Token[],
+  loose: boolean,
+): { from: Found | null; to: Found | null } {
+  const inside = (at: number) => known.some((token) => at >= token.start && at < token.end);
+  // A name runs to a comma, the next thing recognised, or the line's end.
+  const stopAt = (begin: number, also?: RegExp) =>
+    Math.min(
+      ...[line.slice(begin).search(/[,;]/), also ? line.slice(begin).search(also) : -1]
+        .filter((at) => at >= 0)
+        .map((at) => begin + at),
+      line.length,
+      ...known.filter((token) => token.start >= begin).map((token) => token.start),
+    );
+  const name = (begin: number, end: number, start: number, named: boolean): Found | null => {
+    let words = line.slice(begin, end).split(JOINER)[0]!;
+    if (named) words = words.match(/^(?:[A-Z0-9][^\s]*\s*){1,4}/)?.[0] ?? '';
+    const value = words.trim();
+    if (!value) return null;
+    return { kind: 'place', start, end: begin + words.trimEnd().length, value };
+  };
+
+  let from: Found | null = null;
+  const fromRe = /(?:^|\s)(from)\s+/gi;
+  for (let match = fromRe.exec(line); match; match = fromRe.exec(line)) {
+    const start = match.index + match[0].indexOf(match[1]!);
+    if (inside(start)) continue;
+    const begin = match.index + match[0].length;
+    from = name(begin, stopAt(begin, /\s+to\s+/i), start, false);
+    if (from) break;
+  }
+
+  let to: Found | null = null;
+  const toRe = /(?:^|\s)(to)\s+/gi;
+  for (let match = toRe.exec(line); match; match = toRe.exec(line)) {
+    const start = match.index + match[0].indexOf(match[1]!);
+    if (inside(start) || (from && start < from.end)) continue;
+    const begin = match.index + match[0].length;
+    // After "from", any words; a bare "to" needs a name.
+    to = name(begin, stopAt(begin), start, !from);
+    if (to) break;
+  }
+
+  // "Karachi to Hyderabad": the name just before a bare "to", back to a comma or a known word.
+  if (!from && to) {
+    const boundary = Math.max(
+      0,
+      line.lastIndexOf(',', to.start) + 1,
+      line.lastIndexOf(';', to.start) + 1,
+      ...known.filter((token) => token.end <= to!.start).map((token) => token.end),
+    );
+    const words = line.slice(boundary, to.start);
+    const value = words.trim();
+    if (NAMED.test(value)) {
+      const start = boundary + words.indexOf(value);
+      from = { kind: 'place', start, end: start + value.length, value };
+    }
+  }
+
+  return loose || (from && to) ? { from, to } : { from: null, to: null };
+}
+
 /**
  * The line less what was recognised. A word that only joined a figure to the rest — "for €40",
  * "on Monday" — goes with it; commas left with nothing between them close up.
@@ -289,7 +369,16 @@ function currencyOf(mark: string | undefined): string | null {
 
 export function parseDone(
   line: string,
-  { today = new Date(), lastReading = null }: { today?: Date; lastReading?: number | null } = {},
+  {
+    today = new Date(),
+    lastReading = null,
+    trip = false,
+  }: {
+    today?: Date;
+    lastReading?: number | null;
+    /** The entry is a trip: a bare "to Lake Tahoe" is where it went. */
+    trip?: boolean;
+  } = {},
 ): ParsedDone {
   const day0 = startOf(today);
   type Money = { amount: string; currency: string | null };
@@ -405,17 +494,26 @@ export function parseDone(
 
   const first = <K extends TokenKind>(kind: K) => taken.find((token) => token.kind === kind);
   const quantity = first('quantity')?.value as { quantity: string; implies: SaidKind } | undefined;
+  const said = kinds[0]?.value as SaidKind | undefined;
+  const route = findRoute(
+    line,
+    [...taken, ...(place ? [place] : []), ...kinds],
+    trip || said === 'TRIP',
+  );
+  const ends = [route.from, route.to].filter((end): end is Found => end !== null);
 
   return {
-    title: remainder(line, [...taken, ...(place ? [place] : [])]),
+    title: remainder(line, [...taken, ...(place ? [place] : []), ...ends]),
     kind: (kinds[0]?.value as SaidKind | undefined) ?? quantity?.implies ?? null,
     amount: (first('money')?.value as Money | undefined)?.amount ?? null,
     currency: (first('money')?.value as Money | undefined)?.currency ?? null,
     odometer: (first('odometer')?.value as number | undefined) ?? null,
     day: (first('date')?.value as string | undefined) ?? null,
     place: place?.value ?? null,
+    from: route.from?.value ?? null,
+    to: route.to?.value ?? null,
     quantity: quantity?.quantity ?? null,
-    tokens: [...taken, ...(place ? [place] : []), ...kinds]
+    tokens: [...taken, ...(place ? [place] : []), ...ends, ...kinds]
       .map(({ kind, start, end }) => ({ kind, start, end }))
       .sort((a, b) => a.start - b.start),
   };
