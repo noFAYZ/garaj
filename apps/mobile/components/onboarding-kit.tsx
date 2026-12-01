@@ -106,7 +106,7 @@ function RailSegment({
     if (reduce) return fill.setValue(target);
     const animation = Animated.timing(fill, {
       toValue: target,
-      duration: 520,
+      duration: 160,
       easing: ease.out,
       useNativeDriver: true,
     });
@@ -295,19 +295,7 @@ export function Slide({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const reduce = useReduceMotion();
-  const [arrive] = useState(() => new Animated.Value(reduce ? 1 : 0));
-  useEffect(() => {
-    if (reduce) return;
-    const animation = Animated.timing(arrive, {
-      toValue: 1,
-      duration: 420,
-      easing: ease.out,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [arrive, reduce]);
+  const [arrive] = useState(() => new Animated.Value(1));
   return (
     <Animated.View
       style={[

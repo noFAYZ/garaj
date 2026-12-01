@@ -6,7 +6,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -42,21 +41,12 @@ import { figure, useTheme } from './theme';
 /**
  * Motion, on the web's clock.
  *
- * The same curves and durations `globals.css` names — `--ease-out-quint`, a 360ms rise of 10px, a
- * 28ms stagger, the odometer's roll — so a screen settles the same way on either platform. Anything
+ * The same curves `globals.css` names — `--ease-out-quint` and the rest. Screens, counts, drums and
+ * dials appear at once: no entrances, staggers or count-ups (user, 2026-12-01). Anything
  * the thumb touches answers on the UI thread (native driver, transform and opacity only), and every
  * movement is skipped under the OS reduce-motion setting: the state still changes, it just does
  * not travel.
  */
-
-export const duration = {
-  instant: 60,
-  fast: 160,
-  base: 220,
-  rise: 360,
-  dial: 700,
-  roll: 1300,
-} as const;
 
 export const ease = {
   /** `--ease-out-quint`: arrivals — fast out of the gate, a long soft landing. */
@@ -206,14 +196,11 @@ export const PressableScale = forwardRef<
 });
 
 /**
- * The web's `animate-rise stagger`: content fades and rises 10px into place when it first mounts,
- * siblings in a 28ms wave capped at the eighth. Pull to refresh re-renders without remounting, so
- * it does not replay.
+ * Content as it mounts: straight into place, no fade, no stagger (user, 2026-12-01: "remove all
+ * delays and slow animations"). `index` and `distance` are kept so call sites need not change.
  */
 export function Rise({
   children,
-  index = 0,
-  distance = 10,
   style,
 }: {
   children: ReactNode;
@@ -221,62 +208,19 @@ export function Rise({
   distance?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  const reduce = useReduceMotion();
-  const [progress] = useState(() => new Animated.Value(reduce ? 1 : 0));
-  // Made once, for the same reason as `PressableScale`'s: Rise wraps nearly everything.
-  const entrance = useMemo(
-    () => ({
-      opacity: progress,
-      transform: [
-        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) },
-      ],
-    }),
-    [progress, distance],
-  );
-
-  useEffect(() => {
-    if (reduce) {
-      progress.setValue(1);
-      return;
-    }
-    const animation = Animated.timing(progress, {
-      toValue: 1,
-      duration: duration.rise,
-      delay: Math.min(index, 8) * 28,
-      easing: ease.out,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [progress, index, reduce]);
-
-  return <Animated.View style={[style, entrance]}>{children}</Animated.View>;
+  return <View style={style}>{children}</View>;
 }
 
-/** Scales in from nothing with a bounce — for a badge, a tick, a dot that just appeared. */
+/** A badge, a tick, a dot that just appeared: there at once, no bounce in. */
 export function Pop({
   children,
   style,
-  delay = 0,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   delay?: number;
 }) {
-  const reduce = useReduceMotion();
-  const [scale] = useState(() => new Animated.Value(reduce ? 1 : 0));
-  useEffect(() => {
-    if (reduce) return;
-    const animation = Animated.spring(scale, {
-      toValue: 1,
-      delay,
-      useNativeDriver: true,
-      ...spring.pop,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [scale, reduce, delay]);
-  return <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>;
+  return <View style={style}>{children}</View>;
 }
 
 /**
@@ -325,12 +269,7 @@ export function Pulse({ color, size = 8 }: { color: string; size?: number }) {
   );
 }
 
-/**
- * A number that counts up to its value, re-counting from where it was when the value changes.
- *
- * ponytail: JS-driven text (a re-render per frame for under a second), fine for the handful of
- * headline counts that use it; never put one in a list row.
- */
+/** A headline number: its value at once, no count-up (user, 2026-12-01). */
 export function CountUp({
   value,
   format = (n) => Math.round(n).toLocaleString(),
@@ -345,45 +284,20 @@ export function CountUp({
   minimumFontScale?: number;
   maxFontSizeMultiplier?: number;
 }) {
-  const reduce = useReduceMotion();
-  const [shown, setShown] = useState(reduce ? value : 0);
-  const from = useRef(reduce ? value : 0);
-
-  useEffect(() => {
-    if (reduce) {
-      setShown(value);
-      from.current = value;
-      return;
-    }
-    const start = from.current;
-    const began = Date.now();
-    let frame = 0;
-    const tick = () => {
-      const t = Math.min(1, (Date.now() - began) / 900);
-      const eased = 1 - Math.pow(1 - t, 5); // out-quint
-      const next = start + (value - start) * eased;
-      from.current = next;
-      setShown(next);
-      if (t < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [value, reduce]);
-
   return (
-    <Text {...text} style={style} accessibilityLabel={format(value)}>
-      {format(shown)}
+    <Text {...text} style={style}>
+      {format(value)}
     </Text>
   );
 }
 
 /**
- * The web's odometer: a drum per digit, leading zeros and all, rolling to the reading — on first
- * sight from zero in a 70ms wave from the left, and on a new reading straight to it. Leading zeros
+ * The web's odometer: a drum per digit, leading zeros and all, showing the reading at once (no
+ * roll: user, 2026-12-01). Leading zeros
  * and the thousands commas are quieter than the digits that count. `null` is a reading nobody has
  * taken: dashes, not zeros, because zero is a reading.
  *
- * Each drum is a window onto a column of 0–9 that slides on the native driver; the shading top and
+ * Each drum is a window onto a column of 0–9 set to its digit; the shading top and
  * bottom (the web's inset `--drum-edge`) is one gradient over the whole row.
  */
 export function Odometer({
@@ -440,7 +354,6 @@ export function Odometer({
           ) : null}
           <Drum
             digit={Number(digit)}
-            index={index}
             size={size}
             line={line}
             drum={drums}
@@ -473,41 +386,18 @@ export function Odometer({
 
 function Drum({
   digit,
-  index,
   size,
   line,
   drum,
   quiet,
 }: {
   digit: number;
-  index: number;
   size: number;
   line: number;
   drum: boolean;
   quiet: boolean;
 }) {
   const theme = useTheme();
-  const reduce = useReduceMotion();
-  const [roll] = useState(() => new Animated.Value(reduce ? digit : 0));
-  const first = useRef(true);
-
-  useEffect(() => {
-    if (reduce) {
-      roll.setValue(digit);
-      return;
-    }
-    const opening = first.current;
-    first.current = false;
-    const animation = Animated.timing(roll, {
-      toValue: digit,
-      duration: opening ? duration.roll : 900,
-      delay: opening ? 200 + index * 70 : index * 42,
-      easing: ease.out,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [digit, index, reduce, roll]);
 
   return (
     <View
@@ -525,15 +415,7 @@ function Drum({
           : null,
       ]}
     >
-      <Animated.View
-        style={{
-          transform: [
-            {
-              translateY: roll.interpolate({ inputRange: [0, 9], outputRange: [0, -9 * line] }),
-            },
-          ],
-        }}
-      >
+      <View style={{ transform: [{ translateY: -digit * line }] }}>
         {Array.from({ length: 10 }, (_, n) => (
           <Text
             key={n}
@@ -554,15 +436,13 @@ function Drum({
             {n}
           </Text>
         ))}
-      </Animated.View>
+      </View>
     </View>
   );
 }
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
 /**
- * A ring gauge that sweeps round to `progress` (0–1), on the web dial's curve. The centre is the
+ * A ring gauge drawn to `progress` (0–1), no sweep (user, 2026-12-01). The centre is the
  * caller's: a figure, a glyph.
  */
 export function Ring({
@@ -580,27 +460,9 @@ export function Ring({
   track: string;
   children?: ReactNode;
 }) {
-  const reduce = useReduceMotion();
   const r = (size - stroke) / 2;
   const circumference = 2 * Math.PI * r;
   const target = Math.max(0, Math.min(1, progress));
-  const [sweep] = useState(() => new Animated.Value(reduce ? target : 0));
-  useEffect(() => {
-    if (reduce) {
-      sweep.setValue(target);
-      return;
-    }
-    // ponytail: JS-driven — SVG props cannot ride the native driver. One ring per screen.
-    const animation = Animated.timing(sweep, {
-      toValue: target,
-      duration: 1050,
-      delay: 100,
-      easing: ease.out,
-      useNativeDriver: false,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [sweep, target, reduce]);
 
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
@@ -610,7 +472,7 @@ export function Ring({
         style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}
       >
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
-        <AnimatedCircle
+        <Circle
           cx={size / 2}
           cy={size / 2}
           r={r}
@@ -619,10 +481,7 @@ export function Ring({
           strokeLinecap="round"
           fill="none"
           strokeDasharray={`${circumference} ${circumference}`}
-          strokeDashoffset={sweep.interpolate({
-            inputRange: [0, 1],
-            outputRange: [circumference, 0],
-          })}
+          strokeDashoffset={circumference * (1 - target)}
         />
       </Svg>
       {children}
@@ -803,61 +662,14 @@ export function Gauge({
   );
 }
 
-/** The web's `gauge-ignite` curve: a cluster's needle has weight, slow off the stop and slow on. */
-const IGNITE = Easing.bezier(0.45, 0, 0.2, 1);
-
 /**
- * A gauge's progress for its first reading, the way a cluster checks itself — the web's
- * `gauge-ignite`: from 280ms, the needle sweeps to the stop and back to the reading over 1700ms,
- * and the thumb feels it touch the stop. A later reading glides there. JS-driven, because the arc
- * that follows the needle is an SVG prop; one gauge a screen.
+ * A gauge's progress: the reading at once, no needle sweep to the stop and back (user, 2026-12-01).
+ * An Animated value because `Gauge` takes one.
  */
 export function useIgnition(fraction: number) {
-  const reduce = useReduceMotion();
   const target = Math.max(0, Math.min(1, fraction));
-  const [progress] = useState(() => new Animated.Value(reduce ? target : 0));
-  const lit = useRef(reduce);
-
-  useEffect(() => {
-    if (reduce) {
-      progress.setValue(target);
-      return;
-    }
-    if (lit.current) {
-      const glide = Animated.timing(progress, {
-        toValue: target,
-        duration: duration.dial,
-        easing: ease.out,
-        useNativeDriver: false,
-      });
-      glide.start();
-      return () => glide.stop();
-    }
-    lit.current = true;
-    let settle: Animated.CompositeAnimation | null = null;
-    const sweep = Animated.timing(progress, {
-      toValue: 1,
-      duration: 765,
-      delay: 280,
-      easing: IGNITE,
-      useNativeDriver: false,
-    });
-    sweep.start(({ finished }) => {
-      if (!finished) return;
-      settle = Animated.timing(progress, {
-        toValue: target,
-        duration: 935,
-        easing: IGNITE,
-        useNativeDriver: false,
-      });
-      settle.start();
-    });
-    return () => {
-      sweep.stop();
-      settle?.stop();
-    };
-  }, [progress, target, reduce]);
-
+  const [progress] = useState(() => new Animated.Value(target));
+  useEffect(() => progress.setValue(target), [progress, target]);
   return progress;
 }
 

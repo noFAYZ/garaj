@@ -3,6 +3,8 @@ import hooks from 'eslint-plugin-react-hooks';
 
 export default [
   ...react,
+  // mapcn-rn's components, copied in and owned by its CLI (`npx mapcn-rn diff` shows our edits).
+  { ignores: ['components/ui/mapcn/**', 'lib/mapcn/**'] },
   {
     files: ['**/*.{ts,tsx}'],
     plugins: { 'react-hooks': hooks },

@@ -45,7 +45,30 @@ export function useToneColors(tone: Tone) {
  * A form field's label: the eyebrow a size down and barely tracked, so a panel of fields reads as
  * its values rather than its captions. Every field in the add and edit forms wears it.
  */
-export const formLabel: TextStyle = { fontSize: 10, lineHeight: 13, letterSpacing: 0.6 };
+// Barely tracked (user, 2026-12-01: "less letter spaced" in dialogs).
+export const formLabel: TextStyle = { fontSize: 10, lineHeight: 13, letterSpacing: 0.2 };
+
+/**
+ * What is on, everywhere a choice is marked (user, 2026-12-01): a soft green disc with a green
+ * tick, in place of a copper fill — the pump-price chips' own mark.
+ */
+export function DuoTick({ size = 18 }: { size?: number }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: theme.success + '2E',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Ionicons name="checkmark" size={Math.round(size * 0.66)} color={theme.success} />
+    </View>
+  );
+}
 
 /** The web's `text-label`: small, uppercase, tracked out. */
 export function Eyebrow({
@@ -146,7 +169,6 @@ export function Chip({
   compact?: boolean;
 }) {
   const theme = useTheme();
-  const ink = selected ? theme.primaryForeground : theme.mutedForeground;
   return (
     <PressableScale
       onPress={() => {
@@ -157,19 +179,16 @@ export function Chip({
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
       hitSlop={compact ? { top: 8, bottom: 8 } : undefined}
       scaleTo={0.94}
-      style={[
-        styles.chip,
-        compact ? styles.chipCompact : null,
-        { backgroundColor: selected ? theme.primary : theme.muted },
-      ]}
+      style={[styles.chip, compact ? styles.chipCompact : null, { backgroundColor: theme.muted }]}
     >
+      {selected ? <DuoTick size={compact ? 16 : 18} /> : null}
       {leading}
       <Text
         numberOfLines={1}
         style={[
           typeScale.label,
           compact ? styles.chipCompactLabel : null,
-          { maxWidth: 160, color: selected ? ink : theme.foreground },
+          { maxWidth: 160, color: theme.foreground },
         ]}
       >
         {label}
@@ -180,7 +199,7 @@ export function Chip({
             typeScale.caption,
             figure,
             compact ? styles.chipCompactCount : null,
-            { color: ink, opacity: 0.75 },
+            { color: theme.mutedForeground },
           ]}
         >
           {count}

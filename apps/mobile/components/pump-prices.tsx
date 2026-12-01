@@ -152,7 +152,7 @@ export function usePumpFoot(interactive = true): {
   };
 }
 
-/** One grade: its name and unit, then its figure, and the move beside it. */
+/** One grade: its name and how far it moved, then its figure and unit. */
 function PumpStat({ price, country }: { price: PumpPrice; country: string }) {
   const theme = useTheme();
   const { symbol, digits } = pumpParts(price.price, price.currency);
@@ -160,9 +160,18 @@ function PumpStat({ price, country }: { price: PumpPrice; country: string }) {
   const tone = change && change < 0 ? theme.success : theme.destructive;
   return (
     <>
-      <Text numberOfLines={1} style={[styles.grade, { color: theme.mutedForeground }]}>
-        {gradeName(price.grade, country).toUpperCase()}
-      </Text>
+      {/* The move rides with the grade's name, so the figure below keeps its whole width. */}
+      <View style={styles.label}>
+        <Text numberOfLines={1} style={[styles.grade, { color: theme.mutedForeground }]}>
+          {gradeName(price.grade, country).toUpperCase()}
+        </Text>
+        {change ? (
+          <View style={styles.move}>
+            <Ionicons name={change < 0 ? 'caret-down' : 'caret-up'} size={9} color={tone} />
+            <Text style={[figure, styles.moveText, { color: tone }]}>{changeFigure(change)}</Text>
+          </View>
+        ) : null}
+      </View>
       <View style={styles.reading}>
         <Text style={[styles.symbol, { color: theme.mutedForeground }]}>{symbol}</Text>
         <View style={styles.digitsSlot}>
@@ -178,12 +187,6 @@ function PumpStat({ price, country }: { price: PumpPrice; country: string }) {
           </Text>
         </View>
         <Text style={[styles.unit, { color: theme.mutedForeground }]}>/{unitName(price.unit)}</Text>
-        {change ? (
-          <View style={styles.move}>
-            <Ionicons name={change < 0 ? 'caret-down' : 'caret-up'} size={9} color={tone} />
-            <Text style={[figure, styles.moveText, { color: tone }]}>{changeFigure(change)}</Text>
-          </View>
-        ) : null}
       </View>
     </>
   );
@@ -446,14 +449,15 @@ const styles = StyleSheet.create({
   edgeEnd: { marginRight: 6 },
   hint: { fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
   pick: { fontWeight: '700' },
-  grade: { fontSize: 8.5, lineHeight: 11, fontWeight: '600', letterSpacing: 0.4 },
+  label: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  grade: { flexShrink: 1, fontSize: 8.5, lineHeight: 11, fontWeight: '600', letterSpacing: 0.4 },
   unit: { fontSize: 10, lineHeight: 22, fontWeight: '500' },
   reading: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   symbol: { fontSize: 10, lineHeight: 22, fontWeight: '600' },
   digitsSlot: { flexShrink: 1 },
   digits: { fontSize: 18, lineHeight: 22, fontWeight: '700', letterSpacing: 0.3 },
   ghost: { position: 'absolute', left: 0, top: 0, opacity: 0.06 },
-  move: { flexDirection: 'row', alignItems: 'center', gap: 1, marginLeft: 4 },
+  move: { flexDirection: 'row', alignItems: 'center', gap: 1 },
   moveText: { fontSize: 9.5, lineHeight: 12, fontWeight: '600' },
   coin: { width: 26, height: 26, borderRadius: 11, overflow: 'hidden' },
   day: { fontSize: 12, lineHeight: 15, fontWeight: '700', letterSpacing: 0 },

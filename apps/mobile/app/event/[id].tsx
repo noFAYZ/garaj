@@ -22,6 +22,7 @@ import {
 import type { EventType } from '@vehicle-os/domain';
 import { odometerDeltas } from '@vehicle-os/ui';
 import { EntryParts } from '@/components/parts-kit';
+import { markOf, PlaceMap, type MapMark } from '@/components/place-map';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { HeaderKey } from '@/components/settings-kit';
 import { fillQuantity, KindBadge, KindDisc, kindHue, splitCents } from '@/components/timeline';
@@ -286,6 +287,7 @@ export default function EventScreen() {
                 {shown === 'details' ? (
                   <>
                     <Facts event={data} delta={delta} />
+                    <Whereabouts event={data} />
                     <Note event={data} tint={tint ?? theme.borderStrong} />
                     <EntryParts
                       vehicleId={vehicleId}
@@ -1036,6 +1038,52 @@ function Label({ icon, children }: { icon: IconName; children: string }) {
   );
 }
 
+/**
+ * Where it happened: the map (OpenFreeMap through mapcn-rn) with its place, or a trip's ends and
+ * the road it took; under it, a trip's From and To.
+ */
+function Whereabouts({ event }: { event: VehicleEvent }) {
+  const theme = useTheme();
+  const route = event.route ?? null;
+  const from = route?.from ?? null;
+  const to = route?.to ?? null;
+  const path = route?.path ?? [];
+  const marks: MapMark[] = [
+    ...(from ? [markOf(from, 'start')] : []),
+    ...(to ? [markOf(to, 'end')] : []),
+    ...(!from && !to && event.location ? [markOf(event.location, 'here')] : []),
+  ];
+  const drawn = marks.length > 0 || path.length > 1;
+  if (!drawn && !from && !to) return null;
+  return (
+    <Rise index={4} style={[styles.card, styles.where, cardSurface(theme)]}>
+      {drawn ? <PlaceMap marks={marks} path={path} interactive /> : null}
+      {from || to ? (
+        <View style={styles.legs}>
+          <Leg label="From" name={from?.name} color={theme.primary} />
+          <Leg label="To" name={to?.name} color={theme.foreground} />
+        </View>
+      ) : null}
+    </Rise>
+  );
+}
+
+/** One end of a trip: its dot in the map's colour, the label, the place. */
+function Leg({ label, name, color }: { label: string; name: string | undefined; color: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.leg} accessible accessibilityLabel={`${label}: ${name ?? 'not set'}`}>
+      <View style={[styles.legDot, { backgroundColor: color }]} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[styles.legLabel, { color: theme.mutedForeground }]}>{label}</Text>
+        <Text numberOfLines={2} style={[typeScale.label, { color: theme.foreground }]}>
+          {name ?? '—'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 /** The page before the entry arrives: the hero's shapes and the sheet's, waiting. */
 function Placeholder() {
   return (
@@ -1078,6 +1126,11 @@ const styles = StyleSheet.create({
   heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   heroDate: { fontSize: 12, lineHeight: 16, fontWeight: '500', letterSpacing: -0.2 },
   card: leaf('md'),
+  where: { padding: 6, gap: spacing.sm },
+  legs: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: 10, paddingBottom: 8 },
+  leg: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  legDot: { width: 10, height: 10, borderRadius: 5, marginTop: 3 },
+  legLabel: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { paddingHorizontal: 14, paddingVertical: 12, gap: 5 },
   cellRight: { borderLeftWidth: StyleSheet.hairlineWidth },

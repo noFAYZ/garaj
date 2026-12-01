@@ -39,6 +39,8 @@ export function serializeEvent(event: EventRow): VehicleEvent {
         : null,
     provider: event.provider,
     trip: serializeTrip(event),
+    location: event.location,
+    route: event.route as VehicleEvent['route'],
     source: event.source,
     createdBy: event.createdBy,
     createdAt: event.createdAt.toISOString(),

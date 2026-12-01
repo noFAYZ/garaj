@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Notification } from '@vehicle-os/contracts';
 import { notificationsQuery, queryKeys, unreadCountQuery } from '@vehicle-os/api-client/react';
@@ -10,8 +10,11 @@ import { dayBucket, shortAge } from '@vehicle-os/ui';
 import { Group, groupSurface, SettingsHeader } from '@/components/settings-kit';
 import { api } from '@/lib/api';
 import { jobEmoji, NOTICE } from '@/lib/emoji';
+import { readableComponent } from '@/lib/format';
 import { Glyph, Segmented, type Tone } from '@/lib/instrument';
 import { PressableScale, Rise } from '@/lib/motion';
+import { noticeHref } from '@/lib/notice-route';
+import { MenuSheet } from '@/lib/pickers';
 import { figure, radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
 
@@ -35,7 +38,8 @@ function describe(notification: Notification): { emoji: string; label: string; t
  * them all — then all or only the unread, and the notices by day, each day one soft card of slim
  * rows. A row is the notice's glyph on a quiet tile (a copper dot on it while unread), what it is
  * about with its age, and one line under it — its kind in the colour of how pressing it is, then
- * what it says. A press reads it and opens the vehicle it is about; a long press only reads it.
+ * what it says. A press reads it and opens what it is about (lib/notice-route) — the paper, the
+ * vehicle's Due, its Parts — and a recall in a sheet of its own; a long press only reads it.
  * Reading is optimistic: the dot goes under the thumb, and comes back only if the server refuses.
  */
 export default function NotificationsScreen() {
@@ -44,6 +48,10 @@ export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [view, setView] = useState<'all' | 'unread'>('all');
+  const [recall, setRecall] = useState<Notification | null>(null);
+  // Opened for one recall (Home's Check, a push): its sheet, once the list has it.
+  const { open: asked } = useLocalSearchParams<{ open?: string }>();
+  const [answered, setAnswered] = useState(false);
 
   const list = useQuery(notificationsQuery(api, FILTERS));
   const count = useQuery(unreadCountQuery(api));
@@ -93,6 +101,12 @@ export default function NotificationsScreen() {
   });
 
   const all = list.data ?? [];
+  useEffect(() => {
+    if (answered || !asked || !list.data) return;
+    setAnswered(true);
+    const notice = list.data.find((item) => item.id === asked);
+    if (notice) setRecall(notice);
+  }, [answered, asked, list.data]);
   const shown = view === 'unread' ? all.filter((item) => !item.readAt) : all;
   const days: { title: string; items: Notification[] }[] = [];
   for (const item of shown) {
@@ -103,9 +117,9 @@ export default function NotificationsScreen() {
 
   const open = (notification: Notification) => {
     if (!notification.readAt) markRead.mutate(notification.id);
-    if (notification.vehicleId) {
-      router.push({ pathname: '/vehicle/[id]', params: { id: notification.vehicleId } });
-    }
+    if (notification.notificationType === 'RECALL') return setRecall(notification);
+    const href = noticeHref(notification);
+    if (href) router.push(href);
   };
   const read = (notification: Notification) => {
     markRead.mutate(notification.id);
@@ -227,7 +241,68 @@ export default function NotificationsScreen() {
           ))
         )}
       </ScrollView>
+      {recall ? (
+        <RecallSheet
+          notice={recall}
+          onVehicle={() => {
+            if (recall.vehicleId) {
+              router.push({ pathname: '/vehicle/[id]', params: { id: recall.vehicleId } });
+            }
+          }}
+          onClose={() => setRecall(null)}
+        />
+      ) : null}
     </View>
+  );
+}
+
+/**
+ * A possible recall, short (user, 2026-12-01: "too much text"): what part, the campaign, the
+ * problem in three lines and the fix in two; the full text is a tap away on NHTSA, where the VIN
+ * says whether it applies.
+ */
+function RecallSheet({
+  notice,
+  onVehicle,
+  onClose,
+}: {
+  notice: Notification;
+  onVehicle: () => void;
+  onClose: () => void;
+}) {
+  const theme = useTheme();
+  const text = (key: string) =>
+    typeof notice.payload[key] === 'string' ? (notice.payload[key] as string) : null;
+  const campaign = text('campaign');
+  const parts = [
+    { label: 'Problem', value: text('summary'), lines: 3 },
+    { label: 'Fix', value: text('remedy'), lines: 2 },
+  ].filter((part): part is { label: string; value: string; lines: number } => Boolean(part.value));
+  return (
+    <MenuSheet
+      title={readableComponent(text('component') ?? notice.title)}
+      message={campaign ? `May apply · campaign ${campaign}` : 'May apply'}
+      options={[
+        {
+          label: 'Check your VIN',
+          icon: 'open-outline',
+          onPress: () => void Linking.openURL('https://www.nhtsa.gov/recalls'),
+        },
+        ...(notice.vehicleId
+          ? [{ label: 'Open the vehicle', icon: 'car-outline' as const, onPress: onVehicle }]
+          : []),
+      ]}
+      onClose={onClose}
+    >
+      {parts.map((part) => (
+        <View key={part.label} style={[styles.recallPart, { backgroundColor: theme.muted }]}>
+          <Text style={[styles.recallLabel, { color: theme.mutedForeground }]}>{part.label}</Text>
+          <Text numberOfLines={part.lines} style={[styles.recallText, { color: theme.foreground }]}>
+            {part.value}
+          </Text>
+        </View>
+      ))}
+    </MenuSheet>
   );
 }
 
@@ -256,6 +331,16 @@ function NoticeRow({
         : tone === 'success'
           ? theme.success
           : theme.mutedForeground;
+  // The tile wears how pressing it is, as the line's kind does.
+  const wash =
+    tone === 'destructive'
+      ? theme.destructiveSoft
+      : tone === 'warning'
+        ? theme.warningSoft
+        : tone === 'success'
+          ? theme.successSoft
+          : theme.muted;
+  const leads = notification.notificationType === 'RECALL' || noticeHref(notification) !== null;
 
   return (
     <PressableScale
@@ -263,13 +348,13 @@ function NoticeRow({
       onLongPress={unread ? onRead : undefined}
       accessibilityRole="button"
       accessibilityLabel={`${unread ? 'Unread. ' : ''}${label}: ${notification.title}. ${notification.body}`}
-      accessibilityHint={notification.vehicleId ? 'Opens the vehicle' : undefined}
+      accessibilityHint={leads ? 'Opens it' : undefined}
       accessibilityActions={unread ? [{ name: 'read', label: 'Mark read' }] : undefined}
       onAccessibilityAction={unread ? onRead : undefined}
       scaleTo={0.99}
       style={styles.notice}
     >
-      <View style={[styles.tile, { backgroundColor: theme.muted }]}>
+      <View style={[styles.tile, { backgroundColor: wash }]}>
         <Glyph size={18}>{emoji}</Glyph>
         {unread ? (
           <View style={[styles.dot, { backgroundColor: theme.primary, borderColor: theme.card }]} />
@@ -286,18 +371,22 @@ function NoticeRow({
                 : { color: theme.mutedForeground, fontWeight: '500' },
             ]}
           >
-            {notification.title}
+            {notification.notificationType === 'RECALL' &&
+            typeof notification.payload.component === 'string'
+              ? readableComponent(notification.payload.component)
+              : notification.title}
           </Text>
           <Text style={[figure, styles.age, { color: theme.mutedForeground }]}>
             {shortAge(notification.createdAt)}
           </Text>
         </View>
-        <Text numberOfLines={1} style={[styles.line, { color: theme.mutedForeground }]}>
+        <Text numberOfLines={2} style={[styles.line, { color: theme.mutedForeground }]}>
           {/* Its own weight: a nested Text is given the regular face unless it names one. */}
           <Text style={{ fontWeight: '600', color: ink }}>{label}</Text>
           {` · ${notification.body}`}
         </Text>
       </View>
+      {leads ? <Ionicons name="chevron-forward" size={16} color={theme.mutedForeground} /> : null}
     </PressableScale>
   );
 }
@@ -359,14 +448,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    minHeight: 62,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
+    minHeight: 66,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.md,
+    paddingVertical: 12,
   },
   tile: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -384,6 +474,9 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 14.5, lineHeight: 20, letterSpacing: -0.1 },
   age: { fontSize: 11.5, lineHeight: 16, fontWeight: '500' },
   line: { fontSize: 12.5, lineHeight: 17 },
+  recallPart: { gap: 4, padding: spacing.md, borderRadius: radius.lg },
+  recallText: { fontSize: 14, lineHeight: 20 },
+  recallLabel: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
   quiet: {
     alignItems: 'center',
     gap: spacing.sm,

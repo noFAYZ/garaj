@@ -19,7 +19,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import { ApiError, planWall } from '@vehicle-os/api-client';
+import { notificationsQuery } from '@vehicle-os/api-client/react';
+import type { Notification } from '@vehicle-os/contracts';
 import { api } from '@/lib/api';
+import { noticeHref } from '@/lib/notice-route';
 import { useSession } from '@/lib/auth';
 import { reportError } from '@/lib/crash';
 import { registerForPush } from '@/lib/push';
@@ -60,6 +63,13 @@ try {
 }
 // However long the disk takes, the splash is never what is left on screen.
 const SPLASH_PATIENCE_MS = 3_000;
+/** A route drawn as a dialog card: see-through, faded in, its own header. */
+const DIALOG = {
+  headerShown: false,
+  presentation: 'transparentModal',
+  animation: 'fade',
+  contentStyle: { backgroundColor: 'transparent' },
+} as const;
 
 /*
  * React Query, told what a phone knows. Out of the box it listens for a browser's window focus
@@ -270,13 +280,18 @@ export default function RootLayout() {
                  * title large beside it, actions round at the side — Settings' own. Fixed above the
                  * screen, so content scrolls under an edge, not beneath a floating bar.
                  */
-                screenLayout={({ children, options }) => (
-                  <View style={{ flex: 1, backgroundColor: theme.background }}>
-                    <Backdrop />
-                    {options.headerShown === false ? null : <StackHeader options={options} />}
-                    {children}
-                  </View>
-                )}
+                screenLayout={({ children, options }) =>
+                  // A dialog route draws its own scrim and card over the screen under it.
+                  options.presentation === 'transparentModal' ? (
+                    children
+                  ) : (
+                    <View style={{ flex: 1, backgroundColor: theme.background }}>
+                      <Backdrop />
+                      {options.headerShown === false ? null : <StackHeader options={options} />}
+                      {children}
+                    </View>
+                  )
+                }
                 screenOptions={{
                   // The navigator draws no header of its own: `screenLayout` above draws the app's.
                   header: () => null,
@@ -319,14 +334,25 @@ export default function RootLayout() {
                   <Stack.Screen name="vehicle/[id]" options={{ title: 'Vehicle' }} />
                   <Stack.Screen name="garage/[id]" options={{ title: 'Garage' }} />
                   <Stack.Screen name="vehicle/edit" options={{ title: 'Edit details' }} />
-                  <Stack.Screen name="add/vehicle" options={{ title: 'Add a vehicle' }} />
-                  <Stack.Screen name="add/garage" options={{ title: 'New garage' }} />
+                  {/* Dialogs over the screen they came from (lib/dialog-screen). */}
+                  <Stack.Screen name="add/vehicle" options={DIALOG} />
+                  <Stack.Screen name="add/garage" options={DIALOG} />
                   <Stack.Screen name="add/document" options={{ title: 'Add a document' }} />
                   <Stack.Screen name="add/photo" options={{ title: 'Add a photo' }} />
                   <Stack.Screen name="add/part" options={{ headerShown: false }} />
                   <Stack.Screen name="event/[id]" options={{ title: 'Entry' }} />
                   <Stack.Screen name="document/[id]" options={{ title: 'Document' }} />
                   <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+                  {/* A trip recorded live: the map full screen, not swiped away mid-drive. */}
+                  <Stack.Screen
+                    name="trip"
+                    options={{
+                      headerShown: false,
+                      presentation: 'fullScreenModal',
+                      animation: 'fade',
+                      gestureEnabled: false,
+                    }}
+                  />
                   {/* The branches of You: the root is a map, each control one level down. */}
                   <Stack.Screen name="settings/account" options={{ title: 'Account' }} />
                   <Stack.Screen name="settings/plan" options={{ title: 'Plan' }} />
@@ -403,11 +429,27 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         .then(() => queryClient.invalidateQueries({ queryKey: ['notifications'] }))
         .catch(() => undefined);
     }
-    if (typeof data.vehicleId === 'string') {
-      router.push({ pathname: '/vehicle/[id]', params: { id: data.vehicleId } });
-    } else {
-      router.push('/notifications');
-    }
+    /*
+     * The same place the list opens it (lib/notice-route): the notice is read from the list the
+     * bell keeps, so the push needs to carry only its id. A recall, or a notice not found, opens
+     * the list.
+     */
+    const id = typeof data.notificationId === 'string' ? data.notificationId : null;
+    const vehicleId = typeof data.vehicleId === 'string' ? data.vehicleId : null;
+    void queryClient
+      .fetchQuery(notificationsQuery(api, { limit: 50 }))
+      .catch((): Notification[] => [])
+      .then((list) => {
+        const notice = list.find((item) => item.id === id);
+        const href = notice
+          ? notice.notificationType === 'RECALL'
+            ? ({ pathname: '/notifications', params: { open: notice.id } } as const)
+            : noticeHref(notice)
+          : vehicleId
+            ? ({ pathname: '/vehicle/[id]', params: { id: vehicleId } } as const)
+            : null;
+        router.push(href ?? '/notifications');
+      });
   }, [response, token, router, queryClient]);
 
   /*

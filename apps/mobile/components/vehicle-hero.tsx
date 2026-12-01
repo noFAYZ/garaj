@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Animated,
   Modal,
@@ -39,7 +39,7 @@ import { photoKey, RemoteImage } from '@/components/remote-image';
 import { api } from '@/lib/api';
 import { Glyph } from '@/lib/instrument';
 import { pad, DATE_LOCALE, formatMoney, humanise, spentFigure } from '@/lib/format';
-import { ease, Gauge, PressableScale, useIgnition, useReduceMotion } from '@/lib/motion';
+import { Gauge, PressableScale, useIgnition } from '@/lib/motion';
 import { figure, rimmed, spacing, typeScale, useTheme, petal } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
 
@@ -610,23 +610,9 @@ function Spark({
   month: string;
 }) {
   const theme = useTheme();
-  const reduce = useReduceMotion();
-  const [grow] = useState(() => new Animated.Value(reduce ? 1 : 0));
+  const [grow] = useState(() => new Animated.Value(1));
   const shown = points.slice(-6);
   const max = Math.max(1, ...shown.map((point) => point.amountMinor));
-
-  useEffect(() => {
-    if (reduce) return;
-    const animation = Animated.timing(grow, {
-      toValue: 1,
-      duration: 900,
-      delay: 300,
-      easing: ease.out,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [grow, reduce]);
 
   return (
     <View

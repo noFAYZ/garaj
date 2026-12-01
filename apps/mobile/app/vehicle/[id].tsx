@@ -48,7 +48,9 @@ const BAR_CLEARANCE = 60;
  * vehicle is the bar's title and the section has the screen. Recording something is the dock's +.
  */
 export default function VehicleScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab: asked } = useLocalSearchParams<{ id: string; tab?: string }>();
+  // A notification can open the page on its section (lib/notice-route): Due, Parts, Docs.
+  const opening = TABS.find((section) => section === asked) ?? 'activity';
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const dockSpace = useDockSpace('end');
@@ -57,7 +59,7 @@ export default function VehicleScreen() {
   const scroller = useRef<ScrollViewInstance>(null);
   const { y, onScroll } = useScrollY();
   const statsY = useRef(0);
-  const [tab, setTab] = useState<VehicleTab>('activity');
+  const [tab, setTab] = useState<VehicleTab>(opening);
   /*
    * Only Logs stands the vehicle on its stage. Everywhere else the page is about something the
    * vehicle has — its jobs, its figures, its papers — so the vehicle shrinks into the bar and the
@@ -68,23 +70,18 @@ export default function VehicleScreen() {
    * A section is a lot to build — a whole report, a ledger — and building one, or tearing one
    * down, held the JS thread for half a second and froze the dock mid-animation. So a section once
    * built stays built, hidden while another is shown, and coming back to it is only a change of
-   * which is visible. One never built waits until the dock has finished moving, then is built as a
-   * transition.
+   * which is visible. One never built is built as a transition.
    */
   const [, startTransition] = useTransition();
-  const [built, setBuilt] = useState<readonly VehicleTab[]>(['activity']);
-  // A build still waiting is dropped when another place is pressed first.
-  const waiting = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const go = (next: VehicleTab) => {
-    if (waiting.current) clearTimeout(waiting.current);
-    const show = () =>
-      startTransition(() => {
-        setTab(next);
-        setBuilt((done) => (done.includes(next) ? done : [...done, next]));
-      });
-    if (built.includes(next)) show();
-    else waiting.current = setTimeout(show, DOCK_SETTLE);
-  };
+  const [built, setBuilt] = useState<readonly VehicleTab[]>(
+    opening === 'activity' ? ['activity'] : ['activity', opening],
+  );
+  // At once, built or not (user, 2026-12-01: no delays); a new section is built as a transition.
+  const go = (next: VehicleTab) =>
+    startTransition(() => {
+      setTab(next);
+      setBuilt((done) => (done.includes(next) ? done : [...done, next]));
+    });
   // The stage comes and goes with the section, so the new one starts at its own top — once it is
   // there, not before, or the old one would jump first.
   useEffect(() => {
@@ -383,7 +380,7 @@ const lastYear = (spend: MonthlySpend): MonthlySpend => ({
   points: spend.points.slice(-12),
 });
 
-const DOCK_SETTLE = 280;
+const TABS: readonly VehicleTab[] = ['activity', 'planned', 'parts', 'statistics', 'documents'];
 /** The sections built ahead, lightest first, and the pause before each. */
 const PREBUILD: readonly VehicleTab[] = ['planned', 'parts', 'documents', 'statistics'];
 const PREBUILD_GAP = 700;

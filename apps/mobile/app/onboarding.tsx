@@ -34,7 +34,7 @@ import { api } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import { Chip, Glyph, Headline, Segmented } from '@/lib/instrument';
 import { CURRENCIES } from '@/lib/locale-options';
-import { PressableScale, Pulse, Rise, useReduceMotion } from '@/lib/motion';
+import { PressableScale, Pulse, Rise } from '@/lib/motion';
 import { regionDefaults } from '@/lib/onboarding';
 import { ListPicker } from '@/lib/pickers';
 import { askForPush } from '@/lib/push';
@@ -838,19 +838,7 @@ function Notice({
   line: string;
 }) {
   const theme = useTheme();
-  const reduce = useReduceMotion();
-  const [drop] = useState(() => new Animated.Value(reduce ? 1 : 0));
-  useEffect(() => {
-    if (reduce) return;
-    const run = Animated.sequence([
-      Animated.delay(260 + index * 420),
-      Animated.spring(drop, { toValue: 1, speed: 11, bounciness: 8, useNativeDriver: true }),
-    ]);
-    run.start();
-    return () => {
-      run.stop();
-    };
-  }, [drop, index, reduce]);
+  const [drop] = useState(() => new Animated.Value(1));
   return (
     <Animated.View
       style={[

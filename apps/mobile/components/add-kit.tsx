@@ -11,10 +11,12 @@ import {
   View,
   type TextInputProps,
   type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native';
 import type { PickedFile } from '@/lib/file-picker';
-import { Eyebrow, formLabel, Glyph } from '@/lib/instrument';
+import { DuoTick, Eyebrow, formLabel, Glyph } from '@/lib/instrument';
 import { ease, Pop, PressableScale, spring, useReduceMotion } from '@/lib/motion';
+import type { Anchor } from '@/lib/pickers';
 import { figure, radius, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
 
 /**
@@ -138,7 +140,6 @@ export function Rail({
         contentContainerStyle={{ gap: spacing.sm - 2, paddingHorizontal: inset }}
       >
         {items.map((item) => {
-          const ink = item.selected ? theme.primaryForeground : theme.foreground;
           return (
             <PressableScale
               key={item.key}
@@ -162,20 +163,24 @@ export function Rail({
               style={[
                 styles.chip,
                 {
-                  backgroundColor: item.selected ? theme.primary : theme.muted,
+                  backgroundColor: theme.muted,
                   opacity: item.disabled ? 0.4 : 1,
                 },
               ]}
             >
+              {item.selected ? <DuoTick /> : null}
               {typeof item.glyph === 'string' ? (
                 <Glyph size={17}>{item.glyph}</Glyph>
               ) : (
                 (item.glyph ?? null)
               )}
-              <Text numberOfLines={1} style={[typeScale.label, { maxWidth: 200, color: ink }]}>
+              <Text
+                numberOfLines={1}
+                style={[typeScale.label, { maxWidth: 200, color: theme.foreground }]}
+              >
                 {item.label}
               </Text>
-              {item.marked ? <Ionicons name="sparkles" size={11} color={ink} /> : null}
+              {item.marked ? <Ionicons name="sparkles" size={11} color={theme.primary} /> : null}
               {item.trailing}
             </PressableScale>
           );
@@ -208,7 +213,7 @@ export function Fact({
   onRemove?: () => void;
 }) {
   const theme = useTheme();
-  const ink = selected ? theme.primaryForeground : theme.foreground;
+  const ink = theme.foreground;
   return (
     <PressableScale
       onPress={() => {
@@ -219,21 +224,18 @@ export function Fact({
       accessibilityState={{ selected }}
       accessibilityLabel={`${label}${marked ? ', filled for you' : ''}`}
       scaleTo={0.95}
-      style={[
-        styles.fact,
-        onRemove ? { paddingRight: 4 } : null,
-        { backgroundColor: selected ? theme.primary : theme.muted },
-      ]}
+      style={[styles.fact, onRemove ? { paddingRight: 4 } : null, { backgroundColor: theme.muted }]}
     >
+      {selected ? <DuoTick size={16} /> : null}
       {glyph ? (
         <Glyph size={16}>{glyph}</Glyph>
       ) : icon ? (
-        <Ionicons name={icon} size={14} color={selected ? ink : theme.mutedForeground} />
+        <Ionicons name={icon} size={14} color={theme.mutedForeground} />
       ) : null}
       <Text numberOfLines={1} style={[typeScale.caption, styles.factLabel, { color: ink }]}>
         {label}
       </Text>
-      {marked ? <Ionicons name="sparkles" size={10} color={ink} /> : null}
+      {marked ? <Ionicons name="sparkles" size={10} color={theme.primary} /> : null}
       {onRemove ? (
         <PressableScale
           onPress={() => {
@@ -259,53 +261,48 @@ export function Fact({
  */
 export function SelectCell({
   value,
-  detail,
   lead,
   marked = false,
   onPress,
   accessibilityLabel,
 }: {
   value: string;
-  /** The quiet line under the name. */
-  detail?: string;
-  /** In the tile ahead of the name: the vehicle's photo, the kind's emoji. */
+  /** In the round ahead of the name: the vehicle's photo, the kind's emoji. */
   lead?: ReactNode;
   /** Chosen by the line, not a hand: ✦. */
   marked?: boolean;
-  /** Absent when there is nothing else to choose: the card only says what it is. */
-  onPress?: () => void;
+  /** Where the pill is, for the `Dropdown` to fall from. Absent: nothing else to choose. */
+  onPress?: (anchor: Anchor) => void;
   accessibilityLabel: string;
 }) {
   const theme = useTheme();
+  const pill = useRef<ViewInstance>(null);
   return (
     <PressableScale
+      ref={pill}
       onPress={
         onPress
-          ? () => {
-              onPress();
-            }
+          ? () =>
+              pill.current?.measureInWindow((x, y, width, height) =>
+                onPress({ x, y, width, height }),
+              )
           : undefined
       }
       disabled={!onPress}
       accessibilityRole="button"
       accessibilityLabel={`${accessibilityLabel}${marked ? ', read from what you typed' : ''}`}
       accessibilityHint={onPress ? 'Opens the list to choose from' : undefined}
-      scaleTo={0.98}
+      scaleTo={0.96}
       style={[styles.select, { backgroundColor: theme.muted }]}
     >
-      <View style={[styles.selectTile, { backgroundColor: theme.cardRaised }]}>{lead}</View>
-      <View style={styles.selectWords}>
-        <Text numberOfLines={1} style={[styles.selectName, { color: theme.foreground }]}>
-          {value}
-        </Text>
-        {detail ? (
-          <Text numberOfLines={1} style={[styles.selectDetail, { color: theme.mutedForeground }]}>
-            {detail}
-          </Text>
-        ) : null}
-      </View>
+      {lead ? (
+        <View style={[styles.selectTile, { backgroundColor: theme.cardRaised }]}>{lead}</View>
+      ) : null}
+      <Text numberOfLines={1} style={[styles.selectName, { color: theme.foreground }]}>
+        {value}
+      </Text>
       {marked ? <Ionicons name="sparkles" size={11} color={theme.primary} /> : null}
-      {onPress ? <Ionicons name="chevron-expand" size={15} color={theme.mutedForeground} /> : null}
+      {onPress ? <Ionicons name="chevron-down" size={16} color={theme.mutedForeground} /> : null}
     </PressableScale>
   );
 }
@@ -596,31 +593,33 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   factLabel: { flexShrink: 1, fontWeight: '600' },
+  // The Vehicles tab's garage selector: a pill with a name and a chevron, the list dropping from it.
   select: {
+    alignSelf: 'flex-start',
+    flexShrink: 1,
+    minWidth: 0,
+    height: 40,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 58,
-    paddingLeft: 9,
-    paddingRight: 14,
-    borderRadius: radius.lg,
+    gap: 6,
+    paddingLeft: 6,
+    paddingRight: 12,
+    borderRadius: 999,
   },
   selectTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  selectWords: { flex: 1, minWidth: 0, gap: 1 },
-  selectName: { fontSize: 14, lineHeight: 18, fontWeight: '600', letterSpacing: -0.1 },
-  selectDetail: { fontSize: 11.5, lineHeight: 15 },
+  selectName: { flexShrink: 1, fontSize: 15, lineHeight: 20, fontWeight: '700' },
   dateMonth: {
     fontSize: 8.5,
     lineHeight: 10,
     fontWeight: '700',
-    letterSpacing: 0.4,
+    letterSpacing: 0.2,
     textTransform: 'uppercase',
   },
   dateDay: { ...figure, fontSize: 16, lineHeight: 19, fontWeight: '700', letterSpacing: -0.4 },

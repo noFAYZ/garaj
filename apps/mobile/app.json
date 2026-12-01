@@ -67,6 +67,13 @@
           "organization": "benzapps",
           "project": "garaj-mobile"
         }
+      ],
+      "@maplibre/maplibre-react-native",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Garajj uses your location to name the place of an entry and to record a trip while you drive."
+        }
       ]
     ],
     "experiments": {

@@ -1,12 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,7 +14,6 @@ import {
   type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   DISTANCE_UNITS,
   VEHICLE_TYPES,
@@ -60,12 +57,12 @@ import {
   type PickedFile,
 } from '@/lib/file-picker';
 import { humanise, toMinorUnits } from '@/lib/format';
-import { Glyph, Icon } from '@/lib/instrument';
+import { DialogScreen } from '@/lib/dialog-screen';
+import { DuoTick, Glyph, Icon } from '@/lib/instrument';
 import { ease, Pop, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { MenuSheet } from '@/lib/pickers';
 import { figure, radius, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button } from '@/lib/ui';
-import { RoundKey } from '@/components/onboarding-kit';
 import { useOwnPlanGoverns, usePlan } from '@/lib/upgrade';
 import { useProfile } from '@/lib/vehicle-units';
 
@@ -172,7 +169,6 @@ const EMPTY: VehicleAnswers = { name: '', make: '', model: '', year: '', plate: 
  */
 export default function AddVehicleScreen() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();
   // A photo taken from the add sheet becomes the new vehicle's cover; a garage's + names its garage.
@@ -607,52 +603,33 @@ export default function AddVehicleScreen() {
     </>
   );
 
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: 'transparent' }}
+  // What it is, at the dialog's head beside its ×: a pill that opens the kinds.
+  const typePick = (
+    <PressableScale
+      onPress={() => {
+        setSheet('type');
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`What it is: ${typeLabel(vehicleType)}${
+        marked.has('type') ? ', filled for you' : ''
+      }. Change`}
+      hitSlop={6}
+      scaleTo={0.95}
+      style={[styles.typePick, { backgroundColor: theme.muted, borderColor: 'transparent' }]}
     >
-      {/* No navigator bar: the page's own. */}
-      <Stack.Screen options={{ headerShown: false }} />
+      <Glyph size={18}>{TYPE_GLYPH[vehicleType]}</Glyph>
+      <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
+        {typeLabel(vehicleType)}
+      </Text>
+      {marked.has('type') ? <AutoDot /> : null}
+      <Ionicons name="chevron-down" size={14} color={theme.mutedForeground} />
+    </PressableScale>
+  );
 
-      {/* The head: the key out, what this is and where it parks; what it is, at the right. */}
-      <View style={[styles.bar, { paddingTop: insets.top + spacing.sm }]}>
-        <RoundKey icon="close" label="Close" onPress={() => router.back()} />
-        <View style={styles.heading}>
-          <Text
-            accessibilityRole="header"
-            numberOfLines={1}
-            style={[styles.title, { color: theme.foreground }]}
-          >
-            Add vehicle
-          </Text>
-          {garageLine}
-        </View>
-        <PressableScale
-          onPress={() => {
-            setSheet('type');
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`What it is: ${typeLabel(vehicleType)}${
-            marked.has('type') ? ', filled for you' : ''
-          }. Change`}
-          hitSlop={6}
-          scaleTo={0.95}
-          style={[
-            styles.typePick,
-            { backgroundColor: theme.cardRaised, borderColor: theme.hairline },
-          ]}
-        >
-          <Glyph size={18}>{TYPE_GLYPH[vehicleType]}</Glyph>
-          <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
-            {typeLabel(vehicleType)}
-          </Text>
-          {marked.has('type') ? <AutoDot /> : null}
-          <Ionicons name="chevron-down" size={14} color={theme.mutedForeground} />
-        </PressableScale>
-      </View>
-
+  return (
+    <DialogScreen title="Add vehicle" subtitle={garageLine} action={typePick}>
       <ScrollView
+        style={styles.body}
         contentContainerStyle={styles.stage}
         keyboardShouldPersistTaps="handled"
         alwaysBounceVertical={false}
@@ -850,16 +827,14 @@ export default function AddVehicleScreen() {
       </ScrollView>
 
       {/* Pinned: the one way forward is always on screen, keyboard or not. */}
-      <View
-        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.xs }]}
-      >
+      <View style={styles.footer}>
         {/* The makes that start with what is typed, over the keyboard where the thumb is. */}
         {suggestions.length ? (
           <ScrollView
             horizontal
             keyboardShouldPersistTaps="always"
             showsHorizontalScrollIndicator={false}
-            style={{ marginHorizontal: -spacing.md }}
+            style={{ marginHorizontal: -spacing.lg }}
             contentContainerStyle={styles.suggestions}
           >
             {suggestions.map((option) => (
@@ -873,7 +848,7 @@ export default function AddVehicleScreen() {
                 scaleTo={0.94}
                 style={[
                   styles.suggestion,
-                  { backgroundColor: theme.cardRaised, borderColor: theme.hairline },
+                  { backgroundColor: theme.muted, borderColor: 'transparent' },
                 ]}
               >
                 <BrandLogo make={option.name} size={18} />
@@ -1025,13 +1000,13 @@ export default function AddVehicleScreen() {
                   accessibilityState={{ selected: on }}
                   accessibilityLabel={typeLabel(type)}
                   scaleTo={0.95}
-                  style={[
-                    styles.typeTile,
-                    on
-                      ? { backgroundColor: theme.primarySoft, borderColor: theme.primary }
-                      : { backgroundColor: theme.muted, borderColor: 'transparent' },
-                  ]}
+                  style={[styles.typeTile, { backgroundColor: theme.muted }]}
                 >
+                  {on ? (
+                    <View style={styles.typeTick}>
+                      <DuoTick />
+                    </View>
+                  ) : null}
                   <Glyph size={26}>{TYPE_GLYPH[type]}</Glyph>
                   <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
                     {typeLabel(type)}
@@ -1042,7 +1017,7 @@ export default function AddVehicleScreen() {
           </View>
         </MenuSheet>
       ) : null}
-    </KeyboardAvoidingView>
+    </DialogScreen>
   );
 }
 
@@ -1218,8 +1193,8 @@ function Cell({
         styles.cell,
         grow === undefined ? null : { flex: grow },
         {
-          backgroundColor: theme.cardRaised,
-          borderColor: invalid ? theme.destructive : focused ? theme.primary : theme.hairline,
+          backgroundColor: theme.muted,
+          borderColor: invalid ? theme.destructive : focused ? theme.primary : 'transparent',
         },
       ]}
     >
@@ -1374,7 +1349,7 @@ function UnitSwitch({
 }) {
   const theme = useTheme();
   return (
-    <View style={[styles.units, { backgroundColor: theme.muted }]}>
+    <View style={[styles.units, { backgroundColor: theme.cardRaised }]}>
       {DISTANCE_UNITS.map((option) => {
         const on = option === unit;
         return (
@@ -1429,9 +1404,7 @@ function FoundFacts({
     .slice(0, 3)
     .map((fact) => fact.value);
   return (
-    <View
-      style={[styles.found, { backgroundColor: theme.cardRaised, borderColor: theme.hairline }]}
-    >
+    <View style={[styles.found, { backgroundColor: theme.muted, borderColor: 'transparent' }]}>
       <PressableScale
         onPress={() => {
           setOpen(!open);
@@ -1513,15 +1486,6 @@ function FoundFacts({
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  heading: { flex: 1, minWidth: 0, gap: 1 },
-  title: { fontSize: 18, lineHeight: 23, fontWeight: '700', letterSpacing: -0.45 },
   parks: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   typePick: {
     height: 38,
@@ -1532,14 +1496,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  // What is on the screen sits in the middle of what is left of it.
-  stage: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    gap: spacing.md + 2,
-  },
+  // The dialog's body: it scrolls when the card is out of room (a short phone, the keyboard up).
+  body: { flexShrink: 1 },
+  stage: { paddingTop: spacing.sm, paddingBottom: spacing.xs, gap: spacing.md + 2 },
   who: { alignItems: 'center', gap: spacing.sm + 2 },
   // Room for the rings, which are drawn outside it.
   face: { width: FACE, height: FACE, marginVertical: (RING_OUT - FACE) / 2 - 6 },
@@ -1619,7 +1578,7 @@ const styles = StyleSheet.create({
   cellBody: { flex: 1, minWidth: 0, gap: 2 },
   cellLabel: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   // Small and barely tracked: the field reads as its value, not its caption.
-  label: { fontSize: 10.5, lineHeight: 13, fontWeight: '600', letterSpacing: 0.3 },
+  label: { fontSize: 10.5, lineHeight: 13, fontWeight: '600', letterSpacing: 0 },
   cellLine: { minHeight: 26, flexDirection: 'row', alignItems: 'center', gap: 7 },
   cellInput: { flex: 1, minWidth: 0, paddingVertical: 2, paddingHorizontal: 0, margin: 0 },
   autoDot: { width: 5, height: 5, borderRadius: 2.5 },
@@ -1658,8 +1617,8 @@ const styles = StyleSheet.create({
   factValue: { fontSize: 14, lineHeight: 19, fontWeight: '600', letterSpacing: -0.2 },
   leaveOut: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start' },
   leaveOutWord: { fontWeight: '600' },
-  footer: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.sm },
-  suggestions: { gap: 6, paddingHorizontal: spacing.md },
+  footer: { gap: spacing.sm },
+  suggestions: { gap: 6, paddingHorizontal: spacing.lg },
   suggestion: {
     height: 36,
     flexDirection: 'row',
@@ -1704,6 +1663,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     borderRadius: radius.lg,
-    borderWidth: 1.5,
   },
+  typeTick: { position: 'absolute', top: 6, right: 6 },
 });

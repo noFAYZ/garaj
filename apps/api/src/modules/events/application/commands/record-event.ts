@@ -5,7 +5,7 @@
  * what carries the odometer forward, and what maintenance, expenses and documents attach to.
  */
 
-import type { PartLine } from '@vehicle-os/contracts';
+import type { GeoPoint, PartLine, TripRoute } from '@vehicle-os/contracts';
 import type { Database } from '@vehicle-os/database';
 import {
   assertCurrency,
@@ -64,6 +64,8 @@ export interface RecordEventInput {
   readonly costCurrency?: string;
   readonly provider?: string;
   readonly trip?: TripInput;
+  readonly location?: GeoPoint;
+  readonly route?: TripRoute;
   /** What went in, written with the entry. */
   readonly parts?: readonly PartLine[];
 }
@@ -176,6 +178,7 @@ export async function recordEvent(
     fields.odometerUnit = 'An odometer reading needs its unit.';
   }
   const trip = tripColumns(input.eventType, input.trip, input.odometer, fields);
+  if (input.route && input.eventType !== 'TRIP') fields.route = 'Only a trip has a route.';
   const parts = resolvePartLines(
     input.parts,
     {
@@ -219,6 +222,8 @@ export async function recordEvent(
       costAmountMinor: input.costAmountMinor ?? null,
       costCurrency: input.costCurrency ?? null,
       provider: input.provider?.trim() || null,
+      location: input.location ?? null,
+      route: input.route ?? null,
       source: 'USER',
       createdBy: actor.userId,
     });
@@ -265,6 +270,8 @@ export interface EditEventInput {
   readonly costCurrency?: string;
   readonly provider?: string | null;
   readonly trip?: TripInput | null;
+  readonly location?: GeoPoint | null;
+  readonly route?: TripRoute | null;
 }
 
 export async function editEvent(
@@ -313,6 +320,7 @@ export async function editEvent(
         fields,
       )
     : null;
+  if (input.route && nextType !== 'TRIP') fields.route = 'Only a trip has a route.';
   if (Object.keys(fields).length > 0) throw new ValidationError('Invalid request', fields);
 
   const changes: Record<string, unknown> = {};
@@ -333,6 +341,9 @@ export async function editEvent(
   assign('costAmountMinor', input.costAmountMinor);
   assign('costCurrency', input.costCurrency);
   assign('provider', input.provider === undefined ? undefined : (input.provider?.trim() ?? null));
+  assign('location', input.location);
+  // A trip turned into something else loses its route, as it loses its mileage detail.
+  assign('route', nextType === 'TRIP' ? input.route : existing.route === null ? undefined : null);
   if (trip) Object.assign(changes, trip);
 
   await db.transaction(async (tx) => {

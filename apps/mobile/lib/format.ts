@@ -6,6 +6,15 @@ export function humanise(value: string): string {
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
+/** A recall's component as a person reads it: NHTSA's `EQUIPMENT:OTHER:LABELS` as `Equipment · Other · Labels`. */
+export function readableComponent(text: string): string {
+  if (text !== text.toUpperCase()) return text;
+  return text
+    .split(':')
+    .map((part) => humanise(part.trim()))
+    .join(' · ');
+}
+
 /**
  * The locale every date is written in: English, as the app is, ordered the way this phone's
  * region writes dates — `2 Oct` and a 24-hour clock in London or Berlin, `Oct 2` and 12-hour in

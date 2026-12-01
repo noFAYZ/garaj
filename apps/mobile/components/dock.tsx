@@ -230,7 +230,7 @@ export function Dock({
   const [width, setWidth] = useState(0);
   const [left] = useState(() => new Animated.Value(0));
   const [right] = useState(() => new Animated.Value(0));
-  const [arrive] = useState(() => new Animated.Value(reduce ? 1 : 0));
+  const [arrive] = useState(() => new Animated.Value(1));
   const [fanned, setFanned] = useState(false);
   const placed = useRef<number | null>(null);
   const centred = keyAt === 'center';
@@ -269,17 +269,6 @@ export function Dock({
     const l = x + (slot - span) / 2;
     return [l, l + span];
   };
-
-  // The dock rises into place once, when its screen first appears.
-  useEffect(() => {
-    if (reduce) return;
-    Animated.spring(arrive, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 16,
-      bounciness: 3,
-    }).start();
-  }, [arrive, reduce]);
 
   /*
    * The wash's two edges, each on its own spring: whichever edge faces the way it is going leads,
@@ -751,11 +740,9 @@ function Fan({
     if (reduce) return;
     Animated.parallel([
       Animated.timing(dim, { toValue: 1, duration: 140, easing: ease.out, useNativeDriver: true }),
-      Animated.stagger(
-        22,
-        deal.map((value) =>
-          Animated.spring(value, { toValue: 1, useNativeDriver: true, speed: 22, bounciness: 5 }),
-        ),
+      // All at once, no stagger (user, 2026-12-01: no delays).
+      ...deal.map((value) =>
+        Animated.spring(value, { toValue: 1, useNativeDriver: true, speed: 28, bounciness: 4 }),
       ),
     ]).start();
   };

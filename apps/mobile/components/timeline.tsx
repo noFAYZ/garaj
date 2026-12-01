@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from 'react';
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import type { EventType } from '@vehicle-os/domain';
@@ -16,7 +9,7 @@ import Svg, { Circle, Rect } from 'react-native-svg';
 import { DATE_LOCALE, formatMoney, humanise } from '@/lib/format';
 import { Glyph } from '@/lib/instrument';
 import { monthSpend, type Dated } from '@/lib/ledger';
-import { ease, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
+import { PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { figure, spacing, useTheme, leaf, type Theme } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
 
@@ -281,7 +274,7 @@ export function LedgerRow({
   const theme = useTheme();
   const reduce = useReduceMotion();
   const [tip] = useState(() => new Animated.Value(0));
-  const [draw] = useState(() => new Animated.Value(reduce ? 1 : 0));
+  const [draw] = useState(() => new Animated.Value(1));
   const [pressed, setPressed] = useState(false);
   const rest = meta.filter(Boolean).join(' · ');
   const excerpt = note?.replace(/\s+/g, ' ').trim();
@@ -289,19 +282,6 @@ export function LedgerRow({
   const endsDay = !nextAt || !sameDay(occurredAt, nextAt);
   const [whole, cents] = cost ? splitCents(cost) : ['', ''];
   const under = (trail ?? []).filter((part): part is string => Boolean(part));
-
-  useEffect(() => {
-    if (reduce) return;
-    const animation = Animated.timing(draw, {
-      toValue: 1,
-      duration: 320,
-      delay: 120 + Math.min(index, 10) * 40,
-      easing: ease.out,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [draw, index, reduce]);
 
   const press = (down: boolean) => {
     setPressed(down);
