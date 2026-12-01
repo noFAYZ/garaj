@@ -140,3 +140,59 @@ export function spendWindow<T extends Dated & { readonly id: string }>(
     amounts.length % 2 ? amounts[mid]! : Math.round((amounts[mid - 1]! + amounts[mid]!) / 2);
   return { bars, typical, max: Math.max(typical, ...bars.map((item) => item.cost!.amountMinor)) };
 }
+
+const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
+
+/**
+ * Running spend by the end of each day of a span `length` days long from `from` (UTC), drawn as far
+ * as day `upTo`: a row later in the span (a booking already paid) counts on the last day drawn, and
+ * one outside the span not at all.
+ */
+export function climb(
+  rows: readonly { day: string; amountMinor: number }[],
+  from: string,
+  length: number,
+  upTo = length,
+): number[] {
+  const start = Date.parse(from);
+  const out = Array.from({ length: upTo }, () => 0);
+  for (const row of rows) {
+    const day = Math.round((Date.parse(row.day) - start) / DAY_MS);
+    if (day < 0 || day >= length) continue;
+    out[Math.min(day, upTo - 1)]! += row.amountMinor;
+  }
+  for (let day = 1; day < upTo; day += 1) out[day]! += out[day - 1]!;
+  return out;
+}
+
+export type SpendRange = 'week' | 'month' | 'quarter';
+
+/**
+ * A spend chart's span in UTC days, how much of it has gone, and the span before it to read it
+ * against: this week from Monday, this month, or this month and the two before it.
+ */
+export function spanOf(range: SpendRange, now: Date) {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth();
+  const today = Date.UTC(year, month, now.getUTCDate());
+  const days = (from: number, to: number) => Math.round((to - from) / DAY_MS);
+  let from: number;
+  let end: number;
+  let before: number;
+  if (range === 'week') {
+    from = today - ((now.getUTCDay() + 6) % 7) * DAY_MS;
+    end = from + 7 * DAY_MS;
+    before = from - 7 * DAY_MS;
+  } else {
+    const back = range === 'month' ? 0 : 2;
+    from = Date.UTC(year, month - back, 1);
+    end = Date.UTC(year, month + 1, 1);
+    before = Date.UTC(year, month - back * 2 - 1, 1);
+  }
+  return {
+    from: isoDay(from),
+    length: days(from, end),
+    elapsed: days(from, today) + 1,
+    before: { from: isoDay(before), length: days(before, from) },
+  };
+}

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -17,13 +16,13 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DuoTick } from './instrument';
+import { DuoTick, Icon, type IconName } from './instrument';
 import { ease, PressableScale, useReduceMotion } from './motion';
 import { figure, lift, radius, rimmed, spacing, typeScale, useTheme } from './theme';
 
 export interface MenuOption {
   readonly label: string;
-  readonly icon: keyof typeof Ionicons.glyphMap;
+  readonly icon: IconName;
   readonly destructive?: boolean;
   readonly onPress: () => void;
 }
@@ -183,7 +182,7 @@ export function MenuSheet({
                 backgroundColor: theme.muted,
               }}
             >
-              <Ionicons name="close" size={18} color={theme.foreground} />
+              <Icon name="close" size={18} color={theme.foreground} />
             </PressableScale>
           </View>
           {children}
@@ -220,7 +219,7 @@ export function MenuSheet({
                       backgroundColor: option.destructive ? theme.destructiveSoft : theme.card,
                     }}
                   >
-                    <Ionicons name={option.icon} size={18} color={ink} />
+                    <Icon name={option.icon} size={18} color={ink} />
                   </View>
                   <Text style={[typeScale.label, { flex: 1, color: ink }]}>{option.label}</Text>
                 </PressableScale>
@@ -325,7 +324,7 @@ export function ListPicker({
                 backgroundColor: theme.muted,
               }}
             >
-              <Ionicons name="close" size={18} color={theme.foreground} />
+              <Icon name="close" size={18} color={theme.foreground} />
             </PressableScale>
           </View>
           <View
@@ -339,7 +338,7 @@ export function ListPicker({
               backgroundColor: theme.muted,
             }}
           >
-            <Ionicons name="search" size={16} color={theme.mutedForeground} />
+            <Icon name="search" size={16} color={theme.mutedForeground} />
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -441,7 +440,7 @@ export interface DropdownOption {
   readonly hint?: string;
   readonly selected?: boolean;
   /** A leading icon, for an action row (New garage) among the choices. */
-  readonly icon?: keyof typeof Ionicons.glyphMap;
+  readonly icon?: IconName;
   /** A small picture ahead of the label: a vehicle's thumb, a kind's emoji. */
   readonly lead?: ReactNode;
   readonly onPress: () => void;
@@ -549,7 +548,7 @@ export function Dropdown({
               ]}
             >
               {option.icon ? (
-                <Ionicons name={option.icon} size={17} color={theme.mutedForeground} />
+                <Icon name={option.icon} size={17} color={theme.mutedForeground} />
               ) : option.lead ? (
                 <View style={dropdownStyles.dropdownLead}>{option.lead}</View>
               ) : null}

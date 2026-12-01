@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { economy, ledgerDate, monthSpend, sincePrevious, spendWindow, unitPrice } from './ledger';
+import {
+  climb,
+  spanOf,
+  economy,
+  ledgerDate,
+  monthSpend,
+  sincePrevious,
+  spendWindow,
+  unitPrice,
+} from './ledger';
 
 const usd = (amountMinor: number) => ({ amountMinor, currency: 'USD' });
 const entry = (amountMinor: number | null, eventType = 'FUEL', currency = 'USD') => ({
@@ -114,5 +123,50 @@ describe('spendWindow', () => {
     expect(spendWindow({ ...fills[0]!, cost: null }, fills)).toBeNull();
     const yen = { ...fills[2]!, id: 'yen', cost: { amountMinor: 9, currency: 'JPY' } };
     expect(spendWindow(fills[0]!, [...fills.slice(0, 2), yen])).toBeNull();
+  });
+});
+
+describe('climb', () => {
+  it('sums a span into a running total, a day still ahead counted on the last drawn', () => {
+    const rows = [
+      { day: '2026-11-30', amountMinor: 900 },
+      { day: '2026-12-01', amountMinor: 100 },
+      { day: '2026-12-03', amountMinor: 50 },
+      { day: '2026-12-20', amountMinor: 7 },
+      { day: '2027-01-02', amountMinor: 1000 },
+    ];
+    expect(climb(rows, '2026-12-01', 31, 4)).toEqual([100, 100, 150, 157]);
+    expect(climb(rows, '2026-11-01', 30).at(-1)).toBe(900);
+  });
+});
+
+describe('spanOf', () => {
+  // A Friday.
+  const now = new Date('2026-12-18T12:00:00Z');
+
+  it('runs a week from Monday, against the week before', () => {
+    expect(spanOf('week', now)).toEqual({
+      from: '2026-12-14',
+      length: 7,
+      elapsed: 5,
+      before: { from: '2026-12-07', length: 7 },
+    });
+    // A Sunday is the week's last day, not the next one's first.
+    expect(spanOf('week', new Date('2026-12-20T08:00:00Z')).from).toBe('2026-12-14');
+  });
+
+  it('runs a month, or three, against as many before', () => {
+    expect(spanOf('month', now)).toEqual({
+      from: '2026-12-01',
+      length: 31,
+      elapsed: 18,
+      before: { from: '2026-11-01', length: 30 },
+    });
+    expect(spanOf('quarter', now)).toEqual({
+      from: '2026-10-01',
+      length: 92,
+      elapsed: 79,
+      before: { from: '2026-07-01', length: 92 },
+    });
   });
 });

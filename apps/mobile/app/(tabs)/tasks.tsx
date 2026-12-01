@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { memo, useRef } from 'react';
@@ -13,7 +12,7 @@ import { BrandLogo } from '@/components/brand-logo';
 import { openAdd } from '@/lib/add-request';
 import { api } from '@/lib/api';
 import { pad, humanise } from '@/lib/format';
-import { ToneTile, type Tone } from '@/lib/instrument';
+import { ToneTile, type Tone, Icon } from '@/lib/instrument';
 import { CountUp, Pop, PressableScale, Pulse, Rise, useScrollY } from '@/lib/motion';
 import { enqueue, flush } from '@/lib/offline';
 import { figure, radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
@@ -252,7 +251,7 @@ export default function TasksScreen() {
             >
               <Pop>
                 <ToneTile tone="success" size={64}>
-                  <Ionicons name="checkmark-done" size={30} color={theme.success} />
+                  <Icon name="checkmark-done" size={30} color={theme.success} />
                 </ToneTile>
               </Pop>
               <Text style={[typeScale.title, { color: theme.foreground }]}>
@@ -384,7 +383,7 @@ const TaskRow = memo(function TaskRow({
         {/* Popped in fresh on every tick, so completing one feels like it landed. */}
         {done ? (
           <Pop>
-            <Ionicons name="checkmark" size={16} color={theme.primaryForeground} />
+            <Icon name="checkmark" size={16} color={theme.primaryForeground} />
           </Pop>
         ) : null}
       </PressableScale>
@@ -407,7 +406,7 @@ const TaskRow = memo(function TaskRow({
           {due ? <DueChip label={due.label} tone={done ? 'neutral' : due.tone} /> : null}
           {urgent && !done ? (
             <View style={styles.priority}>
-              <Ionicons
+              <Icon
                 name="flag"
                 size={11}
                 color={
@@ -428,10 +427,10 @@ const TaskRow = memo(function TaskRow({
             {make ? (
               <BrandLogo make={make} size={32} />
             ) : (
-              <Ionicons name="car-sport-outline" size={14} color={theme.mutedForeground} />
+              <Icon name="car-sport-outline" size={14} color={theme.mutedForeground} />
             )}
           </View>
-          <Ionicons name="chevron-forward" size={14} color={theme.mutedForeground} />
+          <Icon name="chevron-forward" size={14} color={theme.mutedForeground} />
         </View>
       ) : null}
     </PressableScale>
@@ -448,7 +447,7 @@ function DueChip({ label, tone }: { label: string; tone: Tone }) {
         : [theme.muted, theme.mutedForeground];
   return (
     <View style={[styles.chip, { backgroundColor: background }]}>
-      <Ionicons name="time-outline" size={11} color={color} />
+      <Icon name="time-outline" size={11} color={color} />
       <Text style={[typeScale.caption, { fontSize: 12, lineHeight: 16, fontWeight: '600', color }]}>
         {label}
       </Text>

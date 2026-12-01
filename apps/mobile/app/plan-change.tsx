@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -11,7 +10,7 @@ import {
   PLAN_NAMES,
   PLAN_RANK,
 } from '@vehicle-os/domain';
-import { Eyebrow } from '@/lib/instrument';
+import { Eyebrow, Icon } from '@/lib/instrument';
 import { PressableScale, Rise } from '@/lib/motion';
 import { LimitLedger, PlanBadge } from '@/lib/plan-kit';
 import {
@@ -93,7 +92,7 @@ export default function PlanChangeScreen() {
       scaleTo={0.9}
       style={[styles.close, { backgroundColor: theme.card }]}
     >
-      <Ionicons name="close" size={22} color={theme.foreground} />
+      <Icon name="close" size={22} color={theme.foreground} />
     </PressableScale>
   );
 
@@ -154,7 +153,7 @@ export default function PlanChangeScreen() {
           >
             <PlanBadge tier={from} size="lg" />
             <View style={styles.when}>
-              <Ionicons name="arrow-forward" size={16} color={theme.mutedForeground} />
+              <Icon name="arrow-forward" size={16} color={theme.mutedForeground} />
               <Text
                 style={[
                   typeScale.overline,
@@ -181,7 +180,7 @@ export default function PlanChangeScreen() {
               {lost.map((entitlement) => (
                 <View key={entitlement} style={[styles.chip, { backgroundColor: theme.card }]}>
                   <View style={[styles.minus, { backgroundColor: theme.destructiveSoft }]}>
-                    <Ionicons name="remove" size={12} color={theme.destructive} />
+                    <Icon name="remove" size={12} color={theme.destructive} />
                   </View>
                   <Text style={[typeScale.label, { color: theme.foreground }]}>
                     {ENTITLEMENT_COPY[entitlement].name}
@@ -193,7 +192,7 @@ export default function PlanChangeScreen() {
         ) : null}
 
         <Rise index={4} style={styles.safe}>
-          <Ionicons name="shield-checkmark-outline" size={16} color={theme.mutedForeground} />
+          <Icon name="shield-checkmark-outline" size={16} color={theme.mutedForeground} />
           <Text style={[typeScale.caption, { flex: 1, color: theme.mutedForeground }]}>
             Every vehicle, record and document stays. Nothing is deleted.
           </Text>

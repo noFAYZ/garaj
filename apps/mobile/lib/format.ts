@@ -136,7 +136,7 @@ export function fileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Cascadia Mono advances every glyph 1200/2048 em, so a figure's width is its length times this. */
+/** About a tabular digit's advance in em, so a figure's width is near its length times this. */
 const MONO_ADVANCE = 1200 / 2048;
 const SMALLEST = 10;
 

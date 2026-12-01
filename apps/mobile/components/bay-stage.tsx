@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useState, type ReactNode } from 'react';
 import {
   Animated,
@@ -32,6 +31,7 @@ import { PressableScale } from '@/lib/motion';
 import { rimmed, figure, radius, useTheme, CARD, type Theme } from '@/lib/theme';
 import { pad } from '@/lib/format';
 import { Skeleton } from '@/lib/ui';
+import { Icon } from '@/lib/instrument';
 
 /** Where the back wall meets the floor, down the stage. */
 export const HORIZON = 0.6;
@@ -128,7 +128,7 @@ export function BayStage({
       {make ? (
         <BrandLogo make={make} size={tile} />
       ) : (
-        <Ionicons
+        <Icon
           name={vehicleIcon(vehicleType)}
           size={Math.round(tile * 0.42)}
           color={theme.mutedForeground}
@@ -621,10 +621,7 @@ export function VehicleTicket({
       style={styles.ticket}
       left={chips}
       right={value}
-      // Ionicons has no diagonal arrow: the forward one, turned up to point out of the card.
-      disc={
-        <Ionicons name="arrow-forward" size={21} color={theme.background} style={styles.arrow} />
-      }
+      disc={<Icon name="arrow-up-right" size={21} color={theme.background} />}
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
       // The card is one button to a screen reader, so the heart inside it is one of its actions.
@@ -659,7 +656,7 @@ export function VehicleTicket({
             scaleTo={0.86}
             style={[styles.coin, { backgroundColor: theme.cardRaised }, rimmed(theme)]}
           >
-            <Ionicons
+            <Icon
               name={hearted ? 'heart' : 'heart-outline'}
               size={17}
               color={hearted ? theme.primary : theme.foreground}
@@ -743,7 +740,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
-  arrow: { transform: [{ rotate: '-45deg' }] },
   keyRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   key: {
     flexDirection: 'row',

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,7 +15,7 @@ import {
 import { dialog, FAILED } from '@/lib/dialog';
 import { pad } from '@/lib/format';
 import { api } from '@/lib/api';
-import { ToneChip } from '@/lib/instrument';
+import { ToneChip, Icon } from '@/lib/instrument';
 import { PressableScale, Rise } from '@/lib/motion';
 import { pendingCount } from '@/lib/offline';
 import {
@@ -127,7 +126,7 @@ export default function AccountScreen() {
               { backgroundColor: theme.primary, borderColor: theme.background },
             ]}
           >
-            <Ionicons name="shuffle" size={14} color={theme.primaryForeground} />
+            <Icon name="shuffle" size={14} color={theme.primaryForeground} />
           </View>
         </PressableScale>
         {me ? (
@@ -172,7 +171,7 @@ export default function AccountScreen() {
               <Text style={[typeScale.label, { color: theme.primaryForeground }]}>Save</Text>
             </PressableScale>
           ) : update.isSuccess ? (
-            <Ionicons name="checkmark-circle" size={18} color={theme.success} />
+            <Icon name="checkmark-circle" size={18} color={theme.success} />
           ) : null}
         </View>
       </Group>
@@ -230,7 +229,7 @@ export default function AccountScreen() {
        */}
       <Rise index={4} style={[styles.danger, { backgroundColor: theme.destructiveSoft }]}>
         <View style={styles.dangerTop}>
-          <Ionicons name="log-out-outline" size={20} color={theme.destructive} />
+          <Icon name="log-out-outline" size={20} color={theme.destructive} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[typeScale.label, { color: theme.destructive }]}>Sign out</Text>
             <Text style={[typeScale.caption, { color: theme.foreground }]}>
@@ -254,7 +253,7 @@ export default function AccountScreen() {
        */}
       <Rise index={5} style={[styles.danger, { backgroundColor: theme.destructiveSoft }]}>
         <View style={styles.dangerTop}>
-          <Ionicons name="trash-outline" size={20} color={theme.destructive} />
+          <Icon name="trash-outline" size={20} color={theme.destructive} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[typeScale.label, { color: theme.destructive }]}>Delete account</Text>
             <Text style={[typeScale.caption, { color: theme.foreground }]}>

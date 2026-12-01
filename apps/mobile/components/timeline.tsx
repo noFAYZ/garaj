@@ -1,106 +1,54 @@
 import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react';
-import { Ionicons } from '@expo/vector-icons';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import type { EventType } from '@vehicle-os/domain';
 import { composite, type MonthGroup } from '@vehicle-os/ui';
 import { RemoteImage } from '@/components/remote-image';
 import { eventEmoji } from '@/lib/emoji';
-import Svg, { Circle, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { DATE_LOCALE, formatMoney, humanise } from '@/lib/format';
-import { Glyph } from '@/lib/instrument';
-import { monthSpend, type Dated } from '@/lib/ledger';
-import { PressableScale, Rise, useReduceMotion } from '@/lib/motion';
-import { figure, spacing, useTheme, leaf, type Theme } from '@/lib/theme';
+import { thinPath, traceOf, type LngLat } from '@/lib/geo';
+import { Glyph, Icon, type IconName } from '@/lib/instrument';
+import { ledgerDate, monthSpend, type Dated } from '@/lib/ledger';
+import { PressableScale, Rise } from '@/lib/motion';
+import { figure, spacing, useTheme, type Theme } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
 
 /*
- * The logbook, as a ledger — the admin console's vehicle Logbook, made the phone's own: each day a
- * calendar badge at the left, its entries' glyphs beside it — joined by a short road when the day
- * has several, standing apart otherwise — then two tight lines, what it was and what it cost, its
- * kind and what else it records; figures flush right in the mono the web uses, cents small, so a
- * column of them reads like a ledger. Months head their days with what they spent.
+ * The logbook (user, 2026-12-01: "more modern… better trip locations"): month by month, what each
+ * month cost at its head; each day a card of its own under its name — Today, Yesterday, Tuesday,
+ * Dec 16 — its entries rows inside it, a hairline between. A row is the kind's mark, what it was
+ * over its kind (in the kind's colour) and where, and flush right what it cost and how far the
+ * odometer came since the reading before. A trip wears its road as its mark — the GPS trace, or an
+ * arc between its ends — and its ends as a journey under it: a copper dot, dashes, an ink square,
+ * the places named under each, as the Log dialog's route card draws them.
  *
  * Home's recent activity and a vehicle's Logs are the same parts, so an entry looks the same
  * wherever it is read.
  */
 
 type Money = { amountMinor: number; currency: string };
+type Spot = { name: string; latitude: number; longitude: number };
+/** A trip's ends and trace, as the API sends them. */
+export type Route = {
+  from?: Spot | null;
+  to?: Spot | null;
+  path?: readonly (readonly [number, number])[];
+};
 
-/** The day's column, at the row's left edge, and its stamp's height: a size under the mark. */
-const DAY = 26;
-const DAY_TALL = 30;
-/**
- * The rail's column, the width of the kind's mark — the notifications' muted ground, made round
- * (user asked: rounded, and the row less spaced).
- */
-const RAIL = 36;
-const RING = 36;
-const TILE_RADIUS = RING / 2;
-/** Between a row's columns. */
-const COLUMN_GAP = 6;
-const LINE = 1.5;
-/** The body's air above and below; the badge line opens it, the title follows. */
-const BODY_TOP = 18;
-const BODY_BOTTOM = 14;
-/** The badge line's height, and the kind's chip on it. */
-const FACTS = 15;
-const CHIP = 14;
-/**
- * The chip grows out of the mark's top-right shoulder (user asked: no gap, morphing out of it):
- * its top a little under the mark's, so the mark hangs from the badge line.
- */
-const CHIP_DROP = 2;
-const RING_TOP = BODY_TOP + (FACTS - CHIP) / 2 - CHIP_DROP;
-/** How far above the mark's middle the chip runs, and so where its words clear the mark's edge. */
-const CHIP_RISE = RING / 2 - CHIP_DROP - CHIP / 2;
-const CHIP_CLEAR = Math.ceil(Math.sqrt((RING / 2) ** 2 - CHIP_RISE ** 2)) + 5;
-/** The day's stamp, centred on the mark beside it. */
-const DAY_TOP = RING_TOP + (RING - DAY_TALL) / 2;
-/** Rows reach past the page's gutter by this much, so a pressed row's wash has room round it. */
-const BLEED = spacing.sm;
+/** The kind's mark, and the corner of the card and its rows. */
+const MARK = 40;
+const CORNER = 18;
+/** The rows' inset in their card, and so where the hairline between them starts. */
+const INSET = 12;
+const GAP = 12;
 
+// Short, both (user, 2026-12-01): "Dec 2026" over "Wed 16".
 const MONTH = new Intl.DateTimeFormat(DATE_LOCALE, { month: 'short' });
 const WEEKDAY = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: 'short' });
 
-/** The road down the rail column, above and below what sits on it. */
-function Segments({
-  top,
-  bottom,
-  draw,
-}: {
-  /** Drawn from the row above down to the mark's top edge. */
-  top: boolean;
-  /** Drawn from the mark's bottom edge to the row below: box to box, never behind a mark. */
-  bottom: boolean;
-  /** 0–1: the bottom stretch drawing itself down, as the row arrives. */
-  draw?: Animated.Value;
-}) {
-  const theme = useTheme();
-  return (
-    <>
-      {top ? (
-        <View
-          style={[styles.segment, { top: 0, height: RING_TOP, backgroundColor: theme.muted }]}
-        />
-      ) : null}
-      {bottom ? (
-        <Animated.View
-          style={[
-            styles.segment,
-            styles.down,
-            { top: RING_TOP + RING, bottom: 0, backgroundColor: theme.muted },
-            draw ? { transform: [{ scaleY: draw }] } : null,
-          ]}
-        />
-      ) : null}
-    </>
-  );
-}
-
 /**
- * A month's heading: a slim strip the sheet's full width between one month's stretch of road and
- * the next — the month in small tracked capitals with its year quieter, and what it cost as a small
- * badge at the right. A section's name, not an entry, so nothing of the road crosses it.
+ * A month's heading, short: "Dec", the year quieter, and what it cost flush right.
+ * A section's name, not an entry.
  */
 export function LedgerMonth({ group }: { group: MonthGroup<Dated> }) {
   const theme = useTheme();
@@ -115,26 +63,18 @@ export function LedgerMonth({ group }: { group: MonthGroup<Dated> }) {
       style={styles.month}
     >
       <Text numberOfLines={1} style={[styles.monthName, { color: theme.foreground }]}>
-        {MONTH.format(new Date(year, month - 1, 1)).toUpperCase()}
+        {MONTH.format(new Date(year, month - 1, 1))}
         {/* Its own weight: the font patch dresses each Text alone. */}
-        <Text style={[styles.monthYear, { color: theme.mutedForeground }]}>
-          {' '}
-          {String(year).slice(-2)}
-        </Text>
+        <Text style={[styles.monthYear, { color: theme.mutedForeground }]}> {year}</Text>
       </Text>
       {total ? (
-        <View style={[styles.stamp, { backgroundColor: theme.muted }]}>
-          <Text style={[figure, styles.stampText, { color: theme.mutedForeground }]}>
-            {formatMoney(total, true)}
-          </Text>
-        </View>
+        <Text style={[figure, styles.monthTotal, { color: theme.mutedForeground }]}>
+          {formatMoney(total, true)}
+        </Text>
       ) : null}
     </View>
   );
 }
-
-/** The ring's press, shared with its row: pressing an entry tips its glyph. */
-const Tip = createContext<Animated.Value | null>(null);
 
 type Hue =
   'chartRefuel' | 'chartService' | 'chartExpense' | 'chartTrip' | 'primary' | 'destructive';
@@ -172,9 +112,8 @@ export const kindHue = (eventType: EventType): Hue | undefined => HUE[eventType]
 const Ground = createContext<string | null>(null);
 
 /**
- * The ground a kind's mark and its chip share: its hue at 12% over what the row stands on, made
- * solid — so the chip can tuck under the mark without a darker overlap, and the road behind a mark
- * never shows through it. The muted grey without a hue.
+ * The ground a kind's mark and its badge share: its hue at 12% over what it stands on, made solid.
+ * The muted grey without a hue.
  */
 const kindWash = (theme: Theme, eventType: EventType, ground: string | null) => {
   const hue = HUE[eventType];
@@ -191,6 +130,27 @@ const KIND_LABEL: Partial<Record<EventType, string>> = {
 
 /** The kind in a word, as the filter says it. */
 const kindWord = (eventType: EventType) => KIND_LABEL[eventType] ?? humanise(eventType);
+
+/**
+ * What an entry is called on its row: its own title, unless that only repeats its kind ("Fuel",
+ * filed under Fuel) — then the kind — or a trip's ends, which its journey already says; that trip
+ * is "Trip to Islamabad".
+ */
+export function entryTitle(eventType: EventType, title: string, route?: Route | null): string {
+  const plain = title.trim();
+  const kind = humanise(eventType);
+  const to = route?.to?.name;
+  if (
+    eventType === 'TRIP' &&
+    to &&
+    (!plain ||
+      plain.toLowerCase() === kind.toLowerCase() ||
+      plain === `${route.from?.name ?? ''} → ${to}`)
+  ) {
+    return `Trip to ${to}`;
+  }
+  return plain && plain.toLowerCase() !== kind.toLowerCase() ? plain : kind;
+}
 
 /**
  * `$1,059.80` → `$1,059` and `.80`; a currency without cents keeps all of it whole, and so does a
@@ -211,23 +171,42 @@ export type Filed = { uri: string | null; cacheKey: string; count: number };
 /** Two instants on the same calendar day, in the phone's own zone. */
 const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Date(b).toDateString();
 
+/** A trip's road, as its mark draws it: the trace when it was tracked, else its two ends. */
+function roadOf(route: Route | null | undefined): LngLat[] {
+  if (!route) return [];
+  if (route.path && route.path.length > 1) {
+    return thinPath(
+      route.path.map(([lng, lat]) => [lng, lat]),
+      80,
+    );
+  }
+  return route.from && route.to
+    ? [
+        [route.from.longitude, route.from.latitude],
+        [route.to.longitude, route.to.latitude],
+      ]
+    : [];
+}
+
 /**
- * One entry on the road: its day as a calendar badge at the left edge, the kind's glyph on the
- * road, then what it was over its kind's badge and the place; flush right,
- * what it cost over what went in and how far it had come since the reading before. Under both, a
- * peek at what the entry holds: its first attachment as a thumbnail and the note's opening lines.
+ * One entry, as a row of its day's card: the day's name over the card when it is the day's first,
+ * and the card's top and foot drawn by its first and last rows, so the parent need only list them.
+ * The kind's mark — a trip's road — then what it was over its kind and where; flush right what it
+ * cost (or how far a trip went) over what went in and how far the odometer came. Under them a
+ * trip's journey, then a peek at what the entry holds: its first attachment and the note's opening.
  * The whole row opens it, a wash under the thumb.
  *
- * `state` is for an entry still on this phone: a dashed amber ring while it waits for signal, a
- * red one if the server refused it — the row's `children` say which and offer the way out.
+ * `state` is for an entry still on this phone: a dashed amber edge on its mark while it waits for
+ * signal, a red one if the server refused it — the row's `children` say which and offer the way out.
  */
 export function LedgerRow({
   eventType,
   title,
   occurredAt,
   previousAt,
-  nextAt,
   meta,
+  pinned = false,
+  route,
   cost,
   aside,
   trail,
@@ -243,15 +222,15 @@ export function LedgerRow({
 }: {
   eventType: EventType;
   title: string;
-  /** When it happened: the day badge at the row's left. */
   occurredAt: string;
-  /**
-   * When the rows above and below in its month happened. A day with several entries wears one
-   * badge, on its first, and only its own entries are joined by the road: days stand apart.
-   */
+  /** When the entry above it in its month happened: a day's first entry names the day. */
   previousAt?: string;
-  nextAt?: string;
+  /** After the kind on the second line: where, whose, what for. */
   meta: readonly (string | null | false | undefined)[];
+  /** The first of `meta` is a place chosen on the map: a pin says so. */
+  pinned?: boolean;
+  /** A trip's ends and trace: its mark, and the journey under it. */
+  route?: Route | null;
   cost: Money | null;
   /** Said in the cost's place when there is none: a trip's distance, an odometer reading. */
   aside?: string | null;
@@ -267,194 +246,405 @@ export function LedgerRow({
   onPress?: () => void;
   accessibilityLabel: string;
   accessibilityHint?: string;
-  /** Position on the page, for the entrance stagger. */
+  /** Position on the page. */
   index: number;
   children?: ReactNode;
 }) {
   const theme = useTheme();
-  const reduce = useReduceMotion();
-  const [tip] = useState(() => new Animated.Value(0));
-  const [draw] = useState(() => new Animated.Value(1));
   const [pressed, setPressed] = useState(false);
   const rest = meta.filter(Boolean).join(' · ');
   const excerpt = note?.replace(/\s+/g, ' ').trim();
   const leadsDay = !previousAt || !sameDay(previousAt, occurredAt);
-  const endsDay = !nextAt || !sameDay(occurredAt, nextAt);
   const [whole, cents] = cost ? splitCents(cost) : ['', ''];
   const under = (trail ?? []).filter((part): part is string => Boolean(part));
-
-  const press = (down: boolean) => {
-    setPressed(down);
-    if (reduce) return tip.setValue(down ? 1 : 0);
-    Animated.spring(tip, {
-      toValue: down ? 1 : 0,
-      useNativeDriver: true,
-      speed: 30,
-      bounciness: down ? 4 : 12,
-    }).start();
-  };
+  const hue = HUE[eventType];
+  const surface = useSurface();
+  const trace = eventType === 'TRIP' ? traceOf(roadOf(route), MARK, 8) : null;
+  const ends = route?.from || route?.to ? route : null;
 
   return (
     <Rise index={Math.min(index, 8)}>
-      <Tip.Provider value={tip}>
-        <PressableScale
-          onPress={
-            onPress
-              ? () => {
-                  onPress();
-                }
-              : undefined
-          }
-          onPressIn={() => press(true)}
-          onPressOut={() => press(false)}
-          disabled={!onPress}
-          accessibilityRole={onPress ? 'button' : 'text'}
-          accessibilityLabel={accessibilityLabel}
-          accessibilityHint={accessibilityHint}
-          scaleTo={0.985}
-          style={[styles.row, pressed ? { backgroundColor: `${theme.muted}B3` } : null]}
-        >
-          {leadsDay ? <DayBadge occurredAt={occurredAt} /> : <View style={styles.dayColumn} />}
-          <View
-            style={styles.rail}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Segments top={!leadsDay} bottom={!endsDay} draw={draw} />
-            <Ring eventType={eventType} state={state} />
-          </View>
-          <View style={styles.body}>
-            <View style={styles.columns}>
-              <View style={styles.left}>
-                {/* The kind's badge over what it was (user asked), what else it records beside it. */}
-                <View style={styles.facts}>
-                  <KindBadge eventType={eventType} attached />
-                  {rest ? (
-                    <Text numberOfLines={1} style={[styles.meta, { color: theme.mutedForeground }]}>
-                      {rest}
-                    </Text>
-                  ) : null}
-                </View>
-                <Text numberOfLines={2} style={[styles.title, { color: theme.foreground }]}>
-                  {title}
-                </Text>
-              </View>
-              {/*
-               * The figures, flush right as the web's entries stack them: the cost, set as the
-               * web's `Amount` sets it, then what went in and how far it has come since the
-               * reading before, in green — or red where the reading went down.
-               */}
-              <View style={styles.right}>
-                {cost ? (
-                  /*
-                   * The web's mono, semibold; the cents a second figure beside it, smaller and
-                   * quieter. Side by side rather than nested, so the units are exactly the figure
-                   * they were — a nested text can be dressed differently on a phone.
-                   */
-                  <View style={styles.amount}>
-                    <Text style={[figure, styles.cost, { color: theme.foreground }]}>{whole}</Text>
-                    {cents ? (
-                      <Text style={[figure, styles.cents, { color: theme.mutedForeground }]}>
-                        {cents}
-                      </Text>
-                    ) : null}
-                  </View>
-                ) : aside ? (
-                  <Text style={[figure, styles.cost, styles.aside, { color: theme.foreground }]}>
-                    {aside}
+      {leadsDay ? <DayName occurredAt={occurredAt} /> : null}
+      <PressableScale
+        onPress={
+          onPress
+            ? () => {
+                onPress();
+              }
+            : undefined
+        }
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        disabled={!onPress}
+        accessibilityRole={onPress ? 'button' : 'text'}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
+        scaleTo={0.985}
+        style={[
+          styles.card,
+          { backgroundColor: pressed ? theme.muted : surface },
+          leadsDay ? null : styles.next,
+        ]}
+      >
+        <Ground.Provider value={surface}>
+          <View style={styles.row}>
+            {trace ? (
+              <RoadMark trace={trace} state={state} />
+            ) : (
+              <KindMark eventType={eventType} state={state} />
+            )}
+            <View style={styles.body}>
+              <View style={styles.columns}>
+                <View style={styles.left}>
+                  <Text numberOfLines={2} style={[styles.title, { color: theme.foreground }]}>
+                    {title}
                   </Text>
-                ) : null}
-                {under.length > 0 || change ? (
-                  <View style={styles.trailRow}>
-                    {/* Each figure apart, a dot between: mono spaces would spread a line wide. */}
-                    {under.map((part, place) => (
-                      <View key={place} style={styles.trailRow}>
-                        {place > 0 ? (
-                          <View
-                            style={[styles.trailDot, { backgroundColor: theme.borderStrong }]}
-                          />
-                        ) : null}
-                        <Text style={[figure, styles.trail, { color: theme.mutedForeground }]}>
-                          {part}
+                  <View style={styles.facts}>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.kind, { color: hue ? theme[hue] : theme.mutedForeground }]}
+                    >
+                      {kindWord(eventType)}
+                    </Text>
+                    {rest ? (
+                      // Onto a line of its own rather than cut to a letter beside a long kind.
+                      <View style={styles.where}>
+                        {/* A pin is separator enough, and leads a wrapped line cleanly. */}
+                        {pinned ? (
+                          <Icon name="location-outline" size={11} color={theme.mutedForeground} />
+                        ) : (
+                          <View style={[styles.factDot, { backgroundColor: theme.borderStrong }]} />
+                        )}
+                        <Text
+                          numberOfLines={1}
+                          style={[styles.meta, { color: theme.mutedForeground }]}
+                        >
+                          {rest}
                         </Text>
                       </View>
-                    ))}
-                    {change ? (
-                      <View style={styles.trailRow}>
-                        {under.length > 0 ? (
-                          <View
-                            style={[styles.trailDot, { backgroundColor: theme.borderStrong }]}
-                          />
-                        ) : null}
+                    ) : null}
+                  </View>
+                </View>
+                {/*
+                 * The figures, flush right: the cost in the web's mono, cents a size down beside it —
+                 * side by side rather than nested, so a phone cannot dress them differently — then
+                 * what went in and how far the odometer came, green, or red where it went down.
+                 */}
+                <View style={styles.right}>
+                  {cost ? (
+                    <View style={styles.amount}>
+                      <Text style={[figure, styles.cost, { color: theme.foreground }]}>
+                        {whole}
+                      </Text>
+                      {cents ? (
+                        <Text style={[figure, styles.cents, { color: theme.mutedForeground }]}>
+                          {cents}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : aside ? (
+                    <Text style={[figure, styles.cost, { color: theme.foreground }]}>{aside}</Text>
+                  ) : null}
+                  {under.length > 0 || change ? (
+                    <View style={styles.trailRow}>
+                      {under.map((part, place) => (
+                        <Text
+                          key={place}
+                          style={[figure, styles.trail, { color: theme.mutedForeground }]}
+                        >
+                          {place > 0 ? '· ' : ''}
+                          {part}
+                        </Text>
+                      ))}
+                      {change ? (
                         <Text
                           style={[
                             figure,
+                            styles.trail,
                             styles.change,
                             { color: change.up ? theme.success : theme.destructive },
                           ]}
                         >
                           {change.text}
                         </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                ) : null}
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
               </View>
+              {excerpt || filed ? (
+                <View style={styles.peek}>
+                  {filed ? (
+                    <View
+                      style={[
+                        styles.thumb,
+                        { backgroundColor: theme.muted, borderColor: theme.border },
+                      ]}
+                    >
+                      <RemoteImage
+                        uri={filed.uri}
+                        cacheKey={filed.cacheKey}
+                        style={StyleSheet.absoluteFill}
+                        contentFit="cover"
+                        transition={150}
+                        accessibilityIgnoresInvertColors
+                        fallback={
+                          <Icon
+                            name="document-text-outline"
+                            size={16}
+                            color={theme.mutedForeground}
+                          />
+                        }
+                      />
+                      {filed.count > 1 ? (
+                        <View style={styles.thumbCount}>
+                          <Text style={[figure, styles.thumbCountText]}>{filed.count}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  <Text numberOfLines={2} style={[styles.note, { color: theme.mutedForeground }]}>
+                    {excerpt ||
+                      `${filed!.count} ${filed!.count === 1 ? 'attachment' : 'attachments'}`}
+                  </Text>
+                </View>
+              ) : null}
+              {children}
             </View>
-            {excerpt || filed ? (
-              <View style={styles.peek}>
-                {filed ? (
-                  <View
-                    style={[
-                      styles.thumb,
-                      { backgroundColor: theme.muted, borderColor: theme.border },
-                    ]}
-                  >
-                    <RemoteImage
-                      uri={filed.uri}
-                      cacheKey={filed.cacheKey}
-                      style={StyleSheet.absoluteFill}
-                      contentFit="cover"
-                      transition={150}
-                      accessibilityIgnoresInvertColors
-                      fallback={
-                        <Ionicons
-                          name="document-text-outline"
-                          size={16}
-                          color={theme.mutedForeground}
-                        />
-                      }
-                    />
-                    {filed.count > 1 ? (
-                      <View style={styles.thumbCount}>
-                        <Text style={[figure, styles.thumbCountText]}>{filed.count}</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                ) : null}
-                <Text numberOfLines={2} style={[styles.note, { color: theme.mutedForeground }]}>
-                  {excerpt ||
-                    `${filed!.count} ${filed!.count === 1 ? 'attachment' : 'attachments'}`}
-                </Text>
-              </View>
-            ) : null}
-            {children}
           </View>
-        </PressableScale>
-      </Tip.Provider>
+          {/* A trip is a ticket: torn along a perforation, its journey on the stub. */}
+          {ends ? (
+            <>
+              <Perforation />
+              <View style={styles.stub}>
+                <Journey from={ends.from?.name} to={ends.to?.name} />
+              </View>
+            </>
+          ) : null}
+        </Ground.Provider>
+      </PressableScale>
     </Rise>
   );
 }
 
 /**
+ * What the cards are made of: a soft fill a shade off the page, no outline (user, 2026-12-01: "remove
+ * separator… separate them properly") — at night the resting card. Solid, so a kind's wash can be
+ * laid over it.
+ */
+function useSurface() {
+  const theme = useTheme();
+  return theme.dark ? theme.card : composite(`${theme.muted}A6`, theme.background);
+}
+
+/**
+ * A day over its cards, short: "Wed 16" — the weekday quiet, the date in ink, the month already
+ * over it — or Today, in copper, and Yesterday.
+ */
+function DayName({ occurredAt }: { occurredAt: string }) {
+  const theme = useTheme();
+  const date = new Date(occurredAt);
+  const said = ledgerDate(occurredAt);
+  if (said === 'Today' || said === 'Yesterday') {
+    return (
+      <Text
+        accessibilityRole="header"
+        style={[styles.dayName, { color: said === 'Today' ? theme.primary : theme.foreground }]}
+      >
+        {said}
+      </Text>
+    );
+  }
+  return (
+    <Text accessibilityRole="header" style={[styles.dayName, { color: theme.mutedForeground }]}>
+      {WEEKDAY.format(date)}
+      {/* Its own weight: the font patch dresses each Text alone. */}
+      <Text style={[styles.dayDate, { color: theme.foreground }]}> {date.getDate()}</Text>
+    </Text>
+  );
+}
+
+/**
+ * The tear between a ticket's head and its stub: a dotted line, and a notch bitten out of each edge
+ * in the colour of what the card stands on (`ground`; the page by default) — the card clips the
+ * half of each that would stand outside it. The route card in the Log dialog tears the same way.
+ */
+export function Perforation({ ground }: { ground?: string }) {
+  const theme = useTheme();
+  const bite = ground ?? theme.background;
+  return (
+    <View
+      style={styles.perforation}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View style={[styles.notch, styles.notchLeft, { backgroundColor: bite }]} />
+      <Svg style={styles.tear} height={2}>
+        <Line
+          x1="0"
+          x2="100%"
+          y1={1}
+          y2={1}
+          stroke={theme.border}
+          strokeWidth={1.5}
+          strokeDasharray="1 5"
+          strokeLinecap="round"
+        />
+      </Svg>
+      <View style={[styles.notch, styles.notchRight, { backgroundColor: bite }]} />
+    </View>
+  );
+}
+
+/** A state's edge round a mark: waiting amber and dashed, refused red. */
+function StateEdge({ state }: { state?: 'waiting' | 'failed' }) {
+  const theme = useTheme();
+  if (!state) return null;
+  return (
+    <Svg style={StyleSheet.absoluteFill} width={MARK} height={MARK}>
+      <Rect
+        x={0.75}
+        y={0.75}
+        width={MARK - 1.5}
+        height={MARK - 1.5}
+        rx={12}
+        fill="none"
+        stroke={state === 'failed' ? theme.destructive : theme.warning}
+        strokeWidth={1.5}
+        strokeDasharray={state === 'waiting' ? '3 2.5' : undefined}
+      />
+    </Svg>
+  );
+}
+
+/** The kind's glyph on a tile washed in its colour. */
+function KindMark({ eventType, state }: { eventType: EventType; state?: 'waiting' | 'failed' }) {
+  const theme = useTheme();
+  const ground = useContext(Ground);
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      // Washed over the card it sits on, not the page under the card.
+      style={[styles.mark, { backgroundColor: kindWash(theme, eventType, ground) }]}
+    >
+      <StateEdge state={state} />
+      <Glyph size={21}>{eventEmoji(eventType)}</Glyph>
+    </View>
+  );
+}
+
+/**
+ * A trip's road as its mark, like a map's corner (user, 2026-12-01): on the muted tile with a faint
+ * grid of dots, the trace in copper, a copper dot where it set off and an ink square where it ended.
+ */
+function RoadMark({
+  trace,
+  state,
+}: {
+  trace: NonNullable<ReturnType<typeof traceOf>>;
+  state?: 'waiting' | 'failed';
+}) {
+  const theme = useTheme();
+  // A patch of map: the page's own ground by day, the muted at night.
+  const surface = theme.dark ? theme.muted : theme.background;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.mark, { backgroundColor: surface }]}
+    >
+      <Svg width={MARK} height={MARK}>
+        {[1, 2, 3].flatMap((column) =>
+          [1, 2, 3].map((row) => (
+            <Circle
+              key={`${column}-${row}`}
+              cx={(column * MARK) / 4}
+              cy={(row * MARK) / 4}
+              r={0.9}
+              fill={theme.mutedForeground}
+              opacity={0.3}
+            />
+          )),
+        )}
+        <Path
+          d={trace.d}
+          fill="none"
+          stroke={theme.primary}
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <Circle
+          cx={trace.start[0]}
+          cy={trace.start[1]}
+          r={3.25}
+          fill={theme.primary}
+          stroke={surface}
+          strokeWidth={1.5}
+        />
+        <Rect
+          x={trace.end[0] - 3.25}
+          y={trace.end[1] - 3.25}
+          width={6.5}
+          height={6.5}
+          rx={1.5}
+          fill={theme.foreground}
+          stroke={surface}
+          strokeWidth={1.5}
+        />
+      </Svg>
+      <StateEdge state={state} />
+    </View>
+  );
+}
+
+/**
+ * A trip's ends as a journey, the Log dialog's route card laid on its side: a copper dot where it
+ * set off, dashes, an ink square where it ended, each place named under its end.
+ */
+function Journey({ from, to }: { from?: string; to?: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.journey}>
+      <View style={styles.journeyLine}>
+        <View style={[styles.journeyStart, { backgroundColor: theme.primary }]} />
+        <Svg style={styles.journeyDash} height={2}>
+          <Line
+            x1="0"
+            x2="100%"
+            y1={1}
+            y2={1}
+            stroke={theme.borderStrong}
+            strokeWidth={1.5}
+            strokeDasharray="3 4"
+          />
+        </Svg>
+        <View style={[styles.journeyEnd, { backgroundColor: theme.foreground }]} />
+      </View>
+      <View style={styles.journeyNames}>
+        <Text numberOfLines={1} style={[styles.journeyName, { color: theme.foreground }]}>
+          {from ?? 'Start'}
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={[styles.journeyName, styles.journeyTo, { color: theme.foreground }]}
+        >
+          {to ?? 'End'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
  * An entry's kind as its glyph alone — no colour behind it (user asked): the Fluent art carries the
- * kind. On the road it sits in a disc of the ledger's own ground, so the road breaks round it rather
- * than running through; elsewhere it floats. A state still rings it: waiting amber and dashed,
- * refused red. The road wears it small; an entry's own screen wears it large.
+ * kind. An entry's own screen wears it large. A state still rings it: waiting amber and dashed,
+ * refused red.
  */
 export function KindDisc({
   eventType,
-  size = RING,
+  size = MARK,
   state,
   ground = 'transparent',
   style,
@@ -462,7 +652,7 @@ export function KindDisc({
   eventType: EventType;
   size?: number;
   state?: 'waiting' | 'failed';
-  /** What it is cut out of: the surface under the road. */
+  /** What it is cut out of. */
   ground?: string;
   style?: ComponentProps<typeof Animated.View>['style'];
 }) {
@@ -502,90 +692,10 @@ export function KindDisc({
 }
 
 /**
- * The day an entry happened, as a tear-off calendar: the weekday small over the date in the
- * figures' mono, inside a hairline tile — no fill, as the glyphs beside it have none. The month is
- * the strip over its days, so the tile does not say it again. Today's is the primary's, so the
- * newest entries find themselves.
+ * The kind, as a badge: a dot of its hue and its name in small capitals, on a wash of the same hue.
+ * The words stay in ink — the hue is only the dot and the wash — so it reads in both themes.
  */
-function DayBadge({ occurredAt }: { occurredAt: string }) {
-  const theme = useTheme();
-  const date = new Date(occurredAt);
-  const today = date.toDateString() === new Date().toDateString();
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.day, { borderColor: today ? `${theme.primary}73` : theme.border }]}
-    >
-      <Text style={[styles.dayMonth, { color: today ? theme.primary : theme.mutedForeground }]}>
-        {WEEKDAY.format(date).toUpperCase()}
-      </Text>
-      <Text style={[figure, styles.dayNumber, { color: today ? theme.primary : theme.foreground }]}>
-        {date.getDate()}
-      </Text>
-    </View>
-  );
-}
-
-/**
- * The kind on the road, in its row's rail: its glyph on the notifications' quiet tile, which the
- * road meets at its top and foot. A state rings the tile — waiting amber and dashed, refused red.
- * Pressing the row tips it.
- */
-function Ring({ eventType, state }: { eventType: EventType; state?: 'waiting' | 'failed' }) {
-  const theme = useTheme();
-  const tip = useContext(Tip);
-  const ground = useContext(Ground);
-  const edge = state === 'failed' ? theme.destructive : state === 'waiting' ? theme.warning : null;
-  return (
-    <Animated.View
-      style={[
-        styles.ring,
-        styles.tile,
-        { backgroundColor: kindWash(theme, eventType, ground) },
-        tip
-          ? {
-              transform: [
-                { rotate: tip.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-9deg'] }) },
-                { scale: tip.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) },
-              ],
-            }
-          : null,
-      ]}
-    >
-      {edge ? (
-        <Svg style={StyleSheet.absoluteFill} width={RING} height={RING}>
-          <Rect
-            x={0.75}
-            y={0.75}
-            width={RING - 1.5}
-            height={RING - 1.5}
-            rx={TILE_RADIUS - 0.75}
-            fill="none"
-            stroke={edge}
-            strokeWidth={1.5}
-            strokeDasharray={state === 'waiting' ? '3 2.5' : undefined}
-          />
-        </Svg>
-      ) : null}
-      <Glyph size={18}>{eventEmoji(eventType)}</Glyph>
-    </Animated.View>
-  );
-}
-
-/**
- * The kind, as a badge: a dot of its hue and its name in small tracked capitals, on a wash of the
- * same hue. The words stay in ink — the hue is only the dot and the wash — so the badge reads in
- * both themes at any hue. `attached`, it is a row's: it leaves the kind's mark from its side on the
- * mark's own wash — square where it joins, round where it ends, no edge and no dot (the mark is it).
- */
-export function KindBadge({
-  eventType,
-  attached = false,
-}: {
-  eventType: EventType;
-  attached?: boolean;
-}) {
+export function KindBadge({ eventType }: { eventType: EventType }) {
   const theme = useTheme();
   const ground = useContext(Ground);
   const hue = HUE[eventType];
@@ -594,17 +704,13 @@ export function KindBadge({
     <View
       style={[
         styles.badge,
-        attached
-          ? [styles.badgeAttached, { backgroundColor: kindWash(theme, eventType, ground) }]
-          : {
-              backgroundColor: kindWash(theme, eventType, ground),
-              borderColor: tint ? `${tint}38` : theme.border,
-            },
+        {
+          backgroundColor: kindWash(theme, eventType, ground),
+          borderColor: tint ? `${tint}38` : theme.border,
+        },
       ]}
     >
-      {attached ? null : (
-        <View style={[styles.badgeDot, { backgroundColor: tint ?? theme.mutedForeground }]} />
-      )}
+      <View style={[styles.badgeDot, { backgroundColor: tint ?? theme.mutedForeground }]} />
       <Text numberOfLines={1} style={[styles.badgeText, { color: theme.foreground }]}>
         {kindWord(eventType).toUpperCase()}
       </Text>
@@ -612,19 +718,23 @@ export function KindBadge({
   );
 }
 
-/** The logbook before it loads: the same road and rings, only the words waiting. */
+/** The logbook before it loads: a day's card, only the words waiting. */
 export function LedgerPlaceholder({ rows = 4 }: { rows?: number }) {
+  const surface = useSurface();
   return (
     <View accessibilityRole="progressbar" accessibilityLabel="Loading activity">
+      <Skeleton width={110} height={11} style={styles.dayName} />
       {Array.from({ length: rows }, (_, index) => (
-        <View key={index} style={styles.row}>
-          <Skeleton width={DAY} height={DAY_TALL} radius={7} style={styles.daySkeleton} />
-          <View style={styles.rail}>
-            <Skeleton width={RING} height={RING} radius={TILE_RADIUS} style={styles.ring} />
-          </View>
-          <View style={[styles.body, { gap: 7 }]}>
-            <Skeleton width="46%" height={12} />
-            <Skeleton width="70%" height={10} />
+        <View
+          key={index}
+          style={[styles.card, { backgroundColor: surface }, index > 0 ? styles.next : null]}
+        >
+          <View style={styles.row}>
+            <Skeleton width={MARK} height={MARK} radius={12} />
+            <View style={[styles.body, { gap: 7, paddingTop: 4 }]}>
+              <Skeleton width="52%" height={12} />
+              <Skeleton width="34%" height={10} />
+            </View>
           </View>
         </View>
       ))}
@@ -679,7 +789,7 @@ export function FactChips({
   eventType: EventType;
   /** `aside`: a figure said in passing inside the chip, after its own — a fill's price per unit. */
   facts: readonly {
-    icon: ComponentProps<typeof Ionicons>['name'];
+    icon: IconName;
     text: string;
     aside?: string;
   }[];
@@ -694,7 +804,7 @@ export function FactChips({
           key={fact.icon}
           style={[styles.factChip, { backgroundColor: tint ? `${tint}1A` : theme.muted }]}
         >
-          <Ionicons name={fact.icon} size={11} color={tint ?? theme.mutedForeground} />
+          <Icon name={fact.icon} size={11} color={tint ?? theme.mutedForeground} />
           <Text
             numberOfLines={1}
             style={[figure, styles.factChipText, { color: theme.foreground }]}
@@ -723,69 +833,86 @@ export function fillQuantity(eventType: EventType, note: string | null) {
 }
 
 const styles = StyleSheet.create({
-  // Over the body, so a chip tucked under the mark never paints over its glyph.
-  rail: { width: RAIL, alignSelf: 'stretch', alignItems: 'center', zIndex: 1 },
-  segment: { position: 'absolute', left: (RAIL - LINE) / 2, width: LINE },
-  down: { transformOrigin: 'top' },
-  // A slim strip, the sheet's full width; the label lines up with the days' column.
   month: {
-    height: 22,
+    minHeight: 26,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    marginHorizontal: -BLEED,
-    paddingHorizontal: BLEED,
+    paddingHorizontal: 2,
   },
   monthName: {
     flex: 1,
     minWidth: 0,
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: '700',
-    letterSpacing: 0.2,
+    letterSpacing: -0.3,
   },
-  monthYear: { fontSize: 10, lineHeight: 13, fontWeight: '500', letterSpacing: 0.2 },
-  // A badge: a small filled pill round a quiet figure.
-  stamp: { height: 18, justifyContent: 'center', paddingHorizontal: 7, borderRadius: 999 },
-  stampText: { fontSize: 10.5, lineHeight: 13, fontWeight: '600', letterSpacing: 0 },
-  /*
-   * A leaf, so the wash under a pressed row sits inside its card as a shape of its own: the card's
-   * corners less the 4pt the row stands in from it, the curves concentric.
-   */
-  row: {
+  monthYear: { fontSize: 17, lineHeight: 22, fontWeight: '500', letterSpacing: -0.3 },
+  monthTotal: { fontSize: 12.5, lineHeight: 16, fontWeight: '600', letterSpacing: 0 },
+  // The day over its cards, on their inner edge.
+  dayName: {
+    marginTop: 18,
+    marginBottom: 8,
+    marginLeft: 4,
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: '600',
+    letterSpacing: 0,
+  },
+  dayDate: { fontSize: 13, lineHeight: 17, fontWeight: '700', letterSpacing: 0 },
+  // Each entry its own card, apart from the next (user, 2026-12-01): no outline, no rule.
+  card: { borderRadius: CORNER, borderCurve: 'continuous', overflow: 'hidden' },
+  next: { marginTop: 8 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: GAP, padding: INSET },
+  perforation: { height: 20, flexDirection: 'row', alignItems: 'center' },
+  tear: { flex: 1, marginHorizontal: 6 },
+  notch: { width: 20, height: 20, borderRadius: 10 },
+  notchLeft: { marginLeft: -10 },
+  notchRight: { marginRight: -10 },
+  stub: { paddingHorizontal: INSET + 2, paddingTop: 2, paddingBottom: INSET + 2 },
+  mark: {
+    width: MARK,
+    height: MARK,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  body: { flex: 1, minWidth: 0, gap: 8 },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  left: { flex: 1, minWidth: 0, gap: 3, paddingTop: 1 },
+  right: { flexShrink: 0, alignItems: 'flex-end', gap: 2, paddingTop: 1 },
+  title: { fontSize: 14.5, lineHeight: 19, fontWeight: '600', letterSpacing: -0.2 },
+  facts: {
+    minWidth: 0,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: COLUMN_GAP,
-    marginHorizontal: -BLEED,
-    paddingLeft: BLEED,
-    paddingRight: BLEED,
-    ...leaf('md', 4),
+    columnGap: 5,
+    rowGap: 1,
   },
-  ring: { marginTop: RING_TOP },
-  tile: {
-    width: RING,
-    height: RING,
-    borderRadius: TILE_RADIUS,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Rows bleed BLEED into the side padding: 4pt either side, and 4pt top and bottom to match.
-  day: {
-    alignSelf: 'flex-start',
-    width: DAY,
-    height: DAY_TALL,
-    marginTop: DAY_TOP,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 7,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  dayMonth: { fontSize: 6.5, lineHeight: 8, fontWeight: '700', letterSpacing: 0.3 },
-  dayNumber: { fontSize: 12, lineHeight: 14, fontWeight: '600', letterSpacing: -0.4 },
-  dayColumn: { width: DAY },
-  daySkeleton: { alignSelf: 'flex-start', marginTop: DAY_TOP },
-  facts: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  peek: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2 },
+  where: { flexShrink: 1, minWidth: 76, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  kind: { flexShrink: 0, fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  factDot: { width: 3, height: 3, borderRadius: 1.5 },
+  meta: { flexShrink: 1, minWidth: 0, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  // The web's entry amount: `font-mono text-sm font-semibold tabular-nums`.
+  cost: { fontSize: 14, lineHeight: 19, fontWeight: '600', letterSpacing: -0.3 },
+  amount: { flexDirection: 'row', alignItems: 'baseline' },
+  cents: { fontSize: 10.5, lineHeight: 19, fontWeight: '600', letterSpacing: -0.2 },
+  trailRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  trail: { fontSize: 11, lineHeight: 16, fontWeight: '500', letterSpacing: -0.2 },
+  change: { fontWeight: '600' },
+  journey: { gap: 5, paddingRight: 2 },
+  journeyLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  journeyStart: { width: 8, height: 8, borderRadius: 4 },
+  journeyDash: { flex: 1 },
+  journeyEnd: { width: 8, height: 8, borderRadius: 2 },
+  journeyNames: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
+  journeyName: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  journeyTo: { textAlign: 'right' },
+  peek: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   thumb: {
     width: 36,
     height: 36,
@@ -810,7 +937,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000A6',
   },
   thumbCountText: { color: '#FFFFFF', fontSize: 9, lineHeight: 11, fontWeight: '700' },
-  note: { flex: 1, minWidth: 0, fontSize: 11, lineHeight: 15, fontWeight: '400' },
+  note: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 16, fontWeight: '400' },
   factChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   factChip: {
     flexDirection: 'row',
@@ -840,41 +967,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     flexShrink: 0,
   },
-  // Out of the mark's top-right shoulder: it starts under the mark's middle (the column gap and
-  // half the rail taken back), the mark drawn over it, and its words begin past the mark's edge.
-  badgeAttached: {
-    height: CHIP,
-    marginLeft: -(COLUMN_GAP + RAIL / 2),
-    paddingLeft: CHIP_CLEAR,
-    paddingRight: 7,
-    borderWidth: 0,
-    borderTopLeftRadius: 0,
-    borderBottomLeftRadius: 0,
-    borderTopRightRadius: 7,
-    borderBottomRightRadius: 7,
-  },
   badgeDot: { width: 4, height: 4, borderRadius: 2 },
   badgeText: { fontSize: 7.5, lineHeight: 10, fontWeight: '700', letterSpacing: 0.4 },
-  aside: { fontWeight: '600' },
-  body: { flex: 1, minWidth: 0, gap: 4, paddingTop: BODY_TOP, paddingBottom: BODY_BOTTOM },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  left: { flex: 1, minWidth: 0, gap: 2 },
-  right: { flexShrink: 0, alignItems: 'flex-end', gap: 1 },
-  change: { fontSize: 10, lineHeight: 15, fontWeight: '600', letterSpacing: -0.2 },
-  // The dash's next-up line, a size up: a ledger row is read on its own, the dash's at a glance.
-  title: {
-    minWidth: 0,
-    fontSize: 13,
-    lineHeight: 17,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-  },
-  meta: { flexShrink: 1, minWidth: 0, fontSize: 11, lineHeight: FACTS, fontWeight: '500' },
-  // The web's entry amount: `font-mono text-sm font-semibold tabular-nums`.
-  cost: { fontSize: 13, lineHeight: 17, fontWeight: '600', letterSpacing: -0.3 },
-  amount: { flexDirection: 'row', alignItems: 'baseline' },
-  cents: { fontSize: 10, lineHeight: 17, fontWeight: '600', letterSpacing: -0.2 },
-  trail: { fontSize: 10, lineHeight: 15, fontWeight: '500', letterSpacing: -0.2 },
-  trailRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
-  trailDot: { width: 3, height: 3, borderRadius: 1.5 },
 });

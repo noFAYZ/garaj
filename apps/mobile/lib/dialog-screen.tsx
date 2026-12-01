@@ -1,10 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PressableScale } from './motion';
 import { lift, radius, rimmed, spacing, useTheme } from './theme';
+import { Icon } from './instrument';
 
 /**
  * A route drawn as the app's dialog card (user, 2026-12-01: Add vehicle and New garage "as
@@ -67,7 +67,7 @@ export function DialogScreen({
             scaleTo={0.9}
             style={[styles.close, { backgroundColor: theme.muted }]}
           >
-            <Ionicons name="close" size={18} color={theme.foreground} />
+            <Icon name="close" size={18} color={theme.foreground} />
           </PressableScale>
         </View>
         {children}

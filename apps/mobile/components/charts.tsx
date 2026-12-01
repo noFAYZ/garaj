@@ -43,7 +43,7 @@ export const LABEL = {
   textTransform: 'uppercase',
 } as const;
 
-/** The axis' mono figures, and Cascadia's advance in ems, to size a label before it is drawn. */
+/** The axis' figures, and a tabular digit's advance in ems, to size a label before it is drawn. */
 const TICK = 9;
 const ADVANCE = 0.59;
 /** Between columns, and the gutter at the right that holds the scale. */

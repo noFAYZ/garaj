@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -27,6 +26,7 @@ import Svg, {
 import { composite } from '@vehicle-os/ui';
 import { ease, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { spacing, typeScale, useTheme, type Theme } from '@/lib/theme';
+import { Icon } from '@/lib/instrument';
 
 /*
  * The welcome, drawn after the user's reference (2026-11-29): a full-bleed copper sky over hills and
@@ -138,7 +138,7 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
             scaleTo={0.92}
             style={[styles.key, { backgroundColor: theme.primary }]}
           >
-            <Ionicons name="arrow-forward" size={24} color={theme.primaryForeground} />
+            <Icon name="arrow-forward" size={24} color={theme.primaryForeground} />
           </PressableScale>
         </Rise>
       </View>

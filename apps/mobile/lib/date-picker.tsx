@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,6 +5,7 @@ import { localDay } from '@vehicle-os/ui';
 import { PressableScale, Rise } from '@/lib/motion';
 import { figure, radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { DATE_LOCALE } from '@/lib/format';
+import { Icon } from './instrument';
 
 /**
  * Dates, everywhere, from one place.
@@ -122,7 +122,7 @@ function Trigger({
       scaleTo={0.98}
       style={[styles.trigger, { backgroundColor: theme.muted }]}
     >
-      <Ionicons name="calendar-outline" size={15} color={theme.mutedForeground} />
+      <Icon name="calendar-outline" size={15} color={theme.mutedForeground} />
       <Text
         numberOfLines={1}
         style={[
@@ -132,7 +132,7 @@ function Trigger({
       >
         {text}
       </Text>
-      <Ionicons name="chevron-down" size={14} color={theme.mutedForeground} />
+      <Icon name="chevron-down" size={14} color={theme.mutedForeground} />
     </PressableScale>
   );
 }
@@ -204,7 +204,7 @@ function Calendar({
                 hitSlop={8}
                 style={[styles.arrow, { backgroundColor: theme.muted }]}
               >
-                <Ionicons name="chevron-back" size={16} color={theme.foreground} />
+                <Icon name="chevron-back" size={16} color={theme.foreground} />
               </PressableScale>
               <PressableScale
                 onPress={() => shiftMonth(1)}
@@ -213,7 +213,7 @@ function Calendar({
                 hitSlop={8}
                 style={[styles.arrow, { backgroundColor: theme.muted }]}
               >
-                <Ionicons name="chevron-forward" size={16} color={theme.foreground} />
+                <Icon name="chevron-forward" size={16} color={theme.foreground} />
               </PressableScale>
             </View>
 

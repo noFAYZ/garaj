@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -22,7 +21,7 @@ import { VehicleTicketCard, VehicleTicketSkeleton } from '@/components/showroom'
 import { useSpent } from '@/components/vehicle-card';
 import { api } from '@/lib/api';
 import { humanise } from '@/lib/format';
-import { Chip, ToneTile } from '@/lib/instrument';
+import { Chip, ToneTile, Icon } from '@/lib/instrument';
 import { PressableScale, Rise, useScrollY } from '@/lib/motion';
 import { Dropdown, type Anchor } from '@/lib/pickers';
 import { radius, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
@@ -134,7 +133,7 @@ export default function VehiclesScreen() {
                   >
                     {garageTitle}
                   </Text>
-                  <Ionicons name="chevron-down" size={16} color={theme.mutedForeground} />
+                  <Icon name="chevron-down" size={16} color={theme.mutedForeground} />
                 </PressableScale>
                 <IconButton
                   icon="add"
@@ -152,7 +151,7 @@ export default function VehiclesScreen() {
                   { backgroundColor: theme.input, borderColor: theme.borderStrong },
                 ]}
               >
-                <Ionicons name="search" size={17} color={theme.mutedForeground} />
+                <Icon name="search" size={17} color={theme.mutedForeground} />
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
@@ -170,7 +169,7 @@ export default function VehiclesScreen() {
                     accessibilityLabel="Clear search"
                     hitSlop={10}
                   >
-                    <Ionicons name="close-circle" size={18} color={theme.mutedForeground} />
+                    <Icon name="close-circle" size={18} color={theme.mutedForeground} />
                   </PressableScale>
                 ) : null}
               </View>
@@ -230,7 +229,7 @@ export default function VehiclesScreen() {
           ) : (
             <View style={[styles.empty, { backgroundColor: theme.cardRaised }, rimmed(theme)]}>
               <ToneTile tone="neutral" size={64}>
-                <Ionicons name="car-sport" size={30} color={theme.foreground} />
+                <Icon name="car-sport" size={30} color={theme.foreground} />
               </ToneTile>
               <Text style={[typeScale.title, { color: theme.foreground }]}>No vehicles yet</Text>
               <Text

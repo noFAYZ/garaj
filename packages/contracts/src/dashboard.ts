@@ -1,7 +1,17 @@
 import { Type, type Static } from '@sinclair/typebox';
-import { EventTypeSchema, IsoDateTime, MoneyOutput, Nullable, Uuid } from './common';
+import {
+  CurrencyCode,
+  DistanceUnit,
+  EventTypeSchema,
+  IsoDate,
+  IsoDateTime,
+  MoneyOutput,
+  Nullable,
+  Uuid,
+} from './common';
 import { DueItem } from './maintenance';
 import { ExpiringDocument } from './documents';
+import { TripRoute } from './events';
 
 export const ActivityItem = Type.Object({
   id: Uuid,
@@ -11,6 +21,10 @@ export const ActivityItem = Type.Object({
   vehicleId: Uuid,
   vehicleName: Type.String(),
   cost: Nullable(MoneyOutput),
+  /** A trip's ends, and its trace cut to a few dozen points: enough to draw it small. */
+  route: Type.Optional(Nullable(TripRoute)),
+  /** How far a trip went, in its own unit. */
+  trip: Type.Optional(Nullable(Type.Object({ distance: Type.Integer(), unit: DistanceUnit }))),
 });
 export type ActivityItem = Static<typeof ActivityItem>;
 
@@ -41,6 +55,24 @@ export const Dashboard = Type.Object({
      */
     spentThisMonth: Nullable(MoneyOutput),
     spentLastMonth: Nullable(MoneyOutput),
+    /**
+     * Running spend for Home's chart, in one currency: this month's, else last month's, else the
+     * one most was spent in. Per UTC day since the first of the month five months back, and per
+     * UTC month all time, oldest first; days and months with nothing spent are left out. Null when
+     * nothing has been spent.
+     */
+    spending: Nullable(
+      Type.Object({
+        currency: CurrencyCode,
+        days: Type.Array(Type.Object({ day: IsoDate, amountMinor: Type.Integer() })),
+        months: Type.Array(
+          Type.Object({
+            month: Type.String({ pattern: '^\\d{4}-\\d{2}$' }),
+            amountMinor: Type.Integer(),
+          }),
+        ),
+      }),
+    ),
   }),
 
   /**

@@ -1,14 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -33,7 +31,7 @@ import type { AddRequest } from '@/lib/add-request';
 import { api } from '@/lib/api';
 import { confirmDiscard } from '@/lib/discard';
 import { fileParams, pickPhoto, type PickedFile } from '@/lib/file-picker';
-import { Glyph } from '@/lib/instrument';
+import { Glyph, Icon } from '@/lib/instrument';
 import { ease, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { lift, radius, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
 import { DialogHost } from '@/lib/dialog';
@@ -135,7 +133,7 @@ export function AddGlyph({
 }
 
 /**
- * What + offers, as a sheet in two steps.
+ * What + offers, as a dialog in two steps (a drawer until 2026-12-01).
  *
  * First: capture — the camera or the library, because a phone is where the receipt, the paper and
  * the car actually are — or start from one of the forms. Then, with a photo in hand: what is it?
@@ -161,11 +159,14 @@ export function AddSheet({
   initialQuick = null,
   initialMode = null,
   initialRequest = null,
+  initialReceipt = null,
   vehicleId,
   subject,
   onClose,
 }: {
   initialFile: PickedFile | null;
+  /** A receipt just photographed (a dock's "Photo a receipt"): the log opens on it, reading it. */
+  initialReceipt?: PickedFile | null;
   /**
    * Opens straight onto one of the quick entries — the hero's odometer press does this, and the
    * app's own + for a fill-up, a reading or a service, where the form asks which vehicle first.
@@ -186,11 +187,11 @@ export function AddSheet({
   const router = useRouter();
   const [file, setFile] = useState<PickedFile | null>(initialFile);
   const [form, setForm] = useState<OpenForm | null>(
-    initialQuick || initialMode || initialRequest
+    initialQuick || initialMode || initialRequest || initialReceipt
       ? {
           mode: initialRequest?.mode ?? initialMode ?? 'done',
           quick: initialQuick,
-          photo: null,
+          photo: initialReceipt,
           ...(initialRequest ? { request: initialRequest } : {}),
         }
       : null,
@@ -208,92 +209,40 @@ export function AddSheet({
   const starts = QUICK_ACTIONS.find((action) => action.kind === form?.quick)?.starts;
 
   /*
-   * The sheet's own motion: it springs up from below while the page dims, follows a thumb that
-   * drags it down by its grabber, and drops away — then closes — when let go far or fast enough.
-   * Native-driven throughout; the drag only ever sets the value the springs animate.
+   * A dialog, not a drawer (user, 2026-12-01): a card in the middle of the screen that grows into
+   * place over the dim, and grows in again as it moves from the menu to a photo or a form.
    */
-  const [drop] = useState(() => new Animated.Value(reduce ? 0 : 600));
+  const step = form ? `form-${form.mode}` : file ? 'photo' : 'menu';
+  const [pop] = useState(() => new Animated.Value(reduce ? 1 : 0));
   const [dim] = useState(() => new Animated.Value(reduce ? 1 : 0));
   useEffect(() => {
     if (reduce) return;
-    Animated.parallel([
-      Animated.timing(drop, { toValue: 0, duration: 180, easing: ease.out, useNativeDriver: true }),
-      Animated.timing(dim, { toValue: 1, duration: 180, easing: ease.out, useNativeDriver: true }),
-    ]).start();
-  }, [drop, dim, reduce]);
-
-  /*
-   * A form is a dialog of its own, not a step of the sheet: a card in the middle of the screen that
-   * grows into place over the same scrim (already down, when it comes from the menu).
-   */
-  const asked = form !== null;
-  const [pop] = useState(() => new Animated.Value(reduce ? 1 : 0));
-  useEffect(() => {
-    if (!asked) return;
-    if (reduce) return pop.setValue(1);
     pop.setValue(0);
     Animated.parallel([
       Animated.timing(pop, { toValue: 1, duration: 140, easing: ease.out, useNativeDriver: true }),
       Animated.timing(dim, { toValue: 1, duration: 140, easing: ease.out, useNativeDriver: true }),
     ]).start();
-  }, [asked, pop, dim, reduce]);
+  }, [step, pop, dim, reduce]);
 
-  // `drop` never changes, so the responder made on the first render can call this one.
-  const settle = () =>
-    Animated.spring(drop, { toValue: 0, useNativeDriver: true, speed: 18, bounciness: 6 }).start();
   /** Leaving the form for `then` — the menu, or no sheet at all — once a form with input agrees. */
   const leave = (then: () => void) => {
     if (!dirty) {
       then();
       return;
     }
-    // Back in place under the question, wherever a drag left it.
-    settle();
     confirmDiscard(then);
   };
-  const slideAway = () => {
+  const shrinkAway = () => {
     if (reduce) {
       onClose();
       return;
     }
     Animated.parallel([
-      // The dialog shrinks away where it stands; the sheet drops.
-      asked
-        ? Animated.timing(pop, {
-            toValue: 0,
-            duration: 110,
-            easing: ease.in,
-            useNativeDriver: true,
-          })
-        : Animated.timing(drop, {
-            toValue: 600,
-            duration: 160,
-            easing: ease.in,
-            useNativeDriver: true,
-          }),
-      Animated.timing(dim, { toValue: 0, duration: 160, useNativeDriver: true }),
+      Animated.timing(pop, { toValue: 0, duration: 110, easing: ease.in, useNativeDriver: true }),
+      Animated.timing(dim, { toValue: 0, duration: 140, useNativeDriver: true }),
     ]).start(() => onClose());
   };
-  const dismiss = () => leave(slideAway);
-
-  // The responder is made once; the close it calls is whatever this render's is.
-  const dismissRef = useRef(dismiss);
-  dismissRef.current = dismiss;
-
-  const [pan] = useState(() =>
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_event, gesture) =>
-        gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-      onPanResponderMove: (_event, gesture) => drop.setValue(Math.max(0, gesture.dy)),
-      onPanResponderRelease: (_event, gesture) => {
-        if (gesture.dy > 110 || gesture.vy > 1.1) {
-          dismissRef.current();
-        } else {
-          settle();
-        }
-      },
-    }),
-  );
+  const dismiss = () => leave(shrinkAway);
   const capture = async (source: 'camera' | 'library') => {
     setError(null);
     setBusy(source);
@@ -388,6 +337,19 @@ export function AddSheet({
       request: { vehicleId: item.vehicleId, planId: item.plan.id, mode: 'done' },
     });
 
+  const closeKey = (
+    <PressableScale
+      onPress={dismiss}
+      accessibilityRole="button"
+      accessibilityLabel="Close"
+      hitSlop={8}
+      scaleTo={0.9}
+      style={[styles.iconButton, { backgroundColor: theme.muted }]}
+    >
+      <Icon name="close" size={18} color={theme.foreground} />
+    </PressableScale>
+  );
+
   return (
     <Modal
       visible
@@ -395,26 +357,22 @@ export function AddSheet({
       animationType="none"
       onRequestClose={dismiss}
       statusBarTranslucent
-      // Under the navigation bar too, so the dim reaches the foot; the sheet pads for the bar.
+      // Under the navigation bar too, so the dim reaches the foot.
       navigationBarTranslucent
     >
       {/*
-       * The sheet lifts with the keyboard. Without this the quick entry inside it is typed at
-       * blind — the odometer is the first field, and on a short phone the keyboard covers the
-       * panel the moment it opens.
+       * The dialog lifts with the keyboard: without this a form inside it is typed at blind — the
+       * odometer is the first field, and on a short phone the keyboard covers it.
        */}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
-        {/* Never under the bars: a sheet or dialog taller than the room left shrinks instead. */}
+        {/* Never under the bars: a dialog taller than the room left shrinks, and its body scrolls. */}
         <View
           style={[
-            asked ? styles.dialogFrame : styles.frame,
-            {
-              paddingTop: insets.top + spacing.sm,
-              paddingBottom: asked ? insets.bottom + spacing.sm : 0,
-            },
+            styles.dialogFrame,
+            { paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.sm },
           ]}
         >
           <Animated.View
@@ -427,26 +385,26 @@ export function AddSheet({
               style={StyleSheet.absoluteFill}
             />
           </Animated.View>
-          {form ? (
-            <Animated.View
-              accessibilityViewIsModal
-              style={[
-                styles.dialog,
-                { backgroundColor: theme.popover },
-                rimmed(theme),
-                lift(theme),
-                {
-                  opacity: pop,
-                  transform: [
-                    { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
-                  ],
-                },
-              ]}
-            >
-              {/*
-               * The add form itself: a log, or a reminder, each its own dialog. It saves to this
-               * phone's queue and closes: a quick entry is over before the network is involved.
-               */}
+          <Animated.View
+            accessibilityViewIsModal
+            style={[
+              styles.dialog,
+              { backgroundColor: theme.popover },
+              rimmed(theme),
+              lift(theme),
+              {
+                opacity: pop,
+                transform: [
+                  { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
+                ],
+              },
+            ]}
+          >
+            {form ? (
+              /*
+               * The add form itself: a log, or a reminder. It saves to this phone's queue and
+               * closes: an entry is over before the network is involved.
+               */
               <AddActivity
                 key={form.mode}
                 vehicleId={form.request?.vehicleId ?? vehicleId}
@@ -454,177 +412,130 @@ export function AddSheet({
                 initialKind={form.request?.kind ?? starts?.kind ?? null}
                 initialLine={starts?.line ?? ''}
                 // A tracked trip opens on its fields: the distance, the ends, the purpose.
-                initialEntry={form.request?.trip ? 'detailed' : starts?.entry}
                 initialTrip={form.request?.trip ?? null}
                 initialScheduleId={form.request?.planId ?? null}
                 initialPhoto={form.photo}
                 inSheet
                 onDirty={setDirty}
-                close={
-                  <PressableScale
-                    onPress={dismiss}
-                    accessibilityRole="button"
-                    accessibilityLabel="Close"
-                    hitSlop={8}
-                    scaleTo={0.9}
-                    style={[styles.iconButton, { backgroundColor: theme.muted }]}
-                  >
-                    <Ionicons name="close" size={18} color={theme.foreground} />
-                  </PressableScale>
-                }
+                close={closeKey}
                 onDone={onClose}
                 onAddVehicle={() => go('/add/vehicle')}
               />
-            </Animated.View>
-          ) : (
-            <Animated.View style={{ flexShrink: 1, transform: [{ translateY: drop }] }}>
-              <View
-                style={[
-                  styles.sheet,
-                  {
-                    backgroundColor: theme.popover,
-                    paddingBottom: insets.bottom + spacing.lg,
-                  },
-                  rimmed(theme),
-                  lift(theme),
-                ]}
-              >
-                {/* The handle: a drag here, down, puts the sheet away. */}
-                <View {...pan.panHandlers} style={styles.handle}>
-                  <View style={[styles.grabber, { backgroundColor: theme.borderStrong }]} />
+            ) : file ? (
+              <View style={styles.menuFrame}>
+                <View style={styles.header}>
+                  <PressableScale
+                    onPress={() => setFile(null)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back"
+                    hitSlop={8}
+                    style={[styles.iconButton, { backgroundColor: theme.muted }]}
+                  >
+                    <Icon name="chevron-back" size={18} color={theme.foreground} />
+                  </PressableScale>
+                  <View style={styles.heading}>
+                    <Text
+                      accessibilityRole="header"
+                      style={[styles.title, { color: theme.foreground }]}
+                    >
+                      What is this?
+                    </Text>
+                  </View>
+                  {closeKey}
                 </View>
 
-                {file ? (
-                  <Rise key="photo" style={styles.menu}>
-                    <View style={styles.sheetHeader}>
-                      <PressableScale
-                        onPress={() => setFile(null)}
-                        accessibilityRole="button"
-                        accessibilityLabel="Back"
-                        hitSlop={8}
-                        style={[styles.iconButton, { backgroundColor: theme.muted }]}
-                      >
-                        <Ionicons name="chevron-back" size={18} color={theme.foreground} />
-                      </PressableScale>
-                      <View style={styles.heading}>
-                        <Text
-                          accessibilityRole="header"
-                          style={[styles.title, { color: theme.foreground }]}
-                        >
-                          What is this?
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={[styles.preview, { backgroundColor: theme.muted }]}>
-                      <Image
-                        source={{ uri: file.uri }}
-                        style={StyleSheet.absoluteFill}
-                        contentFit="cover"
-                        transition={150}
-                        accessibilityIgnoresInvertColors
-                      />
-                      <PressableScale
-                        onPress={() => void capture('camera')}
-                        accessibilityRole="button"
-                        accessibilityLabel="Retake photo"
-                        scaleTo={0.94}
-                        style={[styles.retake, { backgroundColor: theme.popover }]}
-                      >
-                        <Ionicons
-                          name="camera-reverse-outline"
-                          size={14}
-                          color={theme.foreground}
-                        />
-                        <Text style={[styles.pillLabel, { color: theme.foreground }]}>Retake</Text>
-                      </PressableScale>
-                    </View>
-
-                    <Tiles
-                      // Three (bound to a vehicle) fill one row; four, two rows of two.
-                      columns={destinations.length === 3 ? 3 : 2}
-                      tiles={destinations.map((destination) => ({
-                        ...destination,
-                        // A receipt is read into the add form, here; the rest go to their screens.
-                        onPress: () => follow(destination.to, file),
-                      }))}
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  style={styles.menuScroll}
+                  contentContainerStyle={styles.menu}
+                >
+                  <View style={[styles.preview, { backgroundColor: theme.muted }]}>
+                    <Image
+                      source={{ uri: file.uri }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                      transition={150}
+                      accessibilityIgnoresInvertColors
                     />
-                  </Rise>
-                ) : (
-                  <Rise key="menu" style={styles.menuFrame}>
-                    <View style={styles.sheetHeader}>
-                      <View style={styles.heading}>
-                        <Text
-                          accessibilityRole="header"
-                          style={[styles.title, { color: theme.foreground }]}
-                        >
-                          Add
-                        </Text>
-                        {/* Named, so a sheet that will not ask which vehicle says which it means. */}
-                        {subject ? (
-                          <Text
-                            numberOfLines={1}
-                            style={[styles.subtitle, { color: theme.mutedForeground }]}
-                          >
-                            {subject}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <PressableScale
-                        onPress={dismiss}
-                        accessibilityRole="button"
-                        accessibilityLabel="Close"
-                        hitSlop={8}
-                        scaleTo={0.9}
-                        style={[styles.iconButton, { backgroundColor: theme.muted }]}
-                      >
-                        <Ionicons name="close" size={18} color={theme.foreground} />
-                      </PressableScale>
-                    </View>
-
-                    {/*
-                     * Under the header, the rest scrolls: with what is due and the garage's own
-                     * keys it is taller than a small phone's room, and the sheet shrinks to fit.
-                     */}
-                    <ScrollView
-                      showsVerticalScrollIndicator={false}
-                      style={styles.menuScroll}
-                      contentContainerStyle={styles.menu}
+                    <PressableScale
+                      onPress={() => void capture('camera')}
+                      accessibilityRole="button"
+                      accessibilityLabel="Retake photo"
+                      scaleTo={0.94}
+                      style={[styles.retake, { backgroundColor: theme.popover }]}
                     >
-                      {/*
-                       * The photo first, as the sheet's one copper: the receipt, the paper and the car
-                       * are in front of the phone, and what is in the picture is read for you. The
-                       * camera is the press; the library rides on it as a small key.
-                       */}
-                      <Rise
-                        index={1}
-                        style={[styles.capture, { backgroundColor: theme.primarySoft }]}
+                      <Icon name="camera-reverse-outline" size={14} color={theme.foreground} />
+                      <Text style={[styles.pillLabel, { color: theme.foreground }]}>Retake</Text>
+                    </PressableScale>
+                  </View>
+
+                  <Tiles
+                    // Three (bound to a vehicle) fill one row; four, two rows of two.
+                    columns={destinations.length === 3 ? 3 : 2}
+                    tiles={destinations.map((destination) => ({
+                      ...destination,
+                      // A receipt is read into the add form, here; the rest go to their screens.
+                      onPress: () => follow(destination.to, file),
+                    }))}
+                  />
+                </ScrollView>
+              </View>
+            ) : (
+              <View style={styles.menuFrame}>
+                <View style={styles.header}>
+                  <View style={styles.heading}>
+                    <Text
+                      accessibilityRole="header"
+                      style={[styles.title, { color: theme.foreground }]}
+                    >
+                      Add
+                    </Text>
+                    {/* Named, so a dialog that will not ask which vehicle says which it means. */}
+                    {subject ? (
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.subtitle, { color: theme.mutedForeground }]}
                       >
-                        <PressableScale
-                          onPress={() => void capture('camera')}
-                          disabled={busy !== null}
-                          accessibilityRole="button"
-                          accessibilityLabel="Snap a photo"
-                          accessibilityHint="A receipt, a paper or the vehicle, read for you"
-                          accessibilityState={{ busy: busy === 'camera' }}
-                          scaleTo={0.97}
-                          style={styles.captureMain}
-                        >
-                          <View style={[styles.captureKey, { backgroundColor: theme.primary }]}>
-                            {busy === 'camera' ? (
-                              <ActivityIndicator size="small" color={theme.primaryForeground} />
-                            ) : (
-                              <Ionicons name="camera" size={21} color={theme.primaryForeground} />
-                            )}
-                          </View>
-                          <View style={styles.captureLine}>
-                            <Text style={[styles.captureTitle, { color: theme.foreground }]}>
-                              Snap a photo
-                            </Text>
-                            {/* It reads what it sees: the spark says so, as on the form's key. */}
-                            <Ionicons name="sparkles" size={13} color={theme.primary} />
-                          </View>
-                        </PressableScale>
+                        {subject}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {closeKey}
+                </View>
+
+                {/*
+                 * Under the header, the rest scrolls: with what is due and the garage's own keys it
+                 * is taller than a small phone's room, and the dialog shrinks to fit.
+                 */}
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  style={styles.menuScroll}
+                  contentContainerStyle={styles.menu}
+                >
+                  {/*
+                   * Two ways in that start from where the phone is, side by side: the photo — the
+                   * dialog's one copper, read for you, the library a small key on it — and a trip
+                   * recorded by GPS as it is driven (app/trip).
+                   */}
+                  <View style={styles.bento}>
+                    <PressableScale
+                      onPress={() => void capture('camera')}
+                      disabled={busy !== null}
+                      accessibilityRole="button"
+                      accessibilityLabel="Snap a photo"
+                      accessibilityHint="A receipt, a paper or the vehicle, read for you"
+                      accessibilityState={{ busy: busy === 'camera' }}
+                      scaleTo={0.97}
+                      style={[styles.bentoCard, { backgroundColor: theme.primarySoft }]}
+                    >
+                      <View style={styles.bentoTop}>
+                        <View style={[styles.bentoKey, { backgroundColor: theme.primary }]}>
+                          {busy === 'camera' ? (
+                            <ActivityIndicator size="small" color={theme.primaryForeground} />
+                          ) : (
+                            <Icon name="camera" size={20} color={theme.primaryForeground} />
+                          )}
+                        </View>
                         <PressableScale
                           onPress={() => void capture('library')}
                           disabled={busy !== null}
@@ -632,77 +543,83 @@ export function AddSheet({
                           accessibilityLabel="Upload"
                           accessibilityHint="A photo already on this phone"
                           accessibilityState={{ busy: busy === 'library' }}
-                          scaleTo={0.92}
-                          style={[styles.upload, { backgroundColor: theme.cardRaised }]}
+                          hitSlop={6}
+                          scaleTo={0.9}
+                          style={[styles.upload, { backgroundColor: theme.popover }]}
                         >
                           {busy === 'library' ? (
                             <ActivityIndicator size="small" color={theme.foreground} />
                           ) : (
-                            <Ionicons name="images-outline" size={16} color={theme.foreground} />
+                            <Icon name="images-outline" size={15} color={theme.foreground} />
                           )}
                         </PressableScale>
-                      </Rise>
-
-                      {/* A trip recorded by GPS as it is driven (app/trip). */}
-                      <PressableScale
-                        onPress={() => go('/trip')}
-                        accessibilityRole="button"
-                        accessibilityLabel="Track a trip"
-                        accessibilityHint="Records the route by GPS while you drive"
-                        scaleTo={0.98}
-                        style={[styles.track, { backgroundColor: theme.muted }]}
-                      >
-                        <View style={[styles.trackKey, { backgroundColor: theme.cardRaised }]}>
-                          <Ionicons name="navigate" size={18} color={theme.primary} />
-                        </View>
-                        <Text style={[styles.trackTitle, { color: theme.foreground }]}>
-                          Track a trip
+                      </View>
+                      <View style={styles.bentoLine}>
+                        <Text style={[styles.bentoTitle, { color: theme.foreground }]}>
+                          Snap a photo
                         </Text>
-                        <Ionicons name="chevron-forward" size={16} color={theme.mutedForeground} />
-                      </PressableScale>
-
-                      {error ? (
-                        <View style={[styles.banner, { backgroundColor: theme.warningSoft }]}>
-                          <Text
-                            accessibilityRole="alert"
-                            style={[typeScale.caption, { color: theme.warning }]}
-                          >
-                            {error}
-                          </Text>
+                        {/* It reads what it sees: the spark says so, as on the form's key. */}
+                        <Icon name="sparkles" size={12} color={theme.primary} />
+                      </View>
+                    </PressableScale>
+                    <PressableScale
+                      onPress={() => go('/trip')}
+                      accessibilityRole="button"
+                      accessibilityLabel="Track a trip"
+                      accessibilityHint="Records the route by GPS while you drive"
+                      scaleTo={0.97}
+                      style={[styles.bentoCard, { backgroundColor: theme.muted }]}
+                    >
+                      <View style={styles.bentoTop}>
+                        <View style={[styles.bentoKey, { backgroundColor: theme.cardRaised }]}>
+                          <Icon name="navigate" size={19} color={theme.primary} />
                         </View>
-                      ) : null}
+                      </View>
+                      <Text style={[styles.bentoTitle, { color: theme.foreground }]}>
+                        Track a trip
+                      </Text>
+                    </PressableScale>
+                  </View>
 
-                      {due.length > 0 ? (
-                        <View style={styles.section}>
-                          {due.map((item, index) => (
-                            <Rise key={item.plan.id} index={index + 2}>
-                              <DueCard
-                                item={item}
-                                showVehicle={!vehicleId}
-                                onLog={() => complete(item)}
-                              />
-                            </Rise>
-                          ))}
-                        </View>
-                      ) : null}
+                  {error ? (
+                    <View style={[styles.banner, { backgroundColor: theme.warningSoft }]}>
+                      <Text
+                        accessibilityRole="alert"
+                        style={[typeScale.caption, { color: theme.warning }]}
+                      >
+                        {error}
+                      </Text>
+                    </View>
+                  ) : null}
 
-                      <Tiles columns={3} tiles={tiles} />
-
-                      {vehicleId ? null : (
-                        <GrowCombo
-                          onVehicle={() => go('/add/vehicle')}
-                          onGarage={() => go('/add/garage')}
-                          onClose={onClose}
+                  {due.length > 0 ? (
+                    <View style={styles.section}>
+                      {due.map((item) => (
+                        <DueCard
+                          key={item.plan.id}
+                          item={item}
+                          showVehicle={!vehicleId}
+                          onLog={() => complete(item)}
                         />
-                      )}
-                    </ScrollView>
-                  </Rise>
-                )}
+                      ))}
+                    </View>
+                  ) : null}
+
+                  <Tiles columns={3} tiles={tiles} />
+
+                  {vehicleId ? null : (
+                    <GrowCombo
+                      onVehicle={() => go('/add/vehicle')}
+                      onGarage={() => go('/add/garage')}
+                      onClose={onClose}
+                    />
+                  )}
+                </ScrollView>
               </View>
-            </Animated.View>
-          )}
+            )}
+          </Animated.View>
         </View>
-        {/* This sheet is its own window: what it asks has to show inside it, not behind it. */}
+        {/* This dialog is its own window: what it asks has to show inside it, not behind it. */}
         <DialogHost />
       </KeyboardAvoidingView>
     </Modal>
@@ -787,7 +704,7 @@ function DueCard({
         </Text>
       </View>
       <View style={[styles.logKey, { backgroundColor: theme.primary }]}>
-        <Ionicons name="checkmark" size={13} color={theme.primaryForeground} />
+        <Icon name="checkmark" size={13} color={theme.primaryForeground} />
         <Text style={[styles.logLabel, { color: theme.primaryForeground }]}>Log</Text>
       </View>
     </PressableScale>
@@ -795,7 +712,6 @@ function DueCard({
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1, justifyContent: 'flex-end' },
   dialogFrame: {
     flex: 1,
     justifyContent: 'center',
@@ -812,21 +728,31 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: spacing.lg,
   },
-  sheet: {
-    flexShrink: 1,
-    borderTopLeftRadius: radius.xxxl + 4,
-    borderTopRightRadius: radius.xxxl + 4,
-    borderBottomWidth: 0,
-    paddingHorizontal: spacing.md + 2,
-    gap: spacing.xs,
-  },
-  handle: { alignItems: 'center', paddingTop: spacing.sm + 2, paddingBottom: spacing.xs },
-  grabber: { width: 40, height: 5, borderRadius: 999 },
   menu: { gap: spacing.md },
-  // The menu shrinks to the sheet's room; its header stays, the rest scrolls under it.
+  // The menu shrinks to the dialog's room; its header stays, the rest scrolls under it.
   menuFrame: { flexShrink: 1, gap: spacing.md },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 },
+  bento: { flexDirection: 'row', gap: 8 },
+  bentoCard: {
+    flex: 1,
+    minHeight: 104,
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: 12,
+    borderRadius: radius.lg,
+    borderCurve: 'continuous',
+  },
+  bentoTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  bentoKey: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bentoLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  bentoTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700', letterSpacing: -0.2 },
   menuScroll: { flexShrink: 1 },
-  sheetHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 },
   heading: { flex: 1, minWidth: 0, gap: 1 },
   title: { fontSize: 18, lineHeight: 23, fontWeight: '700', letterSpacing: -0.45 },
   subtitle: { fontSize: 12, lineHeight: 16 },
@@ -837,55 +763,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  capture: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderRadius: radius.lg,
-    paddingRight: 10,
-  },
-  captureMain: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 68,
-    paddingLeft: 11,
-  },
-  captureKey: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  captureTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700', letterSpacing: -0.2 },
-  captureLine: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   upload: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pillLabel: { fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
-  track: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 54,
-    paddingLeft: 9,
-    paddingRight: 14,
-    borderRadius: radius.lg,
-  },
-  trackKey: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  trackTitle: { flex: 1, fontSize: 15, lineHeight: 19, fontWeight: '700', letterSpacing: -0.2 },
   section: { gap: spacing.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
   third: { width: '31.9%' },

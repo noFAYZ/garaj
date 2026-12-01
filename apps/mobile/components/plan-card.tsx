@@ -1,8 +1,8 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import { PressableScale, useReduceMotion } from '@/lib/motion';
 import { CARD, figure, leaf, useTheme } from '@/lib/theme';
+import { Icon } from '@/lib/instrument';
 
 /** The card's edge, the same width chosen or not, so choosing never shifts it. */
 const EDGE = 1.5;
@@ -93,7 +93,7 @@ export function PlanCard({
           <View style={[styles.foot, styles.footRight, { backgroundColor: edge }]}>
             <View style={[styles.cut, styles.cutRight, { backgroundColor: theme.background }]} />
           </View>
-          <Ionicons name="sparkles" size={10} color={theme.primaryForeground} />
+          <Icon name="sparkles" size={10} color={theme.primaryForeground} />
           <Text style={[styles.tabText, { color: theme.primaryForeground }]}>
             {tab.toUpperCase()}
           </Text>
@@ -104,7 +104,7 @@ export function PlanCard({
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.radioOn, { backgroundColor: theme.primary }, pop]}
         >
-          <Ionicons name="checkmark" size={15} color={theme.primaryForeground} />
+          <Icon name="checkmark" size={15} color={theme.primaryForeground} />
         </Animated.View>
       </View>
 

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -240,7 +239,7 @@ export default function GarageScreen() {
                   style={styles.person}
                 >
                   <View style={[styles.addIcon, { backgroundColor: theme.primarySoft }]}>
-                    <Ionicons name="person-add" size={18} color={theme.primary} />
+                    <Icon name="person-add" size={18} color={theme.primary} />
                   </View>
                   <Text style={[typeScale.label, { color: theme.primary }]}>Add someone</Text>
                 </PressableScale>
@@ -495,7 +494,7 @@ function AddKey({ onPress }: { onPress: () => void }) {
         style={[styles.tag, styles.addTag, styles.dashed, { borderColor: theme.borderStrong }]}
       >
         <View style={[styles.addIcon, { backgroundColor: theme.primarySoft }]}>
-          <Ionicons name="add" size={22} color={theme.primary} />
+          <Icon name="add" size={22} color={theme.primary} />
         </View>
         <Text style={[typeScale.label, { color: theme.primary }]}>Add vehicle</Text>
       </PressableScale>
@@ -580,7 +579,7 @@ function VehicleBadge({ vehicle, size }: { vehicle: Vehicle; size: number }) {
       {vehicle.make ? (
         <BrandLogo make={vehicle.make} size={size * 0.8} />
       ) : (
-        <Ionicons
+        <Icon
           name={vehicleIcon(vehicle.vehicleType)}
           size={size * 0.45}
           color={theme.mutedForeground}
@@ -638,7 +637,7 @@ function PersonRow({
             {humanise(member.role)}
           </Text>
           <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>·</Text>
-          <Ionicons name="key-outline" size={12} color={theme.mutedForeground} />
+          <Icon name="key-outline" size={12} color={theme.mutedForeground} />
           <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
             {keys ? (
               <Text style={[figure, { fontWeight: '600', color: theme.foreground }]}>
@@ -666,7 +665,7 @@ function PersonRow({
           ))}
         </View>
       ) : null}
-      {onPress ? <Ionicons name="chevron-forward" size={16} color={theme.mutedForeground} /> : null}
+      {onPress ? <Icon name="chevron-forward" size={16} color={theme.mutedForeground} /> : null}
     </PressableScale>
   );
 }
@@ -716,7 +715,7 @@ function TickRow({
             : { borderColor: theme.borderStrong },
         ]}
       >
-        {checked ? <Ionicons name="checkmark" size={14} color={theme.primaryForeground} /> : null}
+        {checked ? <Icon name="checkmark" size={14} color={theme.primaryForeground} /> : null}
       </View>
     </PressableScale>
   );

@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Linking, Pressable, StyleSheet, Text } from 'react-native';
 import { PumpPicker, PumpPreview } from '@/components/pump-prices';
 import { SettingsPage } from '@/components/settings-kit';
 import { Rise } from '@/lib/motion';
 import { typeScale, useTheme } from '@/lib/theme';
+import { Icon } from '@/lib/instrument';
 
 const SOURCE = 'https://openvan.camp/';
 
@@ -33,7 +33,7 @@ export default function FuelPricesScreen() {
           <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
             Weekly · Data: OpenVan.camp (CC BY 4.0)
           </Text>
-          <Ionicons name="open-outline" size={12} color={theme.mutedForeground} />
+          <Icon name="open-outline" size={12} color={theme.mutedForeground} />
         </Pressable>
       </Rise>
     </SettingsPage>

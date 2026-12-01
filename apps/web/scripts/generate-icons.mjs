@@ -120,28 +120,259 @@ const ICONS = {
   people: 'users-group-rounded-bold-duotone',
 };
 
-const collection = JSON.parse(readFileSync(source, 'utf8'));
+/**
+ * The phone's own glyphs, beyond the shared vocabulary — written to the phone's art only, so the
+ * web's bundle does not carry them. Named as the app has always called them (the names are
+ * Ionicons', from before the phone drew Solar): `-linear` where Ionicons drew `-outline` or a bare
+ * stroke (a chevron, a tick), `-bold` where it filled. A name here wins over the shared one on the
+ * phone, so `add` is a plain plus there.
+ */
+const MOBILE_ICONS = {
+  add: 'add-linear',
+  remove: 'minus-linear',
+  close: 'close-linear',
+  'close-circle': 'close-circle-bold',
+  'close-circle-outline': 'close-circle-linear',
+  checkmark: 'unread-linear',
+  'checkmark-circle': 'check-circle-bold',
+  'checkmark-done': 'check-read-linear',
+  'checkmark-done-outline': 'check-read-linear',
+  checkbox: 'check-square-bold',
+  'chevron-back': 'alt-arrow-left-linear',
+  'chevron-forward': 'alt-arrow-right-linear',
+  'chevron-down': 'alt-arrow-down-linear',
+  'chevron-up': 'alt-arrow-up-linear',
+  'caret-down': 'alt-arrow-down-bold',
+  'caret-up': 'alt-arrow-up-bold',
+  'arrow-back': 'arrow-left-linear',
+  'arrow-forward': 'arrow-right-linear',
+  'arrow-up-right': 'arrow-right-up-linear',
+  'arrow-up': 'arrow-up-linear',
+  'arrow-down': 'arrow-down-linear',
+  'arrow-undo-outline': 'undo-left-linear',
+  'swap-vertical': 'transfer-vertical-linear',
+  'ellipsis-horizontal': 'menu-dots-bold',
+  menu: 'hamburger-menu-linear',
+  'resize-outline': 'maximize-linear',
+  open: 'square-top-down-linear',
+  'open-outline': 'square-top-down-linear',
+  'ellipse-outline': 'record-linear',
+  'radio-button-on': 'record-circle-bold',
+  recording: 'record-bold',
 
-const missing = Object.entries(ICONS).filter(([, name]) => !collection.icons[name]);
+  alert: 'danger-bold',
+  'alert-circle': 'danger-circle-bold',
+  'alert-circle-outline': 'danger-circle-linear',
+  warning: 'danger-triangle-bold',
+  'information-circle-outline': 'info-circle-linear',
+  'help-circle-outline': 'question-circle-linear',
+
+  search: 'magnifer-linear',
+  'search-outline': 'magnifer-linear',
+  refresh: 'refresh-linear',
+  'refresh-outline': 'refresh-linear',
+  'sync-outline': 'restart-linear',
+  repeat: 'repeat-linear',
+  'repeat-outline': 'repeat-linear',
+  shuffle: 'shuffle-linear',
+  filter: 'filter-linear',
+  'copy-outline': 'copy-linear',
+  'share-outline': 'share-linear',
+  'create-outline': 'pen-new-square-linear',
+  pencil: 'pen-bold',
+  'trash-outline': 'trash-bin-trash-linear',
+  'archive-outline': 'archive-linear',
+  'download-outline': 'download-minimalistic-linear',
+  attach: 'paperclip-linear',
+  link: 'link-linear',
+  'link-outline': 'link-linear',
+  send: 'plain-bold',
+  'eye-outline': 'eye-linear',
+  'eye-off-outline': 'eye-closed-linear',
+  'log-out-outline': 'logout-2-linear',
+
+  camera: 'camera-bold',
+  'camera-outline': 'camera-linear',
+  'camera-reverse-outline': 'camera-rotate-linear',
+  image: 'gallery-bold',
+  'image-outline': 'gallery-linear',
+  images: 'gallery-wide-bold',
+  'images-outline': 'gallery-wide-linear',
+  library: 'library-bold',
+  document: 'document-bold',
+  'document-outline': 'document-linear',
+  'document-text': 'document-text-bold',
+  'document-text-outline': 'document-text-linear',
+  'document-lock-outline': 'folder-security-linear',
+  documents: 'documents-bold',
+  'reader-outline': 'clipboard-text-linear',
+  'folder-open-outline': 'folder-open-linear',
+  'book-outline': 'book-linear',
+  'id-card-outline': 'card-2-linear',
+  'ribbon-outline': 'medal-ribbon-linear',
+  'barcode-outline': 'barcode-linear',
+  'code-slash-outline': 'code-linear',
+  'text-outline': 'text-linear',
+  'layers-outline': 'layers-linear',
+  'grid-outline': 'widget-linear',
+  'cube-outline': 'box-linear',
+
+  'calendar-outline': 'calendar-linear',
+  'calendar-clear-outline': 'calendar-linear',
+  today: 'calendar-date-bold',
+  'time-outline': 'clock-circle-linear',
+  'alarm-outline': 'alarm-linear',
+  notifications: 'bell-bold',
+  'notifications-outline': 'bell-linear',
+  'mail-outline': 'letter-linear',
+  'mail-open-outline': 'letter-opened-linear',
+  'mail-unread-outline': 'letter-unread-linear',
+
+  'cash-outline': 'banknote-linear',
+  cash: 'banknote-bold',
+  card: 'card-bold',
+  'card-outline': 'card-linear',
+  'wallet-outline': 'wallet-linear',
+  'pricetag-outline': 'tag-linear',
+  receipt: 'bill-list-bold',
+  'receipt-outline': 'bill-list-linear',
+  'briefcase-outline': 'case-linear',
+  'diamond-outline': 'crown-linear',
+
+  location: 'map-point-bold',
+  'location-outline': 'map-point-linear',
+  'locate-outline': 'gps-linear',
+  navigate: 'streets-navigation-bold',
+  'navigate-outline': 'streets-navigation-linear',
+  map: 'map-bold',
+  'map-outline': 'map-linear',
+  'globe-outline': 'global-linear',
+  flag: 'flag-bold',
+  'flag-outline': 'flag-linear',
+  home: 'home-bold',
+  'home-outline': 'home-linear',
+  'git-branch-outline': 'branching-paths-up-linear',
+
+  // Solar draws no car; the shared set's stand-in is the bus, and so it is here.
+  'car-outline': 'bus-linear',
+  'car-sport': 'bus-bold',
+  'car-sport-outline': 'bus-linear',
+  'bus-outline': 'bus-linear',
+  'bicycle-outline': 'bicycling-linear',
+  'boat-outline': 'water-linear',
+  speedometer: 'speedometer-middle-bold',
+  'speedometer-outline': 'speedometer-middle-linear',
+  'water-outline': 'waterdrop-linear',
+  flash: 'bolt-bold',
+  'flash-outline': 'bolt-linear',
+  flame: 'flame-bold',
+  'flame-outline': 'flame-linear',
+  leaf: 'leaf-bold',
+  'leaf-outline': 'leaf-linear',
+  'battery-charging-outline': 'battery-charge-linear',
+  'battery-full-outline': 'battery-full-linear',
+  'beaker-outline': 'test-tube-linear',
+  'construct-outline': 'toolbox-linear',
+  'hammer-outline': 'sledgehammer-linear',
+  'cog-outline': 'settings-linear',
+  settings: 'settings-bold',
+  'settings-outline': 'settings-linear',
+  'color-palette-outline': 'palette-linear',
+  'color-wand-outline': 'magic-stick-3-linear',
+  'contrast-outline': 'sun-2-linear',
+  'disc-outline': 'record-circle-linear',
+  sparkles: 'stars-bold',
+  'sparkles-outline': 'stars-linear',
+  heart: 'heart-bold',
+  'heart-outline': 'heart-linear',
+
+  key: 'key-bold',
+  'key-outline': 'key-linear',
+  'lock-closed': 'lock-bold',
+  'lock-closed-outline': 'lock-linear',
+  'shield-checkmark': 'shield-check-bold',
+  'shield-checkmark-outline': 'shield-check-linear',
+  person: 'user-bold',
+  'person-add': 'user-plus-bold',
+  'person-remove-outline': 'user-minus-linear',
+  people: 'users-group-rounded-bold',
+  'people-outline': 'users-group-rounded-linear',
+
+  'phone-portrait-outline': 'smartphone-linear',
+  'server-outline': 'server-linear',
+  cellular: 'graph-up-linear',
+  wifi: 'wi-fi-router-bold',
+  'wifi-outline': 'wi-fi-router-linear',
+  'cloud-done': 'cloud-check-bold',
+  'cloud-done-outline': 'cloud-check-linear',
+  'cloud-download-outline': 'cloud-download-linear',
+  'cloud-offline-outline': 'cloud-cross-linear',
+  'cloud-upload': 'cloud-upload-bold',
+  'cloud-upload-outline': 'cloud-upload-linear',
+
+  // A part's own drawing (components/parts-kit), in its group's colour on a tile washed in it.
+  'part-oil': 'waterdrops-bold-duotone',
+  'part-filter': 'filter-bold-duotone',
+  'part-air': 'wind-bold-duotone',
+  'part-fuel': 'gas-station-bold-duotone',
+  'part-spark': 'bolt-bold-duotone',
+  'part-belt': 'restart-bold-duotone',
+  'part-coolant': 'thermometer-bold-duotone',
+  'part-gearbox': 'transmission-bold-duotone',
+  'part-chain': 'link-bold-duotone',
+  'part-sprocket': 'settings-bold-duotone',
+  'part-pads': 'stop-circle-bold-duotone',
+  'part-disc': 'record-circle-bold-duotone',
+  'part-fluid': 'waterdrop-bold-duotone',
+  'part-tyre': 'wheel-bold-duotone',
+  'part-battery': 'car-battery-bold-duotone',
+  'part-wiper': 'cloud-rain-bold-duotone',
+  'part-anode': 'shield-bold-duotone',
+  'part-impeller': 'wind-bold-duotone',
+  'part-other': 'toolbox-bold-duotone',
+};
+
+/** Marks Solar does not draw — a brand's own — as `{ viewBox, body }`, in `currentColor`. */
+const MOBILE_CUSTOM = {
+  // Google's G, one colour (Simple Icons, CC0).
+  'logo-google': {
+    viewBox: '0 0 24 24',
+    body: "<path fill='currentColor' d='M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z'/>",
+  },
+};
+
+const collection = JSON.parse(readFileSync(source, 'utf8'));
+/** An icon's drawing, through an alias (a renamed icon) to the one it now is. */
+const art = (name) =>
+  collection.icons[name] ?? collection.icons[collection.aliases?.[name]?.parent];
+
+const missing = Object.entries({ ...ICONS, ...MOBILE_ICONS }).filter(([, name]) => !art(name));
 if (missing.length > 0) {
   console.error('Icons not found in the Solar set:');
   for (const [key, name] of missing) console.error(`  ${key} -> ${name}`);
   process.exit(1);
 }
 
-const entries = Object.entries(ICONS)
-  .map(([key, name]) => {
-    const icon = collection.icons[name];
-    // Most Solar icons use the collection default 24x24, but a few carry their own box.
-    // Reading it per icon avoids a silently cropped or floating glyph.
-    const width = icon.width ?? collection.width ?? 24;
-    const height = icon.height ?? collection.height ?? 24;
-    const left = icon.left ?? 0;
-    const top = icon.top ?? 0;
-    const body = icon.body.replaceAll('"', "'");
-    return `  ${key}: { viewBox: '${left} ${top} ${width} ${height}', body: "${body}" },`;
-  })
-  .join('\n');
+const line = (key, viewBox, body) =>
+  `  ${/^[A-Za-z_$][\w$]*$/.test(key) ? key : `'${key}'`}: { viewBox: '${viewBox}', body: "${body.replaceAll('"', "'")}" },`;
+const toEntries = (icons) =>
+  Object.entries(icons)
+    .map(([key, name]) => {
+      const icon = art(name);
+      // Most Solar icons use the collection default 24x24, but a few carry their own box.
+      // Reading it per icon avoids a silently cropped or floating glyph.
+      const width = icon.width ?? collection.width ?? 24;
+      const height = icon.height ?? collection.height ?? 24;
+      const left = icon.left ?? 0;
+      const top = icon.top ?? 0;
+      return line(key, `${left} ${top} ${width} ${height}`, icon.body);
+    })
+    .join('\n');
+const entries = toEntries(ICONS);
+const mobileEntries = [
+  toEntries({ ...ICONS, ...MOBILE_ICONS }),
+  ...Object.entries(MOBILE_CUSTOM).map(([key, { viewBox, body }]) => line(key, viewBox, body)),
+].join('\n');
 
 const output = `/**
  * Icon set — GENERATED, do not edit.
@@ -203,7 +434,7 @@ const mobileOutput = `/**
  */
 
 export const ICON_ART = {
-${entries}
+${mobileEntries}
 } as const;
 
 export type IconName = keyof typeof ICON_ART;
@@ -212,4 +443,6 @@ export type IconName = keyof typeof ICON_ART;
 mkdirSync(dirname(target), { recursive: true });
 writeFileSync(target, output, 'utf8');
 writeFileSync(mobileTarget, mobileOutput, 'utf8');
-console.log(`Wrote ${Object.keys(ICONS).length} icons to ${target} and ${mobileTarget}`);
+console.log(
+  `Wrote ${Object.keys(ICONS).length} icons to ${target} and ${Object.keys({ ...ICONS, ...MOBILE_ICONS, ...MOBILE_CUSTOM }).length} to ${mobileTarget}`,
+);

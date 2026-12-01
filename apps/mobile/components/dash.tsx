@@ -1,7 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
-import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Glyph, useToneColors, type Tone } from '@/lib/instrument';
+import { Glyph, useToneColors, type Tone, Icon, type IconName } from '@/lib/instrument';
 import { CountUp, PressableScale, Rise } from '@/lib/motion';
 import { fitFigure } from '@/lib/format';
 import { figure, rimmed, spacing, useTheme, petal } from '@/lib/theme';
@@ -15,8 +14,6 @@ import { Skeleton } from '@/lib/ui';
 
 /** The health's dial, and so the height every figure on the dash keeps. */
 export const DIAL = 24;
-
-type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
 /** The dash's card: one raised surface, its corners clipping what is drawn on it. */
 export function DashCard({
@@ -139,7 +136,7 @@ export function DashCell({
   style,
   children,
 }: {
-  icon: IoniconName;
+  icon: IconName;
   label: string;
   /** Said after the label, in its figures: "SPENT · NOV". */
   basis?: string;
@@ -179,7 +176,7 @@ export function DashCell({
         ]}
       >
         <View style={styles.labelRow}>
-          <Ionicons name={icon} size={11} color={theme.mutedForeground} />
+          <Icon name={icon} size={11} color={theme.mutedForeground} />
           <Text numberOfLines={1} style={[styles.label, { color: theme.mutedForeground }]}>
             {label.toUpperCase()}
             {basis ? <Text style={[figure, styles.label]}> · {basis.toUpperCase()}</Text> : null}
@@ -390,7 +387,7 @@ export function DashRow({
             </View>
           ) : null}
           {trailing === undefined ? (
-            <Ionicons name="chevron-forward" size={13} color={theme.mutedForeground} />
+            <Icon name="chevron-forward" size={13} color={theme.mutedForeground} />
           ) : null}
         </PressableScale>
         {trailing ?? null}
@@ -406,7 +403,7 @@ export function DashAction({
   onPress,
   quiet = false,
 }: {
-  icon: IoniconName;
+  icon: IconName;
   /** Said, never shown: the key is only its icon. */
   label: string;
   onPress: () => void;
@@ -425,7 +422,7 @@ export function DashAction({
       scaleTo={0.9}
       style={[styles.action, { backgroundColor: quiet ? theme.muted : theme.primarySoft }]}
     >
-      <Ionicons name={icon} size={14} color={quiet ? theme.foreground : theme.primary} />
+      <Icon name={icon} size={14} color={quiet ? theme.foreground : theme.primary} />
     </PressableScale>
   );
 }

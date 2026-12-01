@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -34,6 +33,7 @@ import { enqueueUpload, flush } from '@/lib/offline';
 import { addMonths, countdown, validity } from '@/lib/papers';
 import { cardSurface, figure, radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button, Empty } from '@/lib/ui';
+import { Icon, type IconName } from '@/lib/instrument';
 
 const DOC_GLYPH: Partial<Record<DocumentType, string>> = {
   REGISTRATION: '📋',
@@ -339,7 +339,7 @@ function SourceKey({
   label,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   label: string;
   onPress: () => void;
 }) {
@@ -352,7 +352,7 @@ function SourceKey({
       scaleTo={0.95}
       style={[styles.source, { borderColor: theme.borderStrong }]}
     >
-      <Ionicons name={icon} size={20} color={theme.foreground} />
+      <Icon name={icon} size={20} color={theme.foreground} />
       <Text style={[typeScale.caption, styles.sourceLabel, { color: theme.foreground }]}>
         {label}
       </Text>
@@ -398,7 +398,7 @@ function FileCard({ file, onRemove }: { file: PickedFile; onRemove: () => void }
         scaleTo={0.85}
         style={[styles.remove, { backgroundColor: theme.muted }]}
       >
-        <Ionicons name="close" size={15} color={theme.foreground} />
+        <Icon name="close" size={15} color={theme.foreground} />
       </PressableScale>
     </View>
   );
@@ -462,7 +462,7 @@ function ReadBack({ from, until, kind }: { from: string; until: string; kind: st
   if (!until) {
     return (
       <View style={[styles.readBack, styles.readBackPad]}>
-        <Ionicons name="alert-circle-outline" size={15} color={theme.warning} />
+        <Icon name="alert-circle-outline" size={15} color={theme.warning} />
         <Text style={[typeScale.caption, { flex: 1, color: theme.mutedForeground }]}>
           Without an end day, nothing can warn you before this {kind.toLowerCase()} runs out.
         </Text>

@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ease, PressableScale, useReduceMotion } from '@/lib/motion';
 import { figure, leaf, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
+import { Icon, type IconName } from '@/lib/instrument';
 
 /*
  * The parts every first-run screen is made of, so the welcome and the garage setup read as one
@@ -137,7 +137,7 @@ export function RoundKey({
   onPress,
   tone = 'glass',
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   label: string;
   onPress: () => void;
   /** `primary`: the screen's main action, copper. */
@@ -161,7 +161,7 @@ export function RoundKey({
           : [{ backgroundColor: `${theme.cardRaised}E6` }, rimmed(theme)],
       ]}
     >
-      <Ionicons
+      <Icon
         name={icon}
         size={primary ? 20 : 18}
         color={primary ? theme.primaryForeground : theme.foreground}
@@ -201,7 +201,7 @@ export function ChoiceCard({
   onPress,
   style,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   line: string;
   selected: boolean;
@@ -243,7 +243,7 @@ export function ChoiceCard({
       <View
         style={[styles.choiceGlyph, { backgroundColor: selected ? theme.cardRaised : theme.muted }]}
       >
-        <Ionicons name={icon} size={24} color={selected ? theme.primary : theme.foreground} />
+        <Icon name={icon} size={24} color={selected ? theme.primary : theme.foreground} />
       </View>
       <View style={styles.choiceWords}>
         <Text style={[styles.choiceTitle, { color: theme.foreground }]}>{title}</Text>
@@ -263,7 +263,7 @@ export function ChoiceCard({
             },
           ]}
         >
-          <Ionicons name="checkmark" size={15} color={theme.primaryForeground} />
+          <Icon name="checkmark" size={15} color={theme.primaryForeground} />
         </Animated.View>
       </View>
     </PressableScale>

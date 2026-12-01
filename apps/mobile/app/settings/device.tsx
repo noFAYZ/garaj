@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
@@ -16,6 +15,7 @@ import { flush, pendingCount } from '@/lib/offline';
 import { registerForPush } from '@/lib/push';
 import { spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button } from '@/lib/ui';
+import { Icon } from '@/lib/instrument';
 
 type Permission = 'granted' | 'denied' | 'undetermined';
 
@@ -92,7 +92,7 @@ export default function DeviceScreen() {
           <View
             style={[styles.syncIcon, { backgroundColor: clear ? theme.successSoft : theme.card }]}
           >
-            <Ionicons
+            <Icon
               name={clear ? 'cloud-done' : 'cloud-upload'}
               size={22}
               color={clear ? theme.success : theme.warning}

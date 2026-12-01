@@ -11,7 +11,7 @@
  *    five times what one does.
  */
 
-import { and, desc, eq, gte, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt, ne, notInArray, sql } from 'drizzle-orm';
 import { schema, type Database } from '@vehicle-os/database';
 import type { ActivityItem, Dashboard, DueItem, ExpiringDocument } from '@vehicle-os/contracts';
 import { displayName } from '../../../vehicles/domain/entities/vehicle';
@@ -74,13 +74,18 @@ async function recentEvents(db: Database, garageIds: string[]) {
     model: string | null;
     year: number | null;
     vehicle_type: (typeof schema.vehicles.$inferSelect)['vehicleType'];
+    route: (typeof schema.vehicleEvents.$inferSelect)['route'];
+    trip_distance: number | null;
+    odometer_unit: (typeof schema.vehicleEvents.$inferSelect)['odometerUnit'];
   };
   const result = await db.execute<Row>(sql`
     select e.id, e.event_type, e.title, e.occurred_at, e.cost_amount_minor, e.cost_currency,
+           e.route, e.trip_distance, e.odometer_unit,
            v.id as vehicle_id, v.nickname, v.make, v.model, v.year, v.vehicle_type
     from ${schema.vehicles} v
     cross join lateral (
-      select id, event_type, title, occurred_at, cost_amount_minor, cost_currency
+      select id, event_type, title, occurred_at, cost_amount_minor, cost_currency,
+             route, trip_distance, odometer_unit
       from ${schema.vehicleEvents}
       where vehicle_id = v.id
       order by occurred_at desc
@@ -105,7 +110,32 @@ async function recentEvents(db: Database, garageIds: string[]) {
     model: row.model,
     year: row.year,
     vehicleType: row.vehicle_type,
+    route: row.route,
+    trip:
+      row.trip_distance !== null && row.odometer_unit
+        ? { distance: Number(row.trip_distance), unit: row.odometer_unit }
+        : null,
   }));
+}
+
+/**
+ * A trip's route for a list row: its ends, and the trace cut to at most `max` points, ends kept —
+ * a long drive's two thousand fixes would be most of the response for a 40-point drawing.
+ */
+function routeForRow(
+  route: (typeof schema.vehicleEvents.$inferSelect)['route'],
+  max = 48,
+): ActivityItem['route'] {
+  if (!route) return null;
+  const path = route.path ?? [];
+  const step = (path.length - 1) / (max - 1);
+  const kept =
+    path.length <= max ? path : Array.from({ length: max }, (_, i) => path[Math.round(i * step)]!);
+  return {
+    from: route.from ?? null,
+    to: route.to ?? null,
+    ...(kept.length > 0 ? { path: kept.map(([lng, lat]): [number, number] => [lng, lat]) } : {}),
+  };
 }
 
 export async function buildDashboard(
@@ -127,6 +157,7 @@ export async function buildDashboard(
         worstVehicle: null,
         spentThisMonth: null,
         spentLastMonth: null,
+        spending: null,
       },
       attention: {
         maintenance: [],
@@ -146,6 +177,11 @@ export async function buildDashboard(
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const lastMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
   const inGarages = and(inArray(schema.vehicles.garageId, ids), isNull(schema.vehicles.deletedAt));
+  // Home's chart reaches back six calendar months by the day: three, and the three before them.
+  const daysStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+  const utcDay = sql<string>`to_char(${schema.expenses.occurredAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+  const utcMonth = sql<string>`to_char(${schema.expenses.occurredAt} at time zone 'UTC', 'YYYY-MM')`;
+  const runningIn = and(inGarages, ne(schema.expenses.category, 'PURCHASE'));
 
   /*
    * Independent reads, issued together — sequentially this would be ten times the latency for
@@ -164,6 +200,8 @@ export async function buildDashboard(
     valuationRows,
     recallRows,
     garageRows,
+    dayRows,
+    monthRows,
   ] = await Promise.all([
     db.select().from(schema.vehicles).where(inGarages),
     listDuePlansForGarages(db, ids),
@@ -260,6 +298,27 @@ export async function buildDashboard(
       .select({ id: schema.garages.id, defaultCurrency: schema.garages.defaultCurrency })
       .from(schema.garages)
       .where(inArray(schema.garages.id, ids)),
+    // Running spend per UTC day for the last six months, and per month all time: Home's chart.
+    db
+      .select({
+        day: utcDay,
+        currency: schema.expenses.currency,
+        amountMinor: sql<number>`sum(${schema.expenses.amountMinor})`.mapWith(Number),
+      })
+      .from(schema.expenses)
+      .innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.expenses.vehicleId))
+      .where(and(runningIn, gte(schema.expenses.occurredAt, daysStart)))
+      .groupBy(utcDay, schema.expenses.currency),
+    db
+      .select({
+        month: utcMonth,
+        currency: schema.expenses.currency,
+        amountMinor: sql<number>`sum(${schema.expenses.amountMinor})`.mapWith(Number),
+      })
+      .from(schema.expenses)
+      .innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.expenses.vehicleId))
+      .where(runningIn)
+      .groupBy(utcMonth, schema.expenses.currency),
   ]);
 
   const nameOf = (vehicle: {
@@ -464,6 +523,31 @@ export async function buildDashboard(
     ),
   );
 
+  /*
+   * The chart in one currency — this month's, else last month's, else the one most was spent in —
+   * since another currency's days would not add up to its figures.
+   */
+  const spentIn = new Map<string, number>();
+  for (const row of monthRows) {
+    spentIn.set(row.currency, (spentIn.get(row.currency) ?? 0) + row.amountMinor);
+  }
+  const chartCurrency =
+    (spentThisMonth ?? spentLastMonth)?.currency ??
+    [...spentIn].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const spending = chartCurrency
+    ? {
+        currency: chartCurrency,
+        days: dayRows
+          .filter((row) => row.currency === chartCurrency)
+          .map((row) => ({ day: row.day, amountMinor: row.amountMinor }))
+          .sort((a, b) => a.day.localeCompare(b.day)),
+        months: monthRows
+          .filter((row) => row.currency === chartCurrency)
+          .map((row) => ({ month: row.month, amountMinor: row.amountMinor }))
+          .sort((a, b) => a.month.localeCompare(b.month)),
+      }
+    : null;
+
   // --- activity and briefing ----------------------------------------------------------
 
   const recentActivity: ActivityItem[] = events.map((event) => ({
@@ -477,6 +561,8 @@ export async function buildDashboard(
       event.costAmountMinor !== null && event.costCurrency
         ? { amountMinor: event.costAmountMinor, currency: event.costCurrency }
         : null,
+    route: routeForRow(event.route),
+    trip: event.trip,
   }));
 
   const vehicleById = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]));
@@ -508,6 +594,7 @@ export async function buildDashboard(
       worstVehicle,
       spentThisMonth,
       spentLastMonth,
+      spending,
     },
     vehicleSpend,
     attention: {

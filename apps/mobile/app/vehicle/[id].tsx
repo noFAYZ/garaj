@@ -43,7 +43,7 @@ import { dialog, FAILED } from '@/lib/dialog';
 const BAR_CLEARANCE = 60;
 
 /**
- * One vehicle. On Logs: its stage drawn up to the top of the screen with the bar floating over it,
+ * One vehicle. On Logs: its stage under the page's bar (never beneath it),
  * its name and plate, its dash, and its activity underneath. On Reminders, Stats and Docs the
  * vehicle is the bar's title and the section has the screen. Recording something is the dock's +.
  */
@@ -235,8 +235,8 @@ export default function VehicleScreen() {
       style={{ flex: 1, backgroundColor: 'transparent' }}
     >
       {/*
-       * No header of the navigator's: the stage runs up under the status bar and the page's own
-       * bar floats over it (`VehicleTopBar`). The title still names the page to the stack.
+       * No header of the navigator's: the page's own bar (`VehicleTopBar`), the stage below it.
+       * The title still names the page to the stack.
        */}
       <Stack.Screen options={{ title: data?.displayName ?? 'Vehicle', headerShown: false }} />
 
@@ -247,7 +247,8 @@ export default function VehicleScreen() {
         contentContainerStyle={[
           styles.page,
           {
-            paddingTop: staged ? 0 : insets.top + BAR_CLEARANCE,
+            // Under the bar on every section, Logs too: the vehicle's picture starts below it.
+            paddingTop: insets.top + BAR_CLEARANCE,
             paddingBottom: data && staged ? 0 : dockSpace,
           },
         ]}

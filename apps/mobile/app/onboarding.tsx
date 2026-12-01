@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
 import { Stack, useRouter } from 'expo-router';
@@ -32,7 +31,7 @@ import { PumpPicker } from '@/components/pump-prices';
 import { Flag, useProfileUpdate } from '@/components/settings-kit';
 import { api } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
-import { Chip, Glyph, Headline, Segmented } from '@/lib/instrument';
+import { Chip, Glyph, Headline, Segmented, Icon } from '@/lib/instrument';
 import { CURRENCIES } from '@/lib/locale-options';
 import { PressableScale, Pulse, Rise } from '@/lib/motion';
 import { regionDefaults } from '@/lib/onboarding';
@@ -715,7 +714,7 @@ function OpenBay({ onAdd }: { onAdd: () => void }) {
             { borderColor: theme.primary, backgroundColor: theme.primarySoft },
           ]}
         >
-          <Ionicons name="add" size={22} color={theme.primary} />
+          <Icon name="add" size={22} color={theme.primary} />
         </View>
         <Text style={[styles.openLabel, { color: theme.foreground }]}>Tap to park</Text>
       </View>
@@ -751,7 +750,7 @@ function ParkedBay({ vehicle }: { vehicle: Vehicle }) {
           {vehicle.displayName}
         </Text>
         <View style={[styles.openTag, { backgroundColor: theme.successSoft }]}>
-          <Ionicons name="checkmark" size={12} color={theme.success} />
+          <Icon name="checkmark" size={12} color={theme.success} />
           <Text style={[styles.openText, { color: theme.success }]}>Parked</Text>
         </View>
       </View>
@@ -943,7 +942,7 @@ function DoneStep({
                     { backgroundColor: line.done ? theme.primary : theme.muted },
                   ]}
                 >
-                  <Ionicons
+                  <Icon
                     name={line.done ? 'checkmark' : 'remove'}
                     size={12}
                     color={line.done ? theme.primaryForeground : theme.mutedForeground}

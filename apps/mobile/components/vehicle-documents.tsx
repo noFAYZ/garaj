@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Fragment } from 'react';
@@ -11,7 +10,7 @@ import { spanOfDays } from '@vehicle-os/ui';
 import { RemoteImage } from '@/components/remote-image';
 import { api } from '@/lib/api';
 import { DATE_LOCALE, fileSize, humanise } from '@/lib/format';
-import { SectionHeading } from '@/lib/instrument';
+import { SectionHeading, Icon, type IconName } from '@/lib/instrument';
 import { PressableScale, Rise } from '@/lib/motion';
 import { countdown, current, urgency, validity, type PaperState } from '@/lib/papers';
 import {
@@ -34,7 +33,7 @@ import { Skeleton } from '@/lib/ui';
  * else, an older renewal marked as replaced rather than overdue.
  */
 
-const DOC_ICON: Partial<Record<DocumentType, keyof typeof Ionicons.glyphMap>> = {
+const DOC_ICON: Partial<Record<DocumentType, IconName>> = {
   REGISTRATION: 'id-card-outline',
   INSURANCE: 'shield-checkmark-outline',
   PURCHASE_AGREEMENT: 'document-lock-outline',
@@ -166,7 +165,7 @@ export function VehicleDocuments({ vehicleId }: { vehicleId: string }) {
             accessibilityLabel="Add a document"
             style={[styles.pill, { backgroundColor: theme.muted }]}
           >
-            <Ionicons name="add" size={16} color={theme.foreground} />
+            <Icon name="add" size={16} color={theme.foreground} />
             <Text style={[typeScale.caption, { fontWeight: '600', color: theme.foreground }]}>
               Add
             </Text>
@@ -384,7 +383,7 @@ function Pass({ vehicleId, paper }: { vehicleId: string; paper: KeyPaper }) {
       style={[styles.pass, cardSurface(theme)]}
     >
       <View style={styles.passTop}>
-        <Ionicons
+        <Icon
           name={DOC_ICON[paper.type] ?? 'document-outline'}
           size={22}
           color={theme.foreground}
@@ -432,7 +431,7 @@ function Pass({ vehicleId, paper }: { vehicleId: string; paper: KeyPaper }) {
             </Text>
           </View>
         ) : (
-          <Ionicons name="checkmark-circle" size={20} color={theme.success} />
+          <Icon name="checkmark-circle" size={20} color={theme.success} />
         )}
       </View>
       {paper.left !== null ? (
@@ -476,16 +475,12 @@ function Slot({
       scaleTo={0.98}
       style={[styles.slot, { borderColor: theme.borderStrong }]}
     >
-      <Ionicons
-        name={DOC_ICON[type] ?? 'document-outline'}
-        size={22}
-        color={theme.mutedForeground}
-      />
+      <Icon name={DOC_ICON[type] ?? 'document-outline'} size={22} color={theme.mutedForeground} />
       <Text numberOfLines={1} style={[styles.passName, { flex: 1, color: theme.mutedForeground }]}>
         {label}
       </Text>
       <View style={[styles.addKey, { backgroundColor: theme.muted }]}>
-        <Ionicons name="add" size={14} color={theme.foreground} />
+        <Icon name="add" size={14} color={theme.foreground} />
         <Text style={[styles.addText, { color: theme.foreground }]}>Add</Text>
       </View>
     </PressableScale>
@@ -569,7 +564,7 @@ function PaperRow({
             : `${countdown(status.days!).value} ${countdown(status.days!).unit} left`}
         </Text>
       ) : (
-        <Ionicons name="chevron-forward" size={16} color={theme.mutedForeground} />
+        <Icon name="chevron-forward" size={16} color={theme.mutedForeground} />
       )}
     </PressableScale>
   );
