@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -26,6 +25,7 @@ import { PressableScale, useReduceMotion } from '@/lib/motion';
 import { ListPicker } from '@/lib/pickers';
 import { figure, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
+import { Icon } from '@/lib/instrument';
 
 const DAY = new Intl.DateTimeFormat(DATE_LOCALE, { day: 'numeric', month: 'short' });
 /** The hero's middle pill, snug round the flag and the day side by side (user asked). */
@@ -87,7 +87,7 @@ export function usePumpFoot(interactive = true): {
         <Text style={[styles.hint, styles.pick, { color: theme.primary }]}>Pick country</Text>,
         true,
       ),
-      disc: <Ionicons name="flame" size={20} color={theme.background} />,
+      disc: <Icon name="flame" size={20} color={theme.background} />,
       discWidth: DISC,
       discHeight: DISC_TALL,
       said: 'Fuel prices. Pick a country',
@@ -167,7 +167,7 @@ function PumpStat({ price, country }: { price: PumpPrice; country: string }) {
         </Text>
         {change ? (
           <View style={styles.move}>
-            <Ionicons name={change < 0 ? 'caret-down' : 'caret-up'} size={9} color={tone} />
+            <Icon name={change < 0 ? 'caret-down' : 'caret-up'} size={9} color={tone} />
             <Text style={[figure, styles.moveText, { color: tone }]}>{changeFigure(change)}</Text>
           </View>
         ) : null}
@@ -273,7 +273,7 @@ export function PumpPicker() {
         {country ? (
           <FlagCoin code={country} />
         ) : (
-          <Ionicons name="globe-outline" size={22} color={theme.mutedForeground} />
+          <Icon name="globe-outline" size={22} color={theme.mutedForeground} />
         )}
         <Text
           numberOfLines={1}
@@ -281,7 +281,7 @@ export function PumpPicker() {
         >
           {name ?? 'Pick a country'}
         </Text>
-        <Ionicons name="chevron-down" size={18} color={theme.mutedForeground} />
+        <Icon name="chevron-down" size={18} color={theme.mutedForeground} />
       </PressableScale>
 
       {country ? (
@@ -413,7 +413,7 @@ function GradeChip({
             },
           ]}
         >
-          <Ionicons name="checkmark" size={13} color={theme.success} />
+          <Icon name="checkmark" size={13} color={theme.success} />
         </Animated.View>
       </Animated.View>
       <Text

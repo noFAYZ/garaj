@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
@@ -29,7 +28,7 @@ import { fillQuantity, KindBadge, KindDisc, kindHue, splitCents } from '@/compon
 import { api } from '@/lib/api';
 import { fileParams, pickPhoto } from '@/lib/file-picker';
 import { DATE_LOCALE, formatDistance, formatMoney, humanise } from '@/lib/format';
-import { Segmented } from '@/lib/instrument';
+import { Segmented, Icon, type IconName } from '@/lib/instrument';
 import { economy, sincePrevious, spendWindow, unitPrice } from '@/lib/ledger';
 import { Odometer, Pop, PressableScale, Rise } from '@/lib/motion';
 import { cardSurface, figure, radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
@@ -79,7 +78,6 @@ const NOUN: Partial<Record<EventType, string>> = {
 };
 const noun = (kind: EventType) => NOUN[kind] ?? `${humanise(kind).toLowerCase()} entry`;
 
-type IconName = keyof typeof Ionicons.glyphMap;
 type Tab = 'details' | 'insights' | 'files';
 
 /**
@@ -397,7 +395,7 @@ function Hero({ event, title, glow }: { event: VehicleEvent; title: string; glow
       </Rise>
       <Rise index={2} style={styles.heroMeta}>
         <KindBadge eventType={event.eventType} />
-        <Ionicons name="calendar-outline" size={12} color={theme.mutedForeground} />
+        <Icon name="calendar-outline" size={12} color={theme.mutedForeground} />
         <Text style={[figure, styles.heroDate, { color: theme.mutedForeground }]}>{day}</Text>
       </Rise>
     </View>
@@ -680,7 +678,7 @@ function Context({
             <Text style={[figure, styles.halfAside, { color: theme.mutedForeground }]}>
               {BAR_DATE.format(new Date(since.previous.occurredAt))}
             </Text>
-            <Ionicons name="chevron-forward" size={13} color={theme.mutedForeground} />
+            <Icon name="chevron-forward" size={13} color={theme.mutedForeground} />
           </PressableScale>
           {/* Side by side while they fit; four go two by two. */}
           <View style={styles.stats}>
@@ -761,7 +759,7 @@ function Verdict({ amount, typical, kind }: { amount: number; typical: number; k
   const color = near ? theme.mutedForeground : change > 0 ? theme.warning : theme.success;
   return (
     <View style={styles.verdict}>
-      <Ionicons
+      <Icon
         name={near ? 'remove' : change > 0 ? 'arrow-up' : 'arrow-down'}
         size={13}
         color={color}
@@ -903,11 +901,11 @@ function Attachments({
           scaleTo={0.98}
           style={[styles.attach, { borderColor: theme.borderStrong }]}
         >
-          <Ionicons name="camera-outline" size={18} color={theme.mutedForeground} />
+          <Icon name="camera-outline" size={18} color={theme.mutedForeground} />
           <Text style={[typeScale.label, { flex: 1, color: theme.mutedForeground }]}>
             Attach a receipt or photo
           </Text>
-          <Ionicons name="add" size={18} color={theme.mutedForeground} />
+          <Icon name="add" size={18} color={theme.mutedForeground} />
         </PressableScale>
       </Rise>
     );
@@ -939,7 +937,7 @@ function Attachments({
           scaleTo={0.95}
           style={[styles.thumb, styles.addThumb, { borderColor: theme.borderStrong }]}
         >
-          <Ionicons name="add" size={22} color={theme.mutedForeground} />
+          <Icon name="add" size={22} color={theme.mutedForeground} />
         </PressableScale>
       </ScrollView>
       {documents.length > 0 ? (
@@ -972,11 +970,11 @@ function DocumentLine({ document, vehicleId }: { document: VehicleDocument; vehi
       scaleTo={0.99}
       style={styles.documentRow}
     >
-      <Ionicons name="document-text-outline" size={18} color={theme.mutedForeground} />
+      <Icon name="document-text-outline" size={18} color={theme.mutedForeground} />
       <Text numberOfLines={1} style={[typeScale.label, { flex: 1, color: theme.foreground }]}>
         {document.title}
       </Text>
-      <Ionicons name="chevron-forward" size={16} color={theme.mutedForeground} />
+      <Icon name="chevron-forward" size={16} color={theme.mutedForeground} />
     </PressableScale>
   );
 }
@@ -1008,7 +1006,7 @@ function Record({ event, vehicleName }: { event: VehicleEvent; vehicleName: stri
         <Fragment key={row.label}>
           {place > 0 ? <View style={[styles.rule, { backgroundColor: theme.border }]} /> : null}
           <View accessible accessibilityLabel={`${row.label}, ${row.value}`} style={styles.line}>
-            <Ionicons name={row.icon} size={17} color={theme.mutedForeground} />
+            <Icon name={row.icon} size={17} color={theme.mutedForeground} />
             <Text style={[typeScale.label, styles.lineLabel, { color: theme.mutedForeground }]}>
               {row.label}
             </Text>
@@ -1030,7 +1028,7 @@ function Label({ icon, children }: { icon: IconName; children: string }) {
   const theme = useTheme();
   return (
     <View style={styles.labelRow}>
-      <Ionicons name={icon} size={12} color={theme.mutedForeground} />
+      <Icon name={icon} size={12} color={theme.mutedForeground} />
       <Text numberOfLines={1} style={[styles.label, { color: theme.mutedForeground }]}>
         {children.toUpperCase()}
       </Text>

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -31,9 +30,10 @@ import {
 } from '@/components/settings-kit';
 import { api } from '@/lib/api';
 import { setAppearance, useAppearance } from '@/lib/appearance';
+import { setDockStyle, useDockStyle } from '@/lib/dock-style';
 import { useFuelChoice } from '@/lib/fuel-prices';
 import { LegalLinks } from '@/lib/legal';
-import { Segmented } from '@/lib/instrument';
+import { Segmented, Icon } from '@/lib/instrument';
 import { deviceTimeZone } from '@/lib/locale-options';
 import { PressableScale, Rise, useNow } from '@/lib/motion';
 import { pendingCount } from '@/lib/offline';
@@ -79,6 +79,7 @@ export default function SettingsScreen() {
   const fuel = useFuelChoice();
   const { leave, leaving } = useSignOut();
   const appearance = useAppearance();
+  const dockStyle = useDockStyle();
   const [pending, setPending] = useState<number | null>(null);
   const [pulling, setPulling] = useState(false);
 
@@ -171,6 +172,20 @@ export default function SettingsScreen() {
                   { value: 'dark', label: 'Dark', said: 'Dark' },
                 ]}
                 onChange={setAppearance}
+              />
+            </View>
+          </Row>
+          {/* Home's bottom bar: the places, or a line to the co-driver beside the key. */}
+          <Row icon="sparkles-outline" label="Bar">
+            <View style={styles.volume}>
+              <Segmented
+                small
+                value={dockStyle}
+                options={[
+                  { value: 'tabs', label: 'Tabs', said: 'Garage and Vehicles' },
+                  { value: 'assistant', label: 'GarajjAI', said: 'A line to GarajjAI' },
+                ]}
+                onChange={setDockStyle}
               />
             </View>
           </Row>
@@ -321,7 +336,7 @@ function You({
           </>
         )}
       </View>
-      <Ionicons name="chevron-forward" size={16} color={theme.borderStrong} />
+      <Icon name="chevron-forward" size={16} color={theme.borderStrong} />
     </PressableScale>
   );
 }

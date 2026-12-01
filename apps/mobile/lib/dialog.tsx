@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Animated, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ease, PressableScale, useReduceMotion } from './motion';
 import { lift, radius, rimmed, spacing, useTheme } from './theme';
+import { Icon, type IconName } from './instrument';
 
 /*
  * The app's own pop-up, in place of the phone's alert (user asked: "don't use native"). A card
@@ -24,7 +24,7 @@ export interface DialogButton {
 
 export interface DialogOptions {
   /** The mark at its head. By default a bin for a destructive question, a note for the rest. */
-  readonly icon?: keyof typeof Ionicons.glyphMap;
+  readonly icon?: IconName;
   /** Red for something that went wrong; a destructive answer makes it red by itself. */
   readonly tone?: 'destructive';
 }
@@ -172,7 +172,7 @@ export function DialogHost() {
       >
         <View style={styles.head}>
           <View style={[styles.mark, { backgroundColor: soft }]}>
-            <Ionicons name={icon} size={21} color={tone} />
+            <Icon name={icon} size={21} color={tone} />
           </View>
           <View style={styles.words}>
             <Text accessibilityRole="header" style={[styles.title, { color: theme.foreground }]}>

@@ -587,7 +587,7 @@ export function Gauge({
               x={x}
               y={y + 5}
               fontSize={14}
-              fontFamily="CascadiaMono_600SemiBold"
+              fontFamily="AlbertSans_600SemiBold"
               textAnchor="middle"
               fill={red ? theme.destructive : theme.mutedForeground}
             >

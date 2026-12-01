@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -22,7 +21,7 @@ import {
   SettingsHeader,
   useProfileUpdate,
 } from '@/components/settings-kit';
-import { Icon, Segmented } from '@/lib/instrument';
+import { Icon, Segmented, type IconName } from '@/lib/instrument';
 import { PressableScale, Rise } from '@/lib/motion';
 import { PlanBadge, PlanTag as Tag, tierLook } from '@/lib/plan-kit';
 import {
@@ -194,7 +193,7 @@ export default function PlanScreen() {
                   chevron={false}
                   onPress={manage}
                 >
-                  <Ionicons name="open-outline" size={15} color={theme.mutedForeground} />
+                  <Icon name="open-outline" size={15} color={theme.mutedForeground} />
                 </Row>
               ) : elsewhere ? (
                 // Shown, not linked: the app may not send anyone to another way of paying.
@@ -293,7 +292,7 @@ function Hero({
         accessibilityLabel={`Using ${plan.usage.vehicles} of ${plan.limits.vehicles} vehicles and ${plan.usage.garages} of ${plan.limits.garages} garages`}
         style={[styles.usage, groupSurface(theme)]}
       >
-        <Ionicons name="car-sport-outline" size={15} color={theme.mutedForeground} />
+        <Icon name="car-sport-outline" size={15} color={theme.mutedForeground} />
         <Text
           style={[
             figure,
@@ -421,7 +420,7 @@ function Choices({
             accessibilityLabel={`${item.text}${item.added ? ', more than you have now' : ''}`}
             style={styles.include}
           >
-            <Ionicons name="checkmark-circle" size={16} color={theme.foreground} />
+            <Icon name="checkmark-circle" size={16} color={theme.foreground} />
             <Text style={[styles.includeText, { color: theme.foreground }]}>{item.text}</Text>
             {item.added && shown !== current ? (
               <Tag label="New" fill={theme.primarySoft} ink={theme.primary} />
@@ -485,7 +484,7 @@ function Way({
           onPress={onUpgrade}
         />
         <View style={styles.reassure}>
-          <Ionicons name="lock-closed-outline" size={12} color={theme.mutedForeground} />
+          <Icon name="lock-closed-outline" size={12} color={theme.mutedForeground} />
           <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
             Renews automatically · cancel anytime in {store}
           </Text>
@@ -516,7 +515,7 @@ function Notice({
   onPress,
 }: {
   tone: 'destructive' | 'warning';
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   text: string;
   action: string;
   busy: boolean;
@@ -530,7 +529,7 @@ function Notice({
         { backgroundColor: tone === 'destructive' ? theme.destructiveSoft : theme.warningSoft },
       ]}
     >
-      <Ionicons name={icon} size={17} color={theme[tone]} />
+      <Icon name={icon} size={17} color={theme[tone]} />
       <Text style={[typeScale.label, { flex: 1, color: theme.foreground }]}>{text}</Text>
       <Button
         label={action}

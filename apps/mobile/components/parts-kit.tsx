@@ -1,4 +1,3 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
@@ -43,7 +42,15 @@ import { api } from '@/lib/api';
 import { DateField } from '@/lib/date-picker';
 import { dialog, FAILED } from '@/lib/dialog';
 import { DATE_LOCALE, formatDistance, humanise } from '@/lib/format';
-import { Eyebrow, FigureInput, Panel, PanelCell, Segmented } from '@/lib/instrument';
+import {
+  Eyebrow,
+  FigureInput,
+  Panel,
+  PanelCell,
+  Segmented,
+  Icon,
+  type IconName,
+} from '@/lib/instrument';
 import { usePendingWrites, type PendingWrite, type SentWrite } from '@/lib/offline';
 import { PressableScale, Rise } from '@/lib/motion';
 import { cardSurface, figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
@@ -63,33 +70,32 @@ const DATE = new Intl.DateTimeFormat(DATE_LOCALE, {
 
 export const positionLabel = (position: string) =>
   partPosition(position)?.label ?? humanise(position);
-type PartIconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
-/** Each position's own drawing, from the workshop's icon set; anything else is a wrench. */
-const PART_ICON: Record<string, PartIconName> = {
-  ENGINE_OIL: 'oil',
-  OIL_FILTER: 'filter-cog-outline',
-  AIR_FILTER: 'air-filter',
-  FUEL_FILTER: 'gas-station-outline',
-  SPARK_PLUGS: 'flash',
-  TIMING_BELT: 'cog-sync',
-  COOLANT: 'car-coolant-level',
-  GEARBOX_OIL: 'car-shift-pattern',
-  CHAIN: 'link-variant',
-  SPROCKETS: 'cogs',
-  BRAKE_PADS_FRONT: 'car-brake-worn-linings',
-  BRAKE_PADS_REAR: 'car-brake-worn-linings',
-  BRAKE_DISCS_FRONT: 'car-brake-hold',
-  BRAKE_DISCS_REAR: 'car-brake-hold',
-  BRAKE_FLUID: 'car-brake-fluid-level',
-  TYRES_FRONT: 'tire',
-  TYRES_REAR: 'tire',
-  BATTERY: 'car-battery',
-  WIPER_BLADES: 'wiper',
-  CABIN_FILTER: 'air-purifier',
-  ANODES: 'anchor',
-  IMPELLER: 'fan',
-  OTHER: 'wrench',
+/** Each position's own drawing, Solar's two-tone; anything else is the toolbox. */
+const PART_ICON: Record<string, IconName> = {
+  ENGINE_OIL: 'part-oil',
+  OIL_FILTER: 'part-filter',
+  AIR_FILTER: 'part-air',
+  FUEL_FILTER: 'part-fuel',
+  SPARK_PLUGS: 'part-spark',
+  TIMING_BELT: 'part-belt',
+  COOLANT: 'part-coolant',
+  GEARBOX_OIL: 'part-gearbox',
+  CHAIN: 'part-chain',
+  SPROCKETS: 'part-sprocket',
+  BRAKE_PADS_FRONT: 'part-pads',
+  BRAKE_PADS_REAR: 'part-pads',
+  BRAKE_DISCS_FRONT: 'part-disc',
+  BRAKE_DISCS_REAR: 'part-disc',
+  BRAKE_FLUID: 'part-fluid',
+  TYRES_FRONT: 'part-tyre',
+  TYRES_REAR: 'part-tyre',
+  BATTERY: 'part-battery',
+  WIPER_BLADES: 'part-wiper',
+  CABIN_FILTER: 'part-air',
+  ANODES: 'part-anode',
+  IMPELLER: 'part-impeller',
+  OTHER: 'part-other',
 };
 
 /** The colour a position's group wears: fluids and the engine orange, brakes red, and so on. */
@@ -129,8 +135,8 @@ export function PartIcon({
   const theme = useTheme();
   const tint = groupTint(theme, position);
   const drawing = (
-    <MaterialCommunityIcons
-      name={PART_ICON[position] ?? 'wrench'}
+    <Icon
+      name={PART_ICON[position] ?? 'part-other'}
       size={bare ? size : Math.round(size * 0.56)}
       color={tint ?? theme.mutedForeground}
     />
@@ -430,12 +436,12 @@ function LineRow({
           </Text>
           {draft.same ? (
             <View style={[styles.same, { backgroundColor: theme.successSoft }]}>
-              <Ionicons name="refresh" size={10} color={theme.success} />
+              <Icon name="refresh" size={10} color={theme.success} />
               <Text style={[styles.sameText, { color: theme.success }]}>Same as last time</Text>
             </View>
           ) : draft.read ? (
             <View style={[styles.same, { backgroundColor: theme.primarySoft }]}>
-              <Ionicons name="sparkles" size={10} color={theme.primary} />
+              <Icon name="sparkles" size={10} color={theme.primary} />
               <Text style={[styles.sameText, { color: theme.primary }]}>From the photo</Text>
             </View>
           ) : draft.action === 'TOPPED_UP' ? (
@@ -448,11 +454,7 @@ function LineRow({
           {summary}
         </Text>
       </View>
-      <Ionicons
-        name={open ? 'chevron-up' : 'chevron-down'}
-        size={16}
-        color={theme.mutedForeground}
-      />
+      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={theme.mutedForeground} />
       <PressableScale
         onPress={() => {
           onRemove();
@@ -463,7 +465,7 @@ function LineRow({
         scaleTo={0.85}
         style={styles.remove}
       >
-        <Ionicons name="close" size={15} color={theme.mutedForeground} />
+        <Icon name="close" size={15} color={theme.mutedForeground} />
       </PressableScale>
     </PressableScale>
   );
@@ -726,7 +728,7 @@ function FittedRow({
             <View style={styles.flags}>
               {papers.length > 0 ? (
                 <View style={styles.flag}>
-                  <Ionicons name="attach" size={13} color={theme.mutedForeground} />
+                  <Icon name="attach" size={13} color={theme.mutedForeground} />
                   <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
                     {papers.length}
                   </Text>
@@ -734,13 +736,13 @@ function FittedRow({
               ) : null}
               {part.local ? (
                 <View style={styles.flag}>
-                  <Ionicons name="cloud-upload-outline" size={12} color={theme.warning} />
+                  <Icon name="cloud-upload-outline" size={12} color={theme.warning} />
                   <Text style={[typeScale.caption, { color: theme.warning }]}>Waiting to sync</Text>
                 </View>
               ) : null}
               {warranty && !warranty.ended ? (
                 <View style={styles.flag}>
-                  <Ionicons
+                  <Icon
                     name="shield-checkmark"
                     size={11}
                     color={warranty.soon ? theme.warning : theme.success}
@@ -768,11 +770,7 @@ function FittedRow({
             {driven ? age : since ? since : 'no date'}
           </Text>
         </View>
-        <Ionicons
-          name={open ? 'chevron-up' : 'chevron-down'}
-          size={15}
-          color={theme.mutedForeground}
-        />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={15} color={theme.mutedForeground} />
       </PressableScale>
       {open ? (
         <View style={styles.history}>
@@ -831,7 +829,7 @@ function FittedRow({
                     contentFit="cover"
                     accessibilityIgnoresInvertColors
                     fallback={
-                      <Ionicons
+                      <Icon
                         name={
                           paper.mimeType === 'application/pdf'
                             ? 'document-text-outline'
@@ -959,7 +957,7 @@ export function PartForm({
           hitSlop={8}
           scaleTo={0.85}
         >
-          <Ionicons name="close" size={18} color={theme.mutedForeground} />
+          <Icon name="close" size={18} color={theme.mutedForeground} />
         </PressableScale>
       </View>
       <PartEditor draft={draft} products={products} onChange={setDraft} />
@@ -1168,7 +1166,7 @@ export function VehicleParts({ vehicle }: { vehicle: Vehicle }) {
     <View style={{ gap: spacing.lg }}>
       {fitted.length === 0 ? (
         <View style={[styles.card, styles.empty, cardSurface(theme)]}>
-          <Ionicons name="construct-outline" size={26} color={theme.mutedForeground} />
+          <Icon name="construct-outline" size={26} color={theme.mutedForeground} />
           <Text style={[typeScale.headline, { color: theme.foreground }]}>
             What’s in it, and since when
           </Text>

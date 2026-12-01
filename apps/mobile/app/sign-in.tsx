@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -33,6 +32,7 @@ import { radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button } from '@/lib/ui';
 import { dialog, FAILED } from '@/lib/dialog';
 import { Welcome } from '@/components/welcome';
+import { Icon } from '@/lib/instrument';
 
 /**
  * The way in, on the plain page: the wordmark and a short title, centred; Google first where it is
@@ -211,7 +211,7 @@ export default function SignInScreen() {
                   hitSlop={12}
                   scaleTo={0.9}
                 >
-                  <Ionicons
+                  <Icon
                     name={shown ? 'eye-off-outline' : 'eye-outline'}
                     size={20}
                     color={theme.mutedForeground}

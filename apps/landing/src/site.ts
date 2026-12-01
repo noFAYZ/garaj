@@ -16,6 +16,10 @@ export const DOCS_URL = process.env.NEXT_PUBLIC_DOCS_URL || null;
  */
 export const SIGN_UP = APP_URL ? `${APP_URL}/sign-up` : '/support';
 export const SIGN_IN = APP_URL ? `${APP_URL}/sign-in` : '/support';
+/** How many early-access sign-ups get Premium free (the hero's stamp and counter). */
+export const EARLY_SPOTS = 15;
+/** Premium spots handed out before the form existed; the counter starts here. */
+export const EARLY_SPOTS_ISSUED = 11;
 /** Where privacy questions, deletion requests and support go. The one address on the site. */
 export const CONTACT_EMAIL = 'support@fayzan.xyz';
 /** The legal pages' date. Change it with their text. */

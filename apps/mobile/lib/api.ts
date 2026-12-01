@@ -15,8 +15,9 @@ const TOKEN_KEY = 'vehicleos.session-token';
 function resolveBaseUrl(): string {
   /*
    * Read off `expoConfig.extra` rather than `process.env` so no Node type definitions are
-   * needed in a React Native app. Set `extra.apiUrl` in `app.json` to point at a deployed
-   * API instead of the machine running Metro.
+   * needed in a React Native app. `extra.apiUrl` in `app.json` is the deployed API that builds
+   * and updates talk to; development under Metro always uses the dev API on the machine running
+   * it (user, 2026-12-01), so a change can be tried before it is deployed.
    *
    * The `typeof` check is not defensive padding. Expo serialises a JSON `null` in `extra`
    * as `{}` in the manifest it serves, and `{}` is truthy — so `"apiUrl": null` in
@@ -25,7 +26,7 @@ function resolveBaseUrl(): string {
    * ignored here.
    */
   const configured: unknown = Constants.expoConfig?.extra?.apiUrl;
-  if (typeof configured === 'string' && configured.length > 0) return configured;
+  if (!__DEV__ && typeof configured === 'string' && configured.length > 0) return configured;
 
   // `localhost` on a device means the device, not the development machine, so the LAN
   // address Expo already knows about is used instead — the single most common reason a

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -29,7 +28,15 @@ import { api } from '@/lib/api';
 import { DateField } from '@/lib/date-picker';
 import { useDiscardGuard } from '@/lib/discard';
 import { humanise, toMinorUnits } from '@/lib/format';
-import { Eyebrow, FigureInput, Panel, PanelCell, Segmented } from '@/lib/instrument';
+import {
+  Eyebrow,
+  FigureInput,
+  Panel,
+  PanelCell,
+  Segmented,
+  Icon,
+  type IconName,
+} from '@/lib/instrument';
 import { PressableScale, Rise } from '@/lib/motion';
 import { enqueue, flush } from '@/lib/offline';
 import { ListPicker } from '@/lib/pickers';
@@ -373,7 +380,7 @@ function Section({
   return (
     <Rise index={index} style={{ gap: spacing.sm }}>
       <View style={styles.sectionHead}>
-        <Ionicons name={icon} size={14} color={theme.mutedForeground} />
+        <Icon name={icon} size={14} color={theme.mutedForeground} />
         <Eyebrow>{title}</Eyebrow>
       </View>
       {children}
@@ -496,7 +503,6 @@ function SpecCells({
   );
 }
 
-type IconName = keyof typeof Ionicons.glyphMap;
 type Tab = 'identity' | 'readings' | 'papers' | 'specs';
 
 /** The Specs tab's groups, each with the capabilities it gathers. */

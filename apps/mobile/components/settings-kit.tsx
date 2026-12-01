@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -10,7 +9,7 @@ import type { Garage, UpdateUserProfile, UserProfile } from '@vehicle-os/contrac
 import { deleteAccount, signOut } from '@/lib/auth';
 import { Pop, PressableScale, Pulse, Rise, useReduceMotion } from '@/lib/motion';
 import { dialog } from '@/lib/dialog';
-import { DuoTick } from '@/lib/instrument';
+import { DuoTick, Icon, type IconName } from '@/lib/instrument';
 import { flagUrl } from '@/lib/locale-options';
 import { clearQueue, enqueue, flush, pendingCount } from '@/lib/offline';
 import type { ListOption } from '@/lib/pickers';
@@ -23,7 +22,6 @@ import { Skeleton } from '@/lib/ui';
  * word — and shows its value, a control or the way in.
  */
 
-export type IconName = keyof typeof Ionicons.glyphMap;
 export type RowTone = 'success' | 'warning' | 'destructive';
 
 /**
@@ -89,7 +87,7 @@ export function HeaderKey({
   onPress,
   color,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   label: string;
   onPress: () => void;
   color?: string;
@@ -104,7 +102,7 @@ export function HeaderKey({
       scaleTo={0.9}
       style={[styles.back, groupSurface(theme)]}
     >
-      <Ionicons name={icon} size={19} color={color ?? theme.foreground} />
+      <Icon name={icon} size={19} color={color ?? theme.foreground} />
     </PressableScale>
   );
 }
@@ -283,7 +281,7 @@ export function ChoiceList({
     <>
       <Rise index={2}>
         <View style={[styles.search, groupSurface(theme)]}>
-          <Ionicons name="search" size={16} color={theme.mutedForeground} />
+          <Icon name="search" size={16} color={theme.mutedForeground} />
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -302,7 +300,7 @@ export function ChoiceList({
               accessibilityLabel="Clear search"
               hitSlop={8}
             >
-              <Ionicons name="close-circle" size={17} color={theme.mutedForeground} />
+              <Icon name="close-circle" size={17} color={theme.mutedForeground} />
             </PressableScale>
           ) : null}
         </View>
@@ -404,7 +402,7 @@ export function Row({
   const ink = destructive ? theme.destructive : theme.foreground;
   const tile = (
     <View style={styles.rowIcon}>
-      <Ionicons name={icon} size={19} color={destructive ? ink : theme.mutedForeground} />
+      <Icon name={icon} size={19} color={destructive ? ink : theme.mutedForeground} />
     </View>
   );
 
@@ -515,11 +513,7 @@ function Lean({ on }: { on: boolean }) {
         transform: [{ translateX: lean.interpolate({ inputRange: [0, 1], outputRange: [0, 3] }) }],
       }}
     >
-      <Ionicons
-        name="chevron-forward"
-        size={15}
-        color={on ? theme.foreground : theme.borderStrong}
-      />
+      <Icon name="chevron-forward" size={15} color={on ? theme.foreground : theme.borderStrong} />
     </Animated.View>
   );
 }

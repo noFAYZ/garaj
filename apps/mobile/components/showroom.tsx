@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Animated, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -13,7 +12,7 @@ import {
 } from '@/components/bay-stage';
 import { kindOf } from '@/components/vehicle-hero';
 import { formatMoney, humanise, spentFigure } from '@/lib/format';
-import { SectionLink } from '@/lib/instrument';
+import { SectionLink, Icon } from '@/lib/instrument';
 import { Pulse } from '@/lib/motion';
 import {
   figure,
@@ -271,7 +270,7 @@ export function VehicleTicketCard({
       // The reading on its chip, an icon saying which it is; the spend is the card's one figure.
       chips={
         <View style={[styles.chip, { backgroundColor: theme.muted }]}>
-          <Ionicons name="speedometer-outline" size={13} color={theme.mutedForeground} />
+          <Icon name="speedometer-outline" size={13} color={theme.mutedForeground} />
           <Text
             numberOfLines={1}
             style={[figure, styles.chipValue, { color: theme.mutedForeground }]}
@@ -288,7 +287,7 @@ export function VehicleTicketCard({
           <Skeleton width={64} height={16} />
         ) : (
           <View style={styles.spendLine}>
-            <Ionicons name="wallet-outline" size={15} color={theme.mutedForeground} />
+            <Icon name="wallet-outline" size={15} color={theme.mutedForeground} />
             <Text
               numberOfLines={1}
               style={[figure, styles.spend, { color: theme.mutedForeground }]}

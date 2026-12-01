@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -11,7 +10,7 @@ import { Group, groupSurface, SettingsHeader } from '@/components/settings-kit';
 import { api } from '@/lib/api';
 import { jobEmoji, NOTICE } from '@/lib/emoji';
 import { readableComponent } from '@/lib/format';
-import { Glyph, Segmented, type Tone } from '@/lib/instrument';
+import { Glyph, Segmented, type Tone, Icon, type IconName } from '@/lib/instrument';
 import { PressableScale, Rise } from '@/lib/motion';
 import { noticeHref } from '@/lib/notice-route';
 import { MenuSheet } from '@/lib/pickers';
@@ -161,7 +160,7 @@ export default function NotificationsScreen() {
                 scaleTo={0.94}
                 style={[styles.readAll, groupSurface(theme)]}
               >
-                <Ionicons name="checkmark-done" size={16} color={theme.foreground} />
+                <Icon name="checkmark-done" size={16} color={theme.foreground} />
                 <Text style={[typeScale.label, { color: theme.foreground }]}>Read all</Text>
               </PressableScale>
             ) : null
@@ -386,7 +385,7 @@ function NoticeRow({
           {` · ${notification.body}`}
         </Text>
       </View>
-      {leads ? <Ionicons name="chevron-forward" size={16} color={theme.mutedForeground} /> : null}
+      {leads ? <Icon name="chevron-forward" size={16} color={theme.mutedForeground} /> : null}
     </PressableScale>
   );
 }
@@ -399,7 +398,7 @@ function Quiet({
   action,
   onAction,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   line: string;
   action?: string;
@@ -409,7 +408,7 @@ function Quiet({
   return (
     <Rise index={2} style={styles.quiet}>
       <View style={[styles.quietMark, groupSurface(theme)]}>
-        <Ionicons name={icon} size={26} color={theme.mutedForeground} />
+        <Icon name={icon} size={26} color={theme.mutedForeground} />
       </View>
       <Text style={[typeScale.headline, { color: theme.foreground, textAlign: 'center' }]}>
         {title}

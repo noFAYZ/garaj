@@ -13,11 +13,14 @@ import { ThemeToggle } from './theme-toggle';
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 -mb-[4.5rem] h-[4.5rem] px-3 pt-3 sm:px-4">
-      <div className="site-bar relative mx-auto flex h-[3.25rem] max-w-3xl items-center gap-1 pl-4 pr-1.5 sm:pl-5">
-        <a href="/" aria-label={BRAND} className="mr-auto flex shrink-0 items-center rounded-xl">
+      <div className="site-bar relative mx-auto flex h-[3.25rem] max-w-3xl items-center gap-1 pl-5 pr-1.5 sm:pl-6">
+        <a href="/" aria-label={BRAND} className="flex shrink-0 items-center rounded-xl">
           <Image src={logoText} alt="" priority className="h-6 w-auto dark:hidden" />
           <Image src={logoTextLight} alt="" priority className="hidden h-6 w-auto dark:block" />
         </a>
+        <span className="mr-auto ml-1.5 rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
+          Beta
+        </span>
         <nav
           aria-label="Sections"
           className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-0.5 lg:flex"
@@ -34,7 +37,7 @@ export function SiteHeader() {
         </nav>
         <ThemeToggle />
 
-        <a href={SIGN_UP} className={buttonClass('primary', 'md')}>
+        <a href={SIGN_UP} className={buttonClass('primary', 'md', 'rounded-full')}>
           Start free
         </a>
       </div>

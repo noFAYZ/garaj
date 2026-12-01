@@ -10,7 +10,7 @@ describe('fitFigure', () => {
   it('shrinks only as far as the width demands', () => {
     const size = fitFigure('PKR45.2M', 60, 17);
     expect(size).toBeLessThan(17);
-    // Eight Cascadia Mono glyphs at that size fill the room, less the spare point.
+    // Eight glyphs at that size fill the room, less the spare point.
     expect(8 * size * (1200 / 2048)).toBeCloseTo(59, 5);
   });
 

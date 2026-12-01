@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -35,6 +34,7 @@ import { photoKey } from '@/components/remote-image';
 import {
   FactChips,
   fillQuantity,
+  entryTitle,
   type Filed,
   KindIcon,
   LedgerMonth,
@@ -46,7 +46,7 @@ import { api } from '@/lib/api';
 import { jobEmoji } from '@/lib/emoji';
 import { ledgerDate, unitPrice } from '@/lib/ledger';
 import { pad, DATE_LOCALE, formatDistance, formatMoney, humanise } from '@/lib/format';
-import { Glyph, StatusDot, ToneChip, type Tone } from '@/lib/instrument';
+import { Glyph, StatusDot, ToneChip, type Tone, Icon } from '@/lib/instrument';
 import { Pop, PressableScale, Pulse, Rise } from '@/lib/motion';
 import {
   discard,
@@ -332,7 +332,6 @@ export function ActivityFeed({
                     key={event.id}
                     event={event}
                     previousAt={place > 0 ? group.items[place - 1]!.occurredAt : undefined}
-                    nextAt={group.items[place + 1]?.occurredAt}
                     delta={deltas.get(event.id) ?? null}
                     filed={filed.get(event.id) ?? null}
                     parts={partsByEvent.get(event.id) ?? null}
@@ -358,8 +357,8 @@ export function ActivityFeed({
                 }}
               />
             ) : (
-              <Text style={[figure, styles.endText, { color: theme.mutedForeground }]}>
-                START OF THE RECORD · {DATE.format(new Date(done.at(-1)!.occurredAt)).toUpperCase()}
+              <Text style={[styles.endText, { color: theme.mutedForeground }]}>
+                Start of the record · {DATE.format(new Date(done.at(-1)!.occurredAt))}
               </Text>
             )}
           </View>
@@ -462,7 +461,7 @@ function SegmentGauge({ gauge, color }: { gauge: GaugeReading; color: string }) 
       style={{ marginTop: spacing.sm }}
     >
       <View style={styles.gaugeRow}>
-        <Ionicons
+        <Icon
           name={gauge.byDistance ? 'speedometer-outline' : 'calendar-outline'}
           size={11}
           color={theme.mutedForeground}
@@ -719,7 +718,7 @@ function TaskRow({ task, vehicleId }: { task: Task; vehicleId: string }) {
         >
           {ticked ? (
             <Pop>
-              <Ionicons name="checkmark" size={13} color={theme.primaryForeground} />
+              <Icon name="checkmark" size={13} color={theme.primaryForeground} />
             </Pop>
           ) : null}
         </View>
@@ -759,16 +758,14 @@ function TaskRow({ task, vehicleId }: { task: Task; vehicleId: string }) {
 const DoneRow = memo(function DoneRow({
   event,
   previousAt,
-  nextAt,
   delta,
   filed,
   parts,
   index,
 }: {
   event: VehicleEvent;
-  /** The entries above and below it in its month: one badge and one stretch of road per day. */
+  /** The entry above it in its month: a day's first entry names the day. */
   previousAt: string | undefined;
-  nextAt: string | undefined;
   delta: number | null;
   filed: Filed | null;
   /** The parts and fluids that went in with it. */
@@ -780,8 +777,7 @@ const DoneRow = memo(function DoneRow({
   const local = isLocal(event) ? event.local : null;
   const { quantity, rest: note } = fillQuantity(event.eventType, event.description);
   const kind = humanise(event.eventType);
-  const titled =
-    event.title.trim() !== '' && event.title.trim().toLowerCase() !== kind.toLowerCase();
+  const title = entryTitle(event.eventType, event.title, event.route);
   const unit = event.odometerUnit;
   const when = ledgerDate(event.occurredAt);
   // A fill's litres as a chip under it, what one cost said quietly inside it (user asked).
@@ -801,18 +797,13 @@ const DoneRow = memo(function DoneRow({
   return (
     <LedgerRow
       eventType={event.eventType}
-      title={titled ? event.title : kind}
+      title={title}
       occurredAt={event.occurredAt}
       previousAt={previousAt}
-      nextAt={nextAt}
-      // A trip's ends, unless its title already says them ("Sadiqabad → Faizabad").
-      meta={[
-        event.route?.from &&
-        event.route.to &&
-        event.title !== `${event.route.from.name} → ${event.route.to.name}`
-          ? `${event.route.from.name} → ${event.route.to.name}`
-          : event.provider,
-      ]}
+      // A trip says what it was for, its ends drawn under it; anything else where it was done.
+      meta={[event.trip ? humanise(event.trip.purpose) : event.provider]}
+      pinned={!event.trip && Boolean(event.location && event.provider)}
+      route={event.route}
       cost={event.cost}
       // Nothing paid: a trip says how far it went, a reading where the odometer stands.
       aside={
@@ -827,7 +818,8 @@ const DoneRow = memo(function DoneRow({
       // Under the figure, how far since the reading before; a fill's litres are its chips.
       trail={fill ? [] : [quantity]}
       change={
-        delta === null
+        // A trip's distance already says how far it came.
+        delta === null || event.trip
           ? null
           : {
               text: `${delta > 0 ? '+' : '−'}${formatDistance(Math.abs(delta), unit)}`,
@@ -849,7 +841,15 @@ const DoneRow = memo(function DoneRow({
       }
       accessibilityLabel={[
         when,
-        `${kind}: ${titled ? event.title : kind}`,
+        `${kind}: ${title}`,
+        event.route?.from || event.route?.to
+          ? [
+              event.route.from && `from ${event.route.from.name}`,
+              event.route.to && `to ${event.route.to.name}`,
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : event.provider,
         event.cost ? formatMoney(event.cost) : null,
         event.odometer !== null ? `at ${formatDistance(event.odometer, unit)}` : null,
         note || null,
@@ -1027,7 +1027,7 @@ export function VehiclePlanned({ vehicle }: { vehicle: Vehicle }) {
 const styles = StyleSheet.create({
   month: { gap: spacing.sm },
   end: { alignItems: 'center', paddingTop: spacing.xs },
-  endText: { fontSize: 11, letterSpacing: 0.8 },
+  endText: { fontSize: 12, lineHeight: 16, fontWeight: '500', letterSpacing: 0 },
   empty: {
     alignItems: 'center',
     gap: spacing.sm,

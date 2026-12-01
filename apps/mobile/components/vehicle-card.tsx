@@ -1,11 +1,11 @@
-import type { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import type { Vehicle } from '@vehicle-os/contracts';
 import type { VehicleType } from '@vehicle-os/domain';
 import { dashboardQuery } from '@vehicle-os/api-client/react';
 import { api } from '@/lib/api';
+import { type IconName } from '@/lib/instrument';
 
-const TYPE_ICONS: Partial<Record<VehicleType, keyof typeof Ionicons.glyphMap>> = {
+const TYPE_ICONS: Partial<Record<VehicleType, IconName>> = {
   CAR: 'car-sport-outline',
   VAN: 'bus-outline',
   RV: 'bus-outline',

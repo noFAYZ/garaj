@@ -7,6 +7,7 @@ import { Dock, type DockAction, type DockItem } from '@/components/dock';
 import { pressingPapers } from '@/components/vehicle-documents';
 import { useAddRequests, type AddRequest } from '@/lib/add-request';
 import { api } from '@/lib/api';
+import { eventEmoji } from '@/lib/emoji';
 import { pickPhoto, type PickedFile } from '@/lib/file-picker';
 
 export type VehicleTab = 'activity' | 'planned' | 'parts' | 'statistics' | 'documents';
@@ -62,6 +63,7 @@ export function VehicleDock({
     quick: QuickAction | null;
     mode?: ActivityMode;
     request?: AddRequest;
+    receipt?: PickedFile;
   } | null>(null);
 
   /*
@@ -129,6 +131,17 @@ export function VehicleDock({
     }
   };
 
+  // The fan's receipt (user, 2026-12-01): the camera at once, then the log reading it — no question
+  // of what the photo is. A refused or missing camera opens the menu, which says why.
+  const receipt = async () => {
+    try {
+      const file = await pickPhoto('camera');
+      if (file) setSheet({ file: null, receipt: file, quick: null });
+    } catch {
+      setSheet({ file: null, quick: null });
+    }
+  };
+
   /*
    * Bound to this vehicle, the hand skips the question every form starts with. The pump-side three
    * and a reminder finish inside the sheet without leaving the vehicle.
@@ -142,12 +155,13 @@ export function VehicleDock({
       hint: 'Litres, cost, odometer',
       onPress: quick('fuel'),
     },
+    // A trip in the odometer's place (user, 2026-12-01): its ends, or recorded by GPS.
     {
-      key: 'odometer',
-      emoji: '🗺️',
-      label: 'Odometer reading',
-      hint: 'Just the number',
-      onPress: quick('odometer'),
+      key: 'trip',
+      emoji: eventEmoji('TRIP'),
+      label: 'Trip',
+      hint: 'From, to and how far',
+      onPress: () => setSheet({ file: null, quick: null, request: { vehicleId, kind: 'TRIP' } }),
     },
     {
       key: 'service',
@@ -167,8 +181,8 @@ export function VehicleDock({
       key: 'receipt',
       emoji: '🧾',
       label: 'Photo a receipt',
-      hint: 'Or a document, or the car',
-      onPress: () => void camera(),
+      hint: 'Read into a log',
+      onPress: () => void receipt(),
     },
     {
       key: 'more',
@@ -216,6 +230,7 @@ export function VehicleDock({
           initialQuick={sheet.quick}
           initialMode={sheet.mode ?? null}
           initialRequest={sheet.request ?? null}
+          initialReceipt={sheet.receipt ?? null}
           vehicleId={vehicleId}
           subject={vehicleName}
           onClose={() => {

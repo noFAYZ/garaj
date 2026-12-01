@@ -254,6 +254,74 @@ describe('search, health and the dashboard', () => {
       expect(dashboard.vehicleSpend[vehicleId]!.amountMinor).toBeGreaterThan(0);
     });
 
+    it("draws the spend by day and by month, adding up to the dashboard's own figures", async () => {
+      const client = as(context, alice);
+      await client.post(`/api/v1/vehicles/${vehicleId}/events`, {
+        eventType: 'FUEL',
+        title: 'Fill-up',
+        occurredAt: new Date().toISOString(),
+        costAmountMinor: 6_400,
+        costCurrency: 'USD',
+      });
+      const body = (await client.get('/api/v1/dashboard')).body as {
+        summary: {
+          spentThisMonth: { amountMinor: number } | null;
+          spending: {
+            currency: string;
+            days: { day: string; amountMinor: number }[];
+            months: { month: string; amountMinor: number }[];
+          } | null;
+        };
+        vehicleSpend: Record<string, { amountMinor: number }>;
+      };
+      const spending = body.summary.spending!;
+      const month = new Date().toISOString().slice(0, 7);
+      const sum = (rows: { amountMinor: number }[]) =>
+        rows.reduce((total, row) => total + row.amountMinor, 0);
+
+      expect(spending.currency).toBe('USD');
+      expect(sum(spending.days.filter((row) => row.day.startsWith(month)))).toBe(
+        body.summary.spentThisMonth?.amountMinor,
+      );
+      // All time by the month is the one vehicle's whole running spend.
+      expect(sum(spending.months)).toBe(body.vehicleSpend[vehicleId]!.amountMinor);
+      expect(spending.months.at(-1)!.month).toBe(month);
+    });
+
+    it('lists a trip with its distance and its trace cut small, ends kept', async () => {
+      const client = as(context, alice);
+      const path = Array.from({ length: 300 }, (_, i): [number, number] => [74 + i / 1000, 31.5]);
+      const created = await client.post(`/api/v1/vehicles/${vehicleId}/events`, {
+        eventType: 'TRIP',
+        title: 'Lahore → Kasur',
+        occurredAt: new Date().toISOString(),
+        odometer: 900_050,
+        odometerUnit: 'KM',
+        trip: { purpose: 'PERSONAL', distance: 50 },
+        route: {
+          from: { name: 'Lahore', latitude: 31.5, longitude: 74 },
+          to: { name: 'Kasur', latitude: 31.5, longitude: 74.299 },
+          path,
+        },
+      });
+      expect(created.status).toBe(201);
+
+      const { recentActivity } = (await client.get('/api/v1/dashboard')).body as {
+        recentActivity: {
+          title: string;
+          route?: { from: { name: string }; path?: [number, number][] } | null;
+          trip?: { distance: number; unit: string } | null;
+        }[];
+      };
+      const listed = recentActivity.find((item) => item.title === 'Lahore → Kasur')!;
+
+      expect(listed.trip).toEqual({ distance: 50, unit: 'KM' });
+      expect(listed.route!.from.name).toBe('Lahore');
+      expect(listed.route!.path).toHaveLength(48);
+      expect(listed.route!.path![0]).toEqual(path[0]);
+      expect(listed.route!.path!.at(-1)).toEqual(path.at(-1));
+    });
+
     it('writes the briefing as sentences a person can read', async () => {
       const briefing = (await as(context, alice).get('/api/v1/dashboard')).body as {
         briefing: string[];

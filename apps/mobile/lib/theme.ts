@@ -45,7 +45,7 @@ const LIGHT: Theme = {
   ...SHARED_LIGHT,
   // The phone's page is plain white (user asked); the web keeps its warm paper. Resting cards still
   // mix against the paper, so they read as a faint warm tint on the white.
-  background: '#fafafa',
+  background: '#ffffff',
   // Lighter than the web's muted (0.925), yet a step under the cards so a tile shows on one.
   muted: oklchToHex('oklch(0.945 0.008 78)'),
   // Cards are white on the white page, edged by a hairline, no shadow (user asked); stats, tiles
@@ -143,14 +143,13 @@ export const typeScale = {
 } as const satisfies Record<string, TextStyle>;
 
 /**
- * Figures — odometers, money, counts — in mono with tabular digits, as the web sets every number:
- * a reading that changes in place does not jitter, and a column of them lines up. Cascadia Mono, the
- * file the web loads too; `Mono` is a role, resolved to the right weight's file by `fonts.tsx`.
+ * Figures — odometers, money, counts — in the app's own face with tabular digits (user,
+ * 2026-12-01: no mono anywhere): a reading that changes in place does not jitter, and a column of
+ * them lines up.
  */
 export const figure: TextStyle = {
-  fontFamily: 'Mono',
   fontVariant: ['tabular-nums'],
-  letterSpacing: -0.3,
+  letterSpacing: -0.2,
 };
 
 /**

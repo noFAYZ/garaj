@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,6 +12,7 @@ import { PressableScale } from '@/lib/motion';
 import { MenuSheet } from '@/lib/pickers';
 import { herePlace, nearby, searchPlaces, type Place } from '@/lib/places';
 import { radius, spacing, typeScale, useTheme } from '@/lib/theme';
+import { Icon, type IconName } from '@/lib/instrument';
 
 /** What a pick is: a place on the map, or a name typed and kept as words. */
 export interface PickedPlace {
@@ -103,7 +103,7 @@ export function PlacePicker({
   return (
     <MenuSheet title={title} onClose={onClose}>
       <View style={[styles.search, { backgroundColor: theme.muted }]}>
-        <Ionicons name="search" size={17} color={theme.mutedForeground} />
+        <Icon name="search" size={17} color={theme.mutedForeground} />
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -176,7 +176,7 @@ function Row({
   busy = false,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   detail?: string;
   tone?: 'primary';
@@ -199,7 +199,7 @@ function Row({
         {busy ? (
           <ActivityIndicator size="small" color={ink} />
         ) : (
-          <Ionicons name={icon} size={17} color={ink} />
+          <Icon name={icon} size={17} color={ink} />
         )}
       </View>
       <View style={styles.rowWords}>

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -29,7 +28,6 @@ import {
   currencyOfLine,
   digitsOnly,
   duePresets,
-  exampleLine,
   firstDue,
   intervalPresets,
   localDay,
@@ -41,11 +39,10 @@ import {
   rankKinds,
   splitQuantity,
   stampForDay,
-  symbolOf,
 } from '@vehicle-os/ui';
 import { newId } from '@vehicle-os/utils';
 import { readDue } from '@/components/activity-feed';
-import { DateKey, Fact, Line, PhotoKey, Rail, SelectCell, TwoWay } from '@/components/add-kit';
+import { DateKey, Fact, PhotoKey, SelectCell, TwoWay } from '@/components/add-kit';
 import { BrandLogo } from '@/components/brand-logo';
 import { PartLinesField, toLine, useParts, type PartDraft } from '@/components/parts-kit';
 import { markOf, type MapMark } from '@/components/place-map';
@@ -59,7 +56,7 @@ import { useReportDirty } from '@/lib/discard';
 import { eventEmoji, jobEmoji } from '@/lib/emoji';
 import { pickPhoto, readBase64, type PickedFile } from '@/lib/file-picker';
 import { formatMoney, humanise, toMinorUnits } from '@/lib/format';
-import { Eyebrow, FigureInput, formLabel, Glyph, Icon, Panel, PanelCell } from '@/lib/instrument';
+import { FigureInput, Glyph, Icon, Panel, PanelCell, type IconName } from '@/lib/instrument';
 import { PressableScale, Pulse, Rise } from '@/lib/motion';
 import { enqueue, enqueueUpload, flush } from '@/lib/offline';
 import { Dropdown, type Anchor } from '@/lib/pickers';
@@ -72,18 +69,16 @@ import { dialog } from '@/lib/dialog';
 
 export type ActivityMode = 'done' | 'planned';
 export type QuickAction = 'fuel' | 'odometer' | 'service';
-/** How it is said: one line that is read, or the fields one by one. Never both at once. */
-export type EntryStyle = 'quick' | 'detailed';
 
 /** The pump-side three the + sheet offers as tiles, and what each starts the form on. */
 export const QUICK_ACTIONS: readonly {
   kind: QuickAction;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   /** Its tile on the + sheet, in the web's own artwork — the dock's hand deals the same. */
   emoji: string;
   label: string;
   hint: string;
-  starts: { kind: EventType; line: string; entry?: EntryStyle };
+  starts: { kind: EventType; line: string };
 }[] = [
   {
     kind: 'fuel',
@@ -100,7 +95,7 @@ export const QUICK_ACTIONS: readonly {
     label: 'Odometer',
     hint: 'Just the reading',
     // One figure to type: its field, not a sentence around it.
-    starts: { kind: 'NOTE', line: 'Odometer reading', entry: 'detailed' },
+    starts: { kind: 'NOTE', line: 'Odometer reading' },
   },
   {
     kind: 'service',
@@ -129,8 +124,6 @@ const PART_KINDS = new Set<EventType>(['MAINTENANCE', 'REPAIR', 'PART_INSTALLED'
  * ponytail: for the session; after a restart the vehicle with the newest entry stands in.
  */
 let lastVehicle: string | null = null;
-/** The way of saying it chosen last, kept for the next entry the same way. */
-let lastEntry: EntryStyle | null = null;
 
 /** A field with something in it: `null` is untouched, and spaces are nothing. */
 const typed = (value: string | null) => Boolean(value?.trim());
@@ -159,7 +152,6 @@ export function AddActivity({
   initialScheduleId = null,
   initialPhoto = null,
   initialTrip = null,
-  initialEntry,
   close,
   inSheet = false,
   footerInset = 0,
@@ -179,8 +171,6 @@ export function AddActivity({
   initialPhoto?: PickedFile | null;
   /** A trip recorded by GPS (app/trip): its distance, ends and trace, to log. */
   initialTrip?: TrackedTrip | null;
-  /** Opens on this way of saying it; else the one chosen last, else the line. */
-  initialEntry?: EntryStyle;
   /** At the header's end: the dialog's close key. */
   close?: ReactNode;
   /** In the + sheet: the fields scroll in a bounded box over the footer. */
@@ -193,11 +183,6 @@ export function AddActivity({
   onAddVehicle: () => void;
 }) {
   const theme = useTheme();
-  const [entry, setEntryShown] = useState<EntryStyle>(initialEntry ?? lastEntry ?? 'quick');
-  const setEntry = (next: EntryStyle) => {
-    lastEntry = next;
-    setEntryShown(next);
-  };
   const vehicles = useQuery(vehiclesQuery(api));
   const bound = useQuery({ ...vehicleQuery(api, vehicleId ?? ''), enabled: Boolean(vehicleId) });
   // Already in cache from Home: the default vehicle is the one with the newest entry.
@@ -276,8 +261,6 @@ export function AddActivity({
         vehicle ? (
           <DoneForm
             key={vehicle.id}
-            entry={entry}
-            onEntry={setEntry}
             vehicle={vehicle}
             initialKind={initialKind}
             initialLine={initialLine}
@@ -295,8 +278,6 @@ export function AddActivity({
       ) : (
         <PlannedForm
           key={garageWork ? GARAGE : (vehicle?.id ?? GARAGE)}
-          entry={entry}
-          onEntry={setEntry}
           vehicle={garageWork ? null : (vehicle ?? null)}
           inSheet={inSheet}
           footerInset={footerInset}
@@ -322,28 +303,6 @@ function dayChip(day: string): string {
   });
 }
 
-/**
- * Quick or Details, at the head of what it switches: the line that is read, or the fields one by
- * one. What either says is kept when switching, so a line half typed is a form half filled.
- */
-function EntrySwitch({
-  value,
-  onChange,
-}: {
-  value: EntryStyle;
-  onChange: (next: EntryStyle) => void;
-}) {
-  return (
-    <TwoWay
-      left="Quick"
-      right="Details"
-      on={value === 'detailed'}
-      onChange={(on) => onChange(on ? 'detailed' : 'quick')}
-      said="Details: each field on its own"
-    />
-  );
-}
-
 /** Whether a schedule is named in the line: any word of its title of three letters or more. */
 function names(line: string, title: string): boolean {
   const words = new Set(line.toLowerCase().split(/[^a-z]+/));
@@ -360,8 +319,6 @@ type Scan =
   | { readonly state: 'nothing' | 'failed' };
 
 function DoneForm({
-  entry,
-  onEntry,
   vehicle,
   initialKind,
   initialLine,
@@ -373,8 +330,6 @@ function DoneForm({
   onDirty,
   onDone,
 }: {
-  entry: EntryStyle;
-  onEntry: (next: EntryStyle) => void;
   vehicle: Vehicle;
   initialKind: EventType | null;
   initialLine: string;
@@ -402,7 +357,8 @@ function DoneForm({
   if (ranked === null && logged) setRanked(rankKinds(EVENT_TYPES, logged));
   const kinds = ranked ?? rankKinds(EVENT_TYPES, []);
 
-  const [line, setLine] = useState(initialLine);
+  // No line to type (user, 2026-12-01); one handed in — a quick action's — is still read.
+  const line = initialLine;
   // Set by hand; `null` is "not touched", and then the line, the photo, the default decide.
   const [kindSet, setKind] = useState<EventType | null>(initialKind);
   const parsed = useMemo(
@@ -411,6 +367,7 @@ function DoneForm({
   );
   const [scheduleId, setScheduleId] = useState<string | null>(initialScheduleId);
   const [kindAnchor, setKindAnchor] = useState<Anchor | null>(null);
+  const [reminderAnchor, setReminderAnchor] = useState<Anchor | null>(null);
   const [daySet, setDay] = useState<string | null>(null);
   const [odometerSet, setOdometer] = useState<string | null>(null);
   const [costSet, setCost] = useState<string | null>(null);
@@ -578,19 +535,6 @@ function DoneForm({
     )
     // `sort` on the array `filter` made: Hermes has no `toSorted`.
     .sort((a, b) => Number(names(line, b.title)) - Number(names(line, a.title)));
-
-  // The vehicle's own titles for this kind, as one-press starts while the line is empty.
-  const again = useMemo(() => {
-    const seen = new Set<string>();
-    for (const event of logged ?? []) {
-      if (event.eventType !== kind) continue;
-      const words = event.title.trim();
-      if (!words || words.toLowerCase() === humanise(kind).toLowerCase()) continue;
-      seen.add(words);
-      if (seen.size === 3) break;
-    }
-    return [...seen];
-  }, [logged, kind]);
 
   /** The photo, read into whatever is still empty. */
   const read = async (file: PickedFile) => {
@@ -840,16 +784,6 @@ function DoneForm({
       )}
     />
   );
-  const starts = line.trim() === '' && !schedule && again.length > 0;
-  const chips =
-    trip ||
-    starts ||
-    Boolean(price) ||
-    Boolean(measure && quantity) ||
-    (reading !== null && asksOdometer(kind)) ||
-    Boolean(place) ||
-    lines.length > 0;
-
   // Half a row each, so every note is a few words.
   const odometerKey = asksOdometer(kind) ? (
     <OdometerField
@@ -927,221 +861,125 @@ function DoneForm({
               />
               {odometerKey}
             </View>
-            {/* Up here, not under the figures: completing one decides what the rest are for. */}
+            {/*
+             * Up here, not under the figures: completing one decides what the rest are for. A
+             * selector opening the list (user, 2026-12-01), the most pressing ring at its head.
+             */}
             {offered.length > 0 ? (
-              <Rail
-                label="Complete a reminder"
-                inset={spacing.lg}
-                items={offered.map((item) => ({
-                  key: item.id,
-                  label: item.title,
-                  // Pulled into the chip's round end, so the ring sits concentric with it.
-                  glyph: (
-                    <View style={{ marginLeft: -6 }}>
-                      <DueRing plan={item} unit={odometerUnit} size={26} glyph={13} />
-                    </View>
-                  ),
-                  selected: false,
-                  marked: names(line, item.title),
-                  onPress: () => setScheduleId(item.id),
-                }))}
+              <SelectCell
+                value="Complete a reminder"
+                lead={<DueRing plan={offered[0]!} unit={odometerUnit} size={26} glyph={13} />}
+                onPress={setReminderAnchor}
+                accessibilityLabel={`Complete a reminder: ${offered.length} due`}
               />
             ) : null}
           </>
         )}
 
         <View style={styles.section}>
-          <View style={styles.sectionHead}>
-            <Eyebrow style={[formLabel, { flex: 1 }]}>
-              {schedule ? 'Work done' : 'What happened'}
-            </Eyebrow>
-            <EntrySwitch value={entry} onChange={onEntry} />
-          </View>
-
-          {entry === 'quick' ? (
-            /*
-             * Quick: one line, read as it is typed, and under it what was read from it — each a chip
-             * that opens Details to change it. The fields themselves are not drawn beside the line.
-             */
-            <Rise key="quick" style={styles.body}>
-              <Line
-                value={line}
-                onChangeText={setLine}
-                lit={parsed.tokens.length > 0}
-                placeholder={
-                  schedule
-                    ? `${schedule.title}, ${symbolOf(currency)}80`
-                    : exampleLine(kind, humanise(kind), symbolOf(currency))
-                }
-                accessibilityLabel={schedule ? 'Work done' : 'What happened'}
-                accessibilityHint="Amounts, kilometres, the day and “at” a place are picked out"
-                returnKeyType="done"
-              />
-              {chips ? (
-                <View style={styles.wrap}>
-                  {line.trim() === '' && !schedule
-                    ? again.map((words) => (
-                        <Fact
-                          key={words}
-                          icon="refresh"
-                          label={words}
-                          onPress={() => setLine(`${words} `)}
-                        />
-                      ))
-                    : null}
-                  {price ? (
-                    <Fact
-                      icon="cash-outline"
-                      label={price}
-                      marked={auto.cost}
-                      onPress={() => onEntry('detailed')}
-                    />
-                  ) : null}
-                  {measure && quantity ? (
-                    <Fact
-                      icon={measure === 'L' ? 'water-outline' : 'flash-outline'}
-                      label={`${quantity} ${quantityIn}`}
-                      marked={auto.quantity}
-                      onPress={() => onEntry('detailed')}
-                    />
-                  ) : null}
-                  {place && !trip ? (
-                    <Fact
-                      icon="location-outline"
-                      label={place}
-                      marked={auto.place}
-                      onRemove={() => {
-                        setPlace('');
-                        setPlacePoint(null);
-                      }}
-                    />
-                  ) : null}
-                  {trip && (from || to) ? (
-                    <Fact
-                      icon="navigate-outline"
-                      label={`${from?.name ?? '…'} → ${to?.name ?? '…'}`}
-                      onPress={() => onEntry('detailed')}
-                    />
-                  ) : null}
-                  {trip && !initialTrip ? (
-                    <Fact
-                      icon="radio-button-on"
-                      label="Record with GPS"
-                      onPress={() => {
-                        onDone();
-                        router.push({ pathname: '/trip', params: { vehicleId: vehicle.id } });
-                      }}
-                    />
-                  ) : null}
-                  {lines.length > 0 ? (
-                    <Fact
-                      icon="construct-outline"
-                      label={`${lines.length} ${lines.length === 1 ? 'part' : 'parts'}`}
-                      onPress={() => onEntry('detailed')}
-                    />
+          {/*
+           * Each thing on its own (user, 2026-12-01: no line to type, no label): the figures as one
+           * panel, then where it happened. The title is a receipt's, a trip's ends or the kind's.
+           */}
+          <Rise style={styles.body}>
+            <Panel>
+              {measure ? (
+                <View style={styles.row}>
+                  {costCell}
+                  {quantityCell}
+                </View>
+              ) : (
+                // One line: what it cost, and a logged trip's rate.
+                <View style={styles.row}>
+                  {costCell}
+                  {trip && purpose ? (
+                    <PanelCell label={`Per ${unit}`}>
+                      <FigureInput
+                        unit={currency}
+                        value={rate}
+                        onChangeText={(text) => setRate(amountOnly(text))}
+                        placeholder="0.00"
+                        keyboardType="decimal-pad"
+                        accessibilityLabel={`Rate per ${unit} in ${currency}`}
+                      />
+                    </PanelCell>
                   ) : null}
                 </View>
-              ) : null}
-              {odometerError || tripShort ? (
-                <Text
-                  accessibilityRole="alert"
-                  style={[typeScale.caption, styles.hint, { color: theme.destructive }]}
-                >
-                  {odometerError ??
-                    'The mileage log needs how far: add From and To, or the odometer.'}
-                </Text>
-              ) : line.trim() !== '' || title ? (
-                <Text style={[typeScale.caption, styles.hint, { color: theme.mutedForeground }]}>
-                  Saved as “{title || schedule?.title || humanise(kind)}”
-                </Text>
-              ) : null}
-            </Rise>
-          ) : (
-            /*
-             * Details: each thing on its own — the figures as one panel, then where it happened.
-             * The title is the line's (Quick), a receipt's or a trip's ends: there is no field.
-             */
-            <Rise key="detailed" style={styles.body}>
-              <Panel>
-                {measure ? (
-                  <View style={styles.row}>
-                    {costCell}
-                    {quantityCell}
-                  </View>
-                ) : (
-                  // One line: what it cost, and a logged trip's rate.
-                  <View style={styles.row}>
-                    {costCell}
-                    {trip && purpose ? (
-                      <PanelCell label={`Per ${unit}`}>
-                        <FigureInput
-                          unit={currency}
-                          value={rate}
-                          onChangeText={(text) => setRate(amountOnly(text))}
-                          placeholder="0.00"
-                          keyboardType="decimal-pad"
-                          accessibilityLabel={`Rate per ${unit} in ${currency}`}
-                        />
-                      </PanelCell>
-                    ) : null}
-                  </View>
+              )}
+            </Panel>
+            {/* Where it happened, or where the trip went: the map, then the stops on it. */}
+            <RouteCard
+              stops={
+                trip
+                  ? [
+                      { key: 'from', label: 'From', empty: 'Start', place: from ?? null },
+                      { key: 'to', label: 'To', empty: 'End', place: to ?? null },
+                    ]
+                  : [
+                      {
+                        key: 'where',
+                        label: mark('Where', auto.place),
+                        empty: 'Add a place',
+                        place: place
+                          ? {
+                              name: place,
+                              ...(placePoint ?? {}),
+                            }
+                          : null,
+                      },
+                    ]
+              }
+              marks={mapMarks}
+              path={trace}
+              span={
+                initialTrip
+                  ? { meters: initialTrip.meters, path: initialTrip.path, byRoad: true }
+                  : road
+              }
+              tracked={Boolean(initialTrip)}
+              unit={unit}
+              perUnit={perUnit}
+              onPick={setPicking}
+              onSwap={() => {
+                setFrom(to ?? null);
+                setTo(from ?? null);
+              }}
+            />
+            {trip ? (
+              <View style={styles.wrap}>
+                {TRIP_PURPOSES.map((option) => (
+                  <Fact
+                    key={option}
+                    label={humanise(option)}
+                    selected={purpose === option}
+                    onPress={() => setPurpose(purpose === option ? null : option)}
+                  />
+                ))}
+                {initialTrip ? null : (
+                  <Fact
+                    icon="radio-button-on"
+                    label="Record with GPS"
+                    onPress={() => {
+                      onDone();
+                      router.push({ pathname: '/trip', params: { vehicleId: vehicle.id } });
+                    }}
+                  />
                 )}
-              </Panel>
-              {/* Where it happened, or where the trip went: the map, then the stops on it. */}
-              <RouteCard
-                stops={
-                  trip
-                    ? [
-                        { key: 'from', label: 'From', empty: 'Add the start', place: from ?? null },
-                        { key: 'to', label: 'To', empty: 'Add the destination', place: to ?? null },
-                      ]
-                    : [
-                        {
-                          key: 'where',
-                          label: mark('Where', auto.place),
-                          empty: 'Add a place',
-                          place: place
-                            ? {
-                                name: place,
-                                ...(placePoint ?? {}),
-                              }
-                            : null,
-                        },
-                      ]
-                }
-                marks={mapMarks}
-                path={trace}
-                span={
-                  initialTrip
-                    ? { meters: initialTrip.meters, path: initialTrip.path, byRoad: true }
-                    : road
-                }
-                tracked={Boolean(initialTrip)}
-                unit={unit}
-                perUnit={perUnit}
-                onPick={setPicking}
-                onSwap={() => {
-                  setFrom(to ?? null);
-                  setTo(from ?? null);
-                }}
-              />
-              {trip ? (
-                <View style={styles.wrap}>
-                  {TRIP_PURPOSES.map((option) => (
-                    <Fact
-                      key={option}
-                      label={humanise(option)}
-                      selected={purpose === option}
-                      onPress={() => setPurpose(purpose === option ? null : option)}
-                    />
-                  ))}
-                </View>
-              ) : null}
-              {takesParts ? (
-                <PartLinesField vehicle={vehicle} lines={lines} onChange={setLines} />
-              ) : null}
-            </Rise>
-          )}
+              </View>
+            ) : null}
+            {takesParts ? (
+              <PartLinesField vehicle={vehicle} lines={lines} onChange={setLines} />
+            ) : null}
+            {odometerError || tripShort ? (
+              <Text
+                accessibilityRole="alert"
+                style={[typeScale.caption, styles.hint, { color: theme.destructive }]}
+              >
+                {odometerError ??
+                  'The mileage log needs how far: add From and To, or the odometer.'}
+              </Text>
+            ) : null}
+          </Rise>
         </View>
 
         {scan ? <ScanNote scan={scan} photo={photoIs} /> : null}
@@ -1220,6 +1058,21 @@ function DoneForm({
           onClose={() => setPicking(null)}
         />
       ) : null}
+      {reminderAnchor ? (
+        <Dropdown
+          anchor={reminderAnchor}
+          options={offered.map((item) => ({
+            label: item.title,
+            // How due it is is the ring's to say: a worded due squeezed the name out.
+            lead: <DueRing plan={item} unit={odometerUnit} size={26} glyph={13} />,
+            onPress: () => {
+              setScheduleId(item.id);
+              setReminderAnchor(null);
+            },
+          }))}
+          onClose={() => setReminderAnchor(null)}
+        />
+      ) : null}
       {kindAnchor ? (
         // Every kind, the ones this vehicle logs most first, as the form ranks them.
         <Dropdown
@@ -1285,7 +1138,7 @@ function Completing({
           scaleTo={0.88}
           style={[styles.unlink, { backgroundColor: theme.cardRaised }]}
         >
-          <Ionicons name="close" size={15} color={theme.mutedForeground} />
+          <Icon name="close" size={15} color={theme.mutedForeground} />
         </PressableScale>
       </View>
     </Rise>
@@ -1373,7 +1226,7 @@ function ScanNote({ scan, photo }: { scan: Scan; photo: string }) {
         {scan.state === 'reading' ? (
           <Pulse color={theme.primary} size={7} />
         ) : (
-          <Ionicons
+          <Icon
             name={scan.state === 'read' ? 'sparkles' : 'information-circle-outline'}
             size={14}
             color={scan.state === 'read' ? theme.foreground : theme.mutedForeground}
@@ -1388,16 +1241,12 @@ function ScanNote({ scan, photo }: { scan: Scan; photo: string }) {
 /* ------------------------------------------------------------------------------------------- */
 
 function PlannedForm({
-  entry,
-  onEntry,
   vehicle,
   inSheet,
   footerInset,
   onDirty,
   onDone,
 }: {
-  entry: EntryStyle;
-  onEntry: (next: EntryStyle) => void;
   /** Null for garage-wide work: a one-off for no vehicle in particular. */
   vehicle: Vehicle | null;
   inSheet: boolean;
@@ -1426,6 +1275,7 @@ function PlannedForm({
   // The title as Details types it; `null` until then, and the line says it.
   const [titleSet, setTitle] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [jobAnchor, setJobAnchor] = useState<Anchor | null>(null);
   useReportDirty(!saved && [line, titleSet, monthsSet, distanceSet].some(typed), onDirty);
 
   // A repeat counts a vehicle's months and odometer: garage-wide work is always a one-off.
@@ -1517,6 +1367,7 @@ function PlannedForm({
       )
     : null;
   const custom = due !== '' && !presets.some((option) => option.day === due);
+  const chosenJob = titleSet === null ? (jobs.find((job) => job.line === line) ?? null) : null;
 
   const fillLine = (text: string) => {
     setLine(text);
@@ -1539,205 +1390,139 @@ function PlannedForm({
           inSheet ? styles.sheetContent : styles.screenContent,
         ]}
       >
-        <Rail
-          label="Common jobs"
-          inset={spacing.lg}
-          items={jobs.map((job) => ({
-            key: job.label,
-            label: job.label,
-            glyph: jobEmoji(job.label),
-            selected: line === job.line && titleSet === null,
-            trailing:
-              planned(job.label) && line !== job.line ? (
-                <Ionicons name="checkmark" size={14} color={theme.success} />
-              ) : undefined,
-            onPress: () => fillLine(job.line),
-          }))}
+        {/*
+         * The common jobs (user, 2026-12-01): a selector opening the list, as Complete a reminder
+         * does on the log — a job fills the title and its own cadence; one already planned is ticked.
+         */}
+        <SelectCell
+          value={chosenJob?.label ?? 'Common jobs'}
+          lead={<Glyph size={16}>{jobEmoji(chosenJob?.label ?? '')}</Glyph>}
+          onPress={setJobAnchor}
+          accessibilityLabel={`Common jobs${chosenJob ? `: ${chosenJob.label}` : ''}`}
         />
 
         <View style={styles.section}>
-          <View style={styles.sectionHead}>
-            <Eyebrow style={[formLabel, { flex: 1 }]}>What needs doing</Eyebrow>
-            <EntrySwitch value={entry} onChange={onEntry} />
-          </View>
-
-          {entry === 'quick' ? (
-            // Quick: the line, and under it when it was read to come due. A chip opens Details.
-            <Rise key="quick" style={styles.body}>
-              <Line
-                value={line}
-                onChangeText={setLine}
-                lit={parsed.tokens.length > 0}
-                placeholder={
-                  repeats ? `Rotate tyres every 10,000 ${unit}` : 'Renew insurance on 11 Nov'
-                }
-                accessibilityLabel="What needs doing"
-                accessibilityHint="“Every 10,000 km”, “on 11 Nov” and “next month” are picked out"
-                returnKeyType="done"
-              />
-              <View style={styles.wrap}>
-                <Fact
-                  icon={repeats ? 'repeat' : 'calendar-outline'}
-                  label={
-                    repeats
-                      ? every
-                        ? `Every ${every}`
-                        : 'Repeats'
-                      : due
-                        ? `Due ${dayChip(due)}`
-                        : 'No date'
-                  }
-                  marked={repeats ? auto.repeats : auto.due}
-                  onPress={() => onEntry('detailed')}
-                />
-                {comesDue ? (
-                  <Fact
-                    icon="flag-outline"
-                    label={`First due ${comesDue}`}
-                    onPress={() => onEntry('detailed')}
+          {/* The title on its own, once or on a repeat, and its day or its interval. */}
+          <Rise style={styles.body}>
+            <Panel>
+              <View style={styles.row}>
+                <PanelCell label="Title">
+                  <TextInput
+                    value={titleShown}
+                    onChangeText={setTitle}
+                    placeholder={repeats ? 'Rotate tyres' : 'Renew insurance'}
+                    placeholderTextColor={theme.placeholder}
+                    maxLength={200}
+                    returnKeyType="done"
+                    accessibilityLabel="Title"
+                    style={[typeScale.headline, styles.textCell, { color: theme.foreground }]}
                   />
-                ) : null}
+                </PanelCell>
               </View>
-              {missingInterval ? (
-                <Text
-                  accessibilityRole="alert"
-                  style={[typeScale.caption, styles.hint, { color: theme.destructive }]}
-                >
-                  A repeat needs how often: say it, or set it in Details.
-                </Text>
-              ) : line.trim() !== '' ? (
-                <Text style={[typeScale.caption, styles.hint, { color: theme.mutedForeground }]}>
-                  {title ? `Saved as “${title}”` : 'Say what needs doing, then when.'}
-                </Text>
-              ) : null}
-            </Rise>
-          ) : (
-            // Details: the title on its own, once or on a repeat, and its day or its interval.
-            <Rise key="detailed" style={styles.body}>
-              <Panel>
-                <View style={styles.row}>
-                  <PanelCell label="Title">
-                    <TextInput
-                      value={titleShown}
-                      onChangeText={setTitle}
-                      placeholder={repeats ? 'Rotate tyres' : 'Renew insurance'}
-                      placeholderTextColor={theme.placeholder}
-                      maxLength={200}
-                      returnKeyType="done"
-                      accessibilityLabel="Title"
-                      style={[typeScale.headline, styles.textCell, { color: theme.foreground }]}
+            </Panel>
+            {vehicle ? (
+              <TwoWay
+                left="Once"
+                right={auto.repeats ? 'Repeats ✦' : 'Repeats'}
+                on={repeats}
+                onChange={setRepeats}
+                said="Repeats on an interval"
+              />
+            ) : null}
+            {repeats ? (
+              <Rise key="repeats" style={{ gap: spacing.sm }}>
+                <Panel direction="row">
+                  <PanelCell label={auto.months ? 'Every ✦' : 'Every'} note="By the calendar">
+                    <FigureInput
+                      unit="mo"
+                      value={everyMonths}
+                      onChangeText={(text) => setMonths(digitsOnly(text, 3))}
+                      placeholder="—"
+                      keyboardType="number-pad"
+                      accessibilityLabel="Every how many months"
                     />
                   </PanelCell>
-                </View>
-              </Panel>
-              {vehicle ? (
-                <TwoWay
-                  left="Once"
-                  right={auto.repeats ? 'Repeats ✦' : 'Repeats'}
-                  on={repeats}
-                  onChange={setRepeats}
-                  said="Repeats on an interval"
-                />
-              ) : null}
-              {repeats ? (
-                <Rise key="repeats" style={{ gap: spacing.sm }}>
-                  <Panel direction="row">
-                    <PanelCell label={auto.months ? 'Every ✦' : 'Every'} note="By the calendar">
-                      <FigureInput
-                        unit="mo"
-                        value={everyMonths}
-                        onChangeText={(text) => setMonths(digitsOnly(text, 3))}
-                        placeholder="—"
-                        keyboardType="number-pad"
-                        accessibilityLabel="Every how many months"
-                      />
-                    </PanelCell>
-                    <PanelCell
-                      label={auto.distance ? 'Or every ✦' : 'Or every'}
-                      note={missingInterval ? 'Set at least one' : 'Whichever comes first'}
-                      noteTone={missingInterval ? 'warning' : undefined}
-                    >
-                      <FigureInput
-                        unit={unit}
-                        value={everyDistance ? Number(everyDistance).toLocaleString() : ''}
-                        onChangeText={(text) => setDistance(digitsOnly(text))}
-                        placeholder="—"
-                        keyboardType="number-pad"
-                        accessibilityLabel={`Or every how many ${unit}`}
-                      />
-                    </PanelCell>
-                  </Panel>
-                  <View style={styles.wrap}>
-                    {intervalPresets(unit).map((preset) => (
-                      <Fact
-                        key={preset.label}
-                        label={preset.label}
-                        selected={
-                          everyMonths === preset.months && everyDistance === preset.distance
-                        }
-                        onPress={() => {
-                          setMonths(preset.months);
-                          setDistance(preset.distance);
-                        }}
-                      />
-                    ))}
-                  </View>
-                  {comesDue ? (
-                    <Text
-                      style={[typeScale.caption, styles.hint, { color: theme.mutedForeground }]}
-                    >
-                      First due{' '}
-                      <Text style={[figure, { fontWeight: '600', color: theme.foreground }]}>
-                        {comesDue}
-                      </Text>
-                    </Text>
-                  ) : null}
-                </Rise>
-              ) : (
-                <Rise key="once" style={{ gap: spacing.sm }}>
-                  <View style={styles.wrap}>
-                    {presets.map((option) => (
-                      <Fact
-                        key={option.label}
-                        label={option.label}
-                        selected={due === option.day}
-                        marked={due === option.day && auto.due && option.day !== ''}
-                        onPress={() => setDue(option.day)}
-                      />
-                    ))}
-                    <DateField
-                      value={due}
-                      onChange={setDue}
-                      min={today}
-                      label="Due"
-                      trigger={(_said, open) => (
-                        <Fact
-                          icon="calendar-outline"
-                          label={custom ? dayChip(due) : 'Pick a day'}
-                          selected={custom}
-                          marked={custom && auto.due}
-                          onPress={open}
-                        />
-                      )}
+                  <PanelCell
+                    label={auto.distance ? 'Or every ✦' : 'Or every'}
+                    note={missingInterval ? 'Set at least one' : 'Whichever comes first'}
+                    noteTone={missingInterval ? 'warning' : undefined}
+                  >
+                    <FigureInput
+                      unit={unit}
+                      value={everyDistance ? Number(everyDistance).toLocaleString() : ''}
+                      onChangeText={(text) => setDistance(digitsOnly(text))}
+                      placeholder="—"
+                      keyboardType="number-pad"
+                      accessibilityLabel={`Or every how many ${unit}`}
                     />
-                  </View>
+                  </PanelCell>
+                </Panel>
+                <View style={styles.wrap}>
+                  {intervalPresets(unit).map((preset) => (
+                    <Fact
+                      key={preset.label}
+                      label={preset.label}
+                      selected={everyMonths === preset.months && everyDistance === preset.distance}
+                      onPress={() => {
+                        setMonths(preset.months);
+                        setDistance(preset.distance);
+                      }}
+                    />
+                  ))}
+                </View>
+                {comesDue ? (
                   <Text style={[typeScale.caption, styles.hint, { color: theme.mutedForeground }]}>
-                    {due
-                      ? `Due ${dayChip(due).toLowerCase() === 'today' ? 'today' : `on ${dayChip(due)}`}`
-                      : vehicle
-                        ? 'No date — it waits on the list until it is done.'
-                        : 'Garage-wide, with no date — it waits on the list until it is done.'}
+                    First due{' '}
+                    <Text style={[figure, { fontWeight: '600', color: theme.foreground }]}>
+                      {comesDue}
+                    </Text>
                   </Text>
-                </Rise>
-              )}
-            </Rise>
-          )}
+                ) : null}
+              </Rise>
+            ) : (
+              <Rise key="once" style={{ gap: spacing.sm }}>
+                <View style={styles.wrap}>
+                  {presets.map((option) => (
+                    <Fact
+                      key={option.label}
+                      label={option.label}
+                      selected={due === option.day}
+                      marked={due === option.day && auto.due && option.day !== ''}
+                      onPress={() => setDue(option.day)}
+                    />
+                  ))}
+                  <DateField
+                    value={due}
+                    onChange={setDue}
+                    min={today}
+                    label="Due"
+                    trigger={(_said, open) => (
+                      <Fact
+                        icon="calendar-outline"
+                        label={custom ? dayChip(due) : 'Pick a day'}
+                        selected={custom}
+                        marked={custom && auto.due}
+                        onPress={open}
+                      />
+                    )}
+                  />
+                </View>
+                <Text style={[typeScale.caption, styles.hint, { color: theme.mutedForeground }]}>
+                  {due
+                    ? `Due ${dayChip(due).toLowerCase() === 'today' ? 'today' : `on ${dayChip(due)}`}`
+                    : vehicle
+                      ? 'No date — it waits on the list until it is done.'
+                      : 'Garage-wide, with no date — it waits on the list until it is done.'}
+                </Text>
+              </Rise>
+            )}
+          </Rise>
         </View>
 
         {/* A second schedule for the same job is usually a mistake; said, not refused. */}
         {twin && repeats ? (
           <Rise style={styles.twin}>
-            <Ionicons name="alert-circle-outline" size={15} color={theme.mutedForeground} />
+            <Icon name="alert-circle-outline" size={15} color={theme.mutedForeground} />
             <Text style={[typeScale.caption, { flex: 1, color: theme.mutedForeground }]}>
               Already planned:{' '}
               <Text style={{ fontWeight: '600', color: theme.foreground }}>{twin.title}</Text>
@@ -1782,6 +1567,23 @@ function PlannedForm({
           />
         </View>
       </View>
+      {jobAnchor ? (
+        <Dropdown
+          anchor={jobAnchor}
+          options={jobs.map((job) => ({
+            label: job.label,
+            lead: <Glyph size={16}>{jobEmoji(job.label)}</Glyph>,
+            selected: chosenJob?.label === job.label,
+            // Already on the list: said, so a second one is a choice.
+            hint: planned(job.label) ? 'Planned' : undefined,
+            onPress: () => {
+              fillLine(job.line);
+              setJobAnchor(null);
+            },
+          }))}
+          onClose={() => setJobAnchor(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1843,7 +1645,7 @@ function VehicleSelect({
           {name(current)}
         </Text>
         {options.length > 1 ? (
-          <Ionicons name="chevron-down" size={14} color={theme.mutedForeground} />
+          <Icon name="chevron-down" size={14} color={theme.mutedForeground} />
         ) : null}
       </PressableScale>
       {anchor ? (
@@ -1892,7 +1694,6 @@ function OdometerField({
   const ink = error ? theme.destructive : theme.foreground;
   return (
     <View style={styles.odo}>
-      <Ionicons name="speedometer-outline" size={16} color={error ? ink : theme.mutedForeground} />
       <TextInput
         value={value ? Number(value).toLocaleString() : ''}
         onChangeText={(text) => onChange(digitsOnly(text, 10))}
@@ -1912,11 +1713,12 @@ function OdometerField({
           {delta > 0 ? `+${delta.toLocaleString()}` : `−${Math.abs(delta).toLocaleString()}`}
         </Text>
       ) : null}
+      <Icon name="speedometer-outline" size={16} color={error ? ink : theme.mutedForeground} />
     </View>
   );
 }
 
-function VehicleThumb({ vehicle, logo = 24 }: { vehicle: Vehicle; logo?: number }) {
+export function VehicleThumb({ vehicle, logo = 24 }: { vehicle: Vehicle; logo?: number }) {
   const theme = useTheme();
   const photo = vehicle.primaryPhoto?.thumbnailUrl ? vehicle.primaryPhoto : null;
   return photo ? (
@@ -1930,7 +1732,7 @@ function VehicleThumb({ vehicle, logo = 24 }: { vehicle: Vehicle; logo?: number 
   ) : vehicle.make ? (
     <BrandLogo make={vehicle.make} size={logo} />
   ) : (
-    <Ionicons name={vehicleIcon(vehicle.vehicleType)} size={17} color={theme.mutedForeground} />
+    <Icon name={vehicleIcon(vehicle.vehicleType)} size={17} color={theme.mutedForeground} />
   );
 }
 

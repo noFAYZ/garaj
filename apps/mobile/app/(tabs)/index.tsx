@@ -1,68 +1,54 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  Image as Picture,
   Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
+  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Line } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import type { Dashboard, Garage, Vehicle } from '@vehicle-os/contracts';
 import type { DocumentType } from '@vehicle-os/domain';
 import { dashboardQuery, garagesQuery, vehiclesQuery } from '@vehicle-os/api-client/react';
 import { dueGauge, groupByMonth, spanOfDays } from '@vehicle-os/ui';
+import logoTextLight from '@/assets/logo-text-light.png';
+import logoText from '@/assets/logo-text.png';
 import { BrandLogo } from '@/components/brand-logo';
-import {
-  DashAction,
-  DashCell,
-  DashCellSkeleton,
-  DashReading,
-  DashReadings,
-  DashRow,
-  DashRows,
-  DashTag,
-  DashValue,
-} from '@/components/dash';
 import { useDockSpace } from '@/components/dock';
 import { NotificationBell } from '@/components/notification-bell';
 import { NotchCard } from '@/components/bay-stage';
 import { usePumpFoot } from '@/components/pump-prices';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { bayCard, EmptyBay, Showroom, ShowroomSkeleton, type BayFlag } from '@/components/showroom';
-import { LedgerMonth, LedgerRow } from '@/components/timeline';
+import { entryTitle, LedgerMonth, LedgerRow } from '@/components/timeline';
 import { useSpent, vehicleIcon } from '@/components/vehicle-card';
 import { openAdd, type AddRequest } from '@/lib/add-request';
 import { markSetupOffered, wasSetupOffered } from '@/lib/onboarding';
 import { api } from '@/lib/api';
 import { jobEmoji } from '@/lib/emoji';
-import { ledgerDate } from '@/lib/ledger';
+import { climb, ledgerDate, spanOf, type SpendRange } from '@/lib/ledger';
 import {
   compactMoney,
+  DATE_LOCALE,
   formatDistance,
   formatMoney,
   humanise,
   pad,
   readableComponent,
 } from '@/lib/format';
-import {
-  ease,
-  Gauge,
-  PressableScale,
-  Rise,
-  useNow,
-  useReduceMotion,
-  useScrollY,
-} from '@/lib/motion';
-import { CARD, figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
+import { ease, Gauge, PressableScale, Rise, useReduceMotion, useScrollY } from '@/lib/motion';
+import { figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
+import { Dropdown, type Anchor } from '@/lib/pickers';
 import { Button, Empty, Face, Skeleton } from '@/lib/ui';
 import { useProfile } from '@/lib/vehicle-units';
+import { Glyph, Icon, type IconName } from '@/lib/instrument';
 
 const PAGE = spacing.lg;
 /** Small capitals on Home, set close (user asked): the type scale's overline tracks them wide. */
@@ -73,13 +59,6 @@ const REV = Platform.OS === 'ios';
 /** How far a pull goes to put the needle on the stop — about where iOS starts refreshing. */
 const REV_FULL = 120;
 const REV_SIZE = 92;
-
-/** Morning from five, afternoon from noon, evening from six — and evening again until five. */
-function salutationFor(hour: number) {
-  if (hour >= 5 && hour < 12) return 'Good morning';
-  if (hour >= 12 && hour < 18) return 'Good afternoon';
-  return 'Good evening';
-}
 
 /**
  * The garage right now (PRD §25), opened like one: the dash, where the cluster greets the person,
@@ -155,8 +134,8 @@ export default function GarageScreen() {
         {REV ? <RevMeter y={y} refreshing={refreshing} top={insets.top} /> : null}
 
         {/*
-         * One row (user, 2026-11-28): You on the left, a small greeting in the middle, the bell on
-         * the right. No date or time. Both keys are 40pt, so the greeting sits truly centred.
+         * One row: You on the left, the app's mark in the middle (user, 2026-12-01: in place of
+         * the greeting), the bell on the right. Both keys are 40pt, so the mark sits truly centred.
          */}
         <Rise style={styles.topBar}>
           {/* The web's avatar, the way to You. */}
@@ -169,7 +148,19 @@ export default function GarageScreen() {
           >
             <Face user={profile.data} size={40} />
           </PressableScale>
-          <Greeting name={profile.data?.name ?? ''} />
+          <View
+            style={styles.hello}
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel="Garajj"
+          >
+            <Picture
+              source={theme.dark ? logoTextLight : logoText}
+              style={styles.mark}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+            />
+          </View>
           <NotificationBell />
         </Rise>
 
@@ -206,7 +197,7 @@ export default function GarageScreen() {
         ) : (
           <>
             <Rise index={1} style={styles.heroGap}>
-              <GarageDash data={data} vehicles={vehicleList} flags={flags} items={items} />
+              <GarageDash data={data} items={items} />
             </Rise>
 
             <Rise index={3}>
@@ -268,272 +259,93 @@ export default function GarageScreen() {
 type Flag = 'late' | 'soon';
 type Kind = 'service' | 'papers' | 'recalls';
 
-/** "Good afternoon, Alex", small and centred: the greeting muted, the name in the page's ink. */
-function Greeting({ name }: { name: string }) {
-  const theme = useTheme();
-  const now = useNow();
-  const firstName = name.trim().split(/\s+/)[0] ?? '';
-  const salutation = salutationFor(now.getHours());
-  return (
-    <Text
-      accessibilityRole="header"
-      numberOfLines={1}
-      style={[styles.hello, styles.helloWords, { color: theme.foreground }]}
-    >
-      {firstName ? (
-        <>
-          {/* Its own weight: a nested Text is patched to its own font file (`lib/fonts`). */}
-          <Text style={[styles.helloWords, { color: theme.mutedForeground }]}>{salutation}, </Text>
-          {firstName}
-        </>
-      ) : (
-        salutation
-      )}
-    </Text>
-  );
-}
-
 /**
- * The garage at a glance, as the vehicle hero's dash is drawn: one raised card, three readings along
- * its top — the fleet first and largest, straight on the card with no tile, its count beside each
- * vehicle's mark tinted by what it is waiting on; then on tiles what it is worth and what running it
- * has cost, this month's share beside the word — and
- * under them what needs the person, most pressing first: its glyph, what and whose, how due in its
- * tone, and the one thing to do about it. Three show; the rest wait behind "more". With nothing
- * waiting, one row says so and offers to plan a reminder.
+ * The garage at a glance (user, 2026-12-01): what running it has cost this month, drawn as a
+ * banking app draws it, and under it what needs the person, most pressing first: its glyph, what
+ * and whose, how due in its tone, and the one thing to do about it. Three show; the rest wait
+ * behind "more". With nothing waiting, one row says so and offers to plan a reminder.
  */
 /*
  * Home's hero is a notched card like the vehicle tickets (user asked, 2026-11-29): even corners,
- * today's pump prices along its foot either side of the disc. Its tiles get even corners too —
- * every corner named, since the dash's own leaf corners would otherwise win over a plain radius.
- * The vehicle page's dash keeps its leaf.
+ * today's pump prices along its foot either side of the disc.
  */
-const even = (radius: number) =>
-  ({
-    borderTopLeftRadius: radius,
-    borderTopRightRadius: radius,
-    borderBottomRightRadius: radius,
-    borderBottomLeftRadius: radius,
-    borderCurve: 'continuous',
-  }) as const;
-const TILE = even(CARD.sm);
-
-function GarageDash({
-  data,
-  vehicles,
-  flags,
-  items,
-}: {
-  data: Dashboard | undefined;
-  vehicles: readonly Vehicle[];
-  flags: ReadonlyMap<string, BayFlag>;
-  items: readonly Item[];
-}) {
+function GarageDash({ data, items }: { data: Dashboard | undefined; items: readonly Item[] }) {
   const theme = useTheme();
-  const router = useRouter();
-  const narrow = useWindowDimensions().width < 360;
   const [open, setOpen] = useState(false);
   const pump = usePumpFoot();
+  const foot = {
+    style: styles.hero,
+    left: pump.left,
+    right: pump.right,
+    disc: pump.disc,
+    discWidth: pump.discWidth,
+    discHeight: pump.discHeight,
+    onDisc: pump.open,
+    discLabel: pump.said,
+  };
 
   if (!data) {
     return (
-      <NotchCard
-        style={styles.hero}
-        left={pump.left}
-        right={pump.right}
-        disc={pump.disc}
-        discWidth={pump.discWidth}
-        discHeight={pump.discHeight}
-        onDisc={pump.open}
-        discLabel={pump.said}
-      >
-        <DashReadings>
-          <View style={styles.fleetSlot}>
-            <View style={styles.fleet}>
-              <Skeleton width={22} height={26} radius={6} />
-              <View style={styles.fleetSide}>
-                <Skeleton width={44} height={14} />
-                <Skeleton width={40} height={8} />
+      <NotchCard {...foot}>
+        <View style={styles.spend}>
+          <Text style={[styles.small, { color: theme.mutedForeground }]}>
+            Spent in {LONG_MONTH.format(new Date())}
+          </Text>
+          <Skeleton width={120} height={26} />
+          <Skeleton width="100%" height={SPEND_CHART} radius={8} />
+        </View>
+        <View style={styles.next}>
+          <View style={styles.nextRow}>
+            <View style={styles.nextOpen}>
+              <Skeleton width={TILE} height={TILE} radius={11} />
+              <View style={styles.nextWords}>
+                <Skeleton width="55%" height={12} />
+                <Skeleton width="35%" height={10} />
               </View>
             </View>
           </View>
-          <DashCellSkeleton label="Worth" style={TILE} />
-          <DashCellSkeleton label="Spent" style={TILE} />
-        </DashReadings>
-        <DashRows>
-          <View style={styles.rowSkeleton}>
-            <Skeleton width={18} height={18} radius={9} />
-            <Skeleton width="48%" height={12} />
-          </View>
-        </DashRows>
+        </View>
       </NotchCard>
     );
   }
 
-  // In the currency most of it is in: a second currency is left out, never added in wrongly.
-  const spend = Object.values(data.vehicleSpend);
-  const counts = new Map<string, number>();
-  for (const money of spend) counts.set(money.currency, (counts.get(money.currency) ?? 0) + 1);
-  const currency = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const total = spend
-    .filter((money) => money.currency === currency)
-    .reduce((sum, money) => sum + money.amountMinor, 0);
-  const worth = data.summary.totalValue;
-  const month = data.summary.spentThisMonth;
-  const waiting = vehicles.filter((vehicle) => flags.has(vehicle.id)).length;
-  const toneOf = (vehicle: Vehicle) => {
-    const flag = flags.get(vehicle.id);
-    return flag?.late ? theme.destructive : flag?.soon ? theme.warning : theme.primary;
-  };
   const shown = open ? items : items.slice(0, NEXT_SHOWN);
   const hidden = items.length - NEXT_SHOWN;
-  const plural = vehicles.length === 1 ? 'vehicle' : 'vehicles';
 
   return (
-    <NotchCard
-      style={styles.hero}
-      left={pump.left}
-      right={pump.right}
-      disc={pump.disc}
-      discWidth={pump.discWidth}
-      discHeight={pump.discHeight}
-      onDisc={pump.open}
-      discLabel={pump.said}
-    >
-      <DashReadings>
-        {/*
-         * The fleet, the dash's lead: no tile, a figure a size up from the rest, and each vehicle's
-         * mark bare in the colour of what it waits on — the copper of the garage when nothing.
-         */}
-        <Rise index={2} style={styles.fleetSlot}>
-          <PressableScale
-            onPress={() => {
-              router.push('/vehicles');
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`${vehicles.length} ${plural}${waiting ? `, ${waiting} due` : ''}`}
-            accessibilityHint="Opens Vehicles"
-            scaleTo={0.96}
-            style={styles.fleet}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.6}
-              style={[figure, styles.fleetCount, { color: theme.foreground }]}
-            >
-              {vehicles.length}
-            </Text>
-            <View style={styles.fleetSide}>
-              <FleetMarks vehicles={vehicles} toneOf={toneOf} max={narrow ? 2 : 3} />
-              <Text numberOfLines={1} style={[styles.fleetWord, { color: theme.mutedForeground }]}>
-                {plural.toUpperCase()}
-              </Text>
-            </View>
-          </PressableScale>
-        </Rise>
-        <DashCell
-          style={TILE}
-          icon="pricetag-outline"
-          label="Worth"
-          said={`Worth ${worth ? compactMoney(worth.amountMinor, worth.currency) : 'not known'}`}
-          index={3}
-          narrow={narrow}
-        >
-          <DashReading>
-            {worth ? (
-              <DashValue
-                narrow={narrow}
-                count={{
-                  value: worth.amountMinor,
-                  format: (amount) => compactMoney(amount, worth.currency),
-                }}
-              />
-            ) : (
-              <DashValue muted narrow={narrow}>
-                —
-              </DashValue>
-            )}
-          </DashReading>
-        </DashCell>
-        <DashCell
-          style={TILE}
-          icon="wallet-outline"
-          label="Spent"
-          said={`Spent ${currency ? compactMoney(total, currency) : 'nothing'} to run${month && month.amountMinor > 0 ? `, ${compactMoney(month.amountMinor, month.currency)} of it this month` : ''}`}
-          aside={
-            month && month.amountMinor > 0 && !narrow ? (
-              <DashTag color={theme.primary} wash={theme.primarySoft}>
-                +{compactMoney(month.amountMinor, month.currency)}
-              </DashTag>
-            ) : null
-          }
-          index={4}
-          narrow={narrow}
-        >
-          <DashReading>
-            {currency ? (
-              <DashValue
-                narrow={narrow}
-                count={{ value: total, format: (amount) => compactMoney(amount, currency) }}
-              />
-            ) : (
-              <DashValue muted narrow={narrow}>
-                —
-              </DashValue>
-            )}
-          </DashReading>
-        </DashCell>
-      </DashReadings>
+    <NotchCard {...foot}>
+      <SpendChart data={data} />
 
-      <DashRows>
+      <View style={styles.next}>
         {items.length === 0 ? (
-          <DashRow
-            emoji={<Ionicons name="checkmark-circle" size={18} color={theme.primary} />}
-            title="Nothing needs you"
-            whose={data.briefing[0] ?? 'Every service, paper and recall is in hand.'}
-            tone="neutral"
-            accessibilityLabel={`All clear. ${data.briefing[0] ?? 'Every service, paper and recall is in hand.'}`}
-            trailing={
-              <DashAction
-                icon="add"
-                label="Plan a reminder"
-                quiet
-                onPress={() => openAdd({ mode: 'planned' })}
-              />
-            }
-          />
+          <View style={styles.nextRow}>
+            <View
+              accessible
+              accessibilityLabel="All caught up. Nothing is due or expiring."
+              style={styles.nextOpen}
+            >
+              <View style={[styles.nextTile, { backgroundColor: theme.successSoft }]}>
+                <Icon name="checkmark" size={18} color={theme.success} />
+              </View>
+              <View style={styles.nextWords}>
+                <Text numberOfLines={1} style={[styles.nextTitle, { color: theme.foreground }]}>
+                  All caught up
+                </Text>
+                <Text numberOfLines={1} style={[styles.nextMeta, { color: theme.mutedForeground }]}>
+                  Nothing due or expiring
+                </Text>
+              </View>
+            </View>
+            <NextKey
+              icon="add"
+              label="Plan"
+              said="Plan a reminder"
+              quiet
+              onPress={() => openAdd({ mode: 'planned' })}
+            />
+          </View>
         ) : (
-          shown.map((item, place) => {
-            const act = actionFor(item);
-            return (
-              <DashRow
-                key={item.key}
-                emoji={item.emoji}
-                title={item.title}
-                whose={item.vehicle}
-                status={item.short}
-                tone={item.tone === 'late' ? 'destructive' : 'warning'}
-                onPress={() =>
-                  router.push({ pathname: '/vehicle/[id]', params: { id: item.vehicleId } })
-                }
-                accessibilityLabel={`${item.title}, ${item.vehicle}, ${item.due}`}
-                accessibilityHint={`Opens ${item.vehicle}`}
-                index={5 + Math.min(place, NEXT_SHOWN)}
-                divided={place > 0}
-                trailing={
-                  <DashAction
-                    icon={act.icon}
-                    label={`${act.label}: ${item.title}`}
-                    onPress={() => {
-                      if ('add' in act) openAdd(act.add);
-                      else router.push(act.href);
-                    }}
-                  />
-                }
-              />
-            );
-          })
+          shown.map((item, place) => <NextRow key={item.key} item={item} divided={place > 0} />)
         )}
         {hidden > 0 ? (
           <PressableScale
@@ -541,64 +353,411 @@ function GarageDash({
               setOpen((was) => !was);
             }}
             accessibilityRole="button"
-            accessibilityLabel={open ? 'Show fewer' : `Show ${hidden} more`}
+            accessibilityLabel={open ? 'Show less' : `Show ${hidden} more`}
             scaleTo={0.97}
             style={styles.more}
           >
             <View style={[styles.moreRule, { backgroundColor: theme.border }]} />
             <Text style={[styles.moreText, { color: theme.mutedForeground }]}>
-              {open ? 'Show fewer' : `${hidden} more`}
+              {open ? 'Show less' : `Show ${hidden} more`}
             </Text>
-            <Ionicons
+            <Icon
               name={open ? 'chevron-up' : 'chevron-down'}
               size={12}
               color={theme.mutedForeground}
             />
           </PressableScale>
         ) : null}
-      </DashRows>
+      </View>
     </NotchCard>
   );
 }
 
 /**
- * The fleet beside its count: each vehicle's mark, bare, in the colour of what it waits on — late
- * red, soon amber, copper when nothing — and the rest a count.
+ * One thing that needs the person (user, 2026-12-01): its glyph on a tile washed in how pressing it
+ * is, what it is over how due and whose — the status first, so a long vehicle name is what gives
+ * way — and the one thing to do about it as a worded key. The row itself opens the vehicle.
  */
-function FleetMarks({
-  vehicles,
-  toneOf,
-  max,
-}: {
-  vehicles: readonly Vehicle[];
-  toneOf: (vehicle: Vehicle) => string;
-  max: number;
-}) {
+function NextRow({ item, divided }: { item: Item; divided: boolean }) {
   const theme = useTheme();
-  const shown = vehicles.slice(0, max);
-  const more = vehicles.length - shown.length;
+  const router = useRouter();
+  const act = actionFor(item);
+  const late = item.tone === 'late';
   return (
-    <View
-      style={styles.marks}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      {shown.map((vehicle) => (
-        <Ionicons
-          key={vehicle.id}
-          name={vehicleIcon(vehicle.vehicleType).replace('-outline', '') as IoniconName}
-          size={15}
-          color={toneOf(vehicle)}
+    <View>
+      {divided ? <View style={[styles.nextRule, { backgroundColor: theme.border }]} /> : null}
+      <View style={styles.nextRow}>
+        <PressableScale
+          onPress={() => {
+            router.push({ pathname: '/vehicle/[id]', params: { id: item.vehicleId } });
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.title}, ${item.vehicle}, ${item.due}`}
+          accessibilityHint={`Opens ${item.vehicle}`}
+          scaleTo={0.98}
+          style={styles.nextOpen}
+        >
+          <View
+            style={[
+              styles.nextTile,
+              { backgroundColor: late ? theme.destructiveSoft : theme.warningSoft },
+            ]}
+          >
+            <Glyph size={18}>{item.emoji}</Glyph>
+          </View>
+          <View style={styles.nextWords}>
+            <Text numberOfLines={1} style={[styles.nextTitle, { color: theme.foreground }]}>
+              {item.title}
+            </Text>
+            <Text numberOfLines={1} style={[styles.nextMeta, { color: theme.mutedForeground }]}>
+              <Text
+                style={[
+                  styles.nextMeta,
+                  styles.nextStatus,
+                  { color: late ? theme.destructive : theme.warning },
+                ]}
+              >
+                {item.short}
+              </Text>
+              {`  ·  ${item.vehicle}`}
+            </Text>
+          </View>
+        </PressableScale>
+        <NextKey
+          icon={act.icon}
+          label={act.label}
+          said={`${act.label}: ${item.title}`}
+          onPress={() => {
+            if ('add' in act) openAdd(act.add);
+            else router.push(act.href);
+          }}
         />
-      ))}
-      {more > 0 ? (
-        <Text style={[figure, styles.marksMore, { color: theme.mutedForeground }]}>+{more}</Text>
-      ) : null}
+      </View>
     </View>
   );
 }
 
-type IoniconName = ComponentProps<typeof Ionicons>['name'];
+/** The one thing to do about a row, said in a word beside its icon: Log, Renew, Check, Plan. */
+function NextKey({
+  icon,
+  label,
+  said,
+  quiet = false,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  said: string;
+  quiet?: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const ink = quiet ? theme.foreground : theme.primary;
+  return (
+    <PressableScale
+      onPress={() => {
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={said}
+      hitSlop={6}
+      scaleTo={0.94}
+      style={[styles.nextKey, { backgroundColor: quiet ? theme.muted : theme.primarySoft }]}
+    >
+      <Icon name={icon} size={13} color={ink} />
+      <Text style={[styles.nextKeyText, { color: ink }]}>{label}</Text>
+    </PressableScale>
+  );
+}
+
+const SPEND_CHART = 72;
+/** The next-up glyph tile, and so where every row's words start: 14 + 36 + 10. */
+const TILE = 36;
+const MONTH = new Intl.DateTimeFormat(DATE_LOCALE, { month: 'short', timeZone: 'UTC' });
+const LONG_MONTH = new Intl.DateTimeFormat(DATE_LOCALE, { month: 'long', timeZone: 'UTC' });
+const DAY = new Intl.DateTimeFormat(DATE_LOCALE, {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+type Range = SpendRange | 'all';
+type Spending = NonNullable<Dashboard['summary']['spending']>;
+
+/** The chart's ranges, as its dropdown lists them. */
+const RANGES: readonly { key: Range; label: string }[] = [
+  { key: 'week', label: 'Week' },
+  { key: 'month', label: 'Month' },
+  { key: 'quarter', label: '3 months' },
+  { key: 'all', label: 'All time' },
+];
+const MONTH_YEAR = new Intl.DateTimeFormat(DATE_LOCALE, {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const DAY_MS = 86_400_000;
+
+/**
+ * What a range draws: its name, the running total so far over `length` steps, the span before it
+ * (none for all time) and what that is called, and the words under each end of the axis.
+ */
+function chartOf(range: Range, spending: Spending | null, now: Date) {
+  if (range === 'all') {
+    // By the month, from the first one anything was spent in to this one.
+    const months = spending?.months ?? [];
+    const [year, month] = (months[0]?.month ?? now.toISOString().slice(0, 7))
+      .split('-')
+      .map(Number);
+    const first = Date.UTC(year!, month! - 1, 1);
+    const length = (now.getUTCFullYear() - year!) * 12 + now.getUTCMonth() - (month! - 1) + 1;
+    const by = new Map(months.map((row) => [row.month, row.amountMinor]));
+    let total = 0;
+    const so = Array.from({ length }, (_, index) => {
+      total +=
+        by.get(new Date(Date.UTC(year!, month! - 1 + index, 1)).toISOString().slice(0, 7)) ?? 0;
+      return total;
+    });
+    return {
+      head: 'Total spent',
+      so,
+      length,
+      was: null,
+      wasName: '',
+      versus: '',
+      start: MONTH_YEAR.format(first),
+      end: MONTH_YEAR.format(now),
+    };
+  }
+  const span = spanOf(range, now);
+  const from = Date.parse(span.from);
+  const before = Date.parse(span.before.from);
+  const days = spending?.days ?? [];
+  const names =
+    range === 'week'
+      ? { head: 'Spent this week', was: 'Last week', versus: 'last week' }
+      : range === 'month'
+        ? {
+            head: `Spent in ${LONG_MONTH.format(from)}`,
+            was: MONTH.format(before),
+            versus: MONTH.format(before),
+          }
+        : {
+            head: `Spent since ${LONG_MONTH.format(from)}`,
+            was: `${MONTH.format(before)}–${MONTH.format(from - DAY_MS)}`,
+            versus: `${MONTH.format(before)}–${MONTH.format(from - DAY_MS)}`,
+          };
+  return {
+    head: names.head,
+    so: climb(days, span.from, span.length, span.elapsed),
+    length: span.length,
+    was: climb(days, span.before.from, span.before.length),
+    wasName: names.was,
+    versus: names.versus,
+    start: DAY.format(from),
+    end: DAY.format(from + (span.length - 1) * DAY_MS),
+  };
+}
+
+/**
+ * What running the garage has cost, as a banking app draws it (user, 2026-12-01): the figure for
+ * the range chosen at the top right — this week, month, three months, or all time — and how it
+ * stands against the span before by the same point; then the running total as a copper line to
+ * today, over the span before's whole, dashed, so the pace reads at a glance. Days are UTC, as the
+ * API counts them.
+ */
+function SpendChart({ data }: { data: Dashboard }) {
+  const theme = useTheme();
+  const [width, setWidth] = useState(0);
+  const [range, setRange] = useState<Range>('month');
+  const [picking, setPicking] = useState<Anchor | null>(null);
+  const picker = useRef<ViewInstance>(null);
+  // Null with nothing ever spent; missing from an API older than the series.
+  const { spending = null } = data.summary;
+  const currency = spending?.currency;
+  const view = chartOf(range, spending, new Date());
+  const { so, was, length } = view;
+
+  const soFar = so[so.length - 1] ?? 0;
+  const wasTotal = was?.[was.length - 1] ?? 0;
+  const byNow = was?.[Math.min(so.length, was.length) - 1] ?? 0;
+  // Against the span before by the same point; quiet until this one has a figure to compare.
+  const change = soFar > 0 && byNow > 0 ? Math.round(((soFar - byNow) / byNow) * 100) : null;
+  const money = (amountMinor: number) => (currency ? compactMoney(amountMinor, currency) : '—');
+  const chosen = RANGES.find((option) => option.key === range)!.label;
+
+  // The plot: zero on the floor, the higher total near the top, every step a step of x.
+  const span = Math.max(1, width - 8);
+  const peak = Math.max(soFar, wasTotal) * 1.15 || 1;
+  const toY = (value: number) => 6 + (1 - value / peak) * (SPEND_CHART - 10);
+  const floor = toY(0);
+  const path = (values: readonly number[], steps: number) =>
+    `M0 ${floor}${values.map((value, step) => ` L${(((step + 1) / steps) * span).toFixed(1)} ${toY(value).toFixed(1)}`).join('')}`;
+  const line = path(so, length);
+  const endX = (so.length / length) * span;
+  const endY = toY(soFar);
+  const ring = theme.dark ? theme.card : theme.cardRaised;
+  const tone =
+    change === null
+      ? null
+      : change > 0
+        ? { color: theme.warning, wash: theme.warningSoft, icon: 'arrow-up' as const }
+        : change < 0
+          ? { color: theme.success, wash: theme.successSoft, icon: 'arrow-down' as const }
+          : { color: theme.mutedForeground, wash: theme.muted, icon: null };
+
+  return (
+    <View style={styles.spend}>
+      <View style={styles.spendHead}>
+        <Text
+          numberOfLines={1}
+          style={[styles.small, styles.spendName, { color: theme.mutedForeground }]}
+        >
+          {view.head}
+        </Text>
+        <PressableScale
+          ref={picker}
+          onPress={() =>
+            picker.current?.measureInWindow((x, y, w, h) =>
+              setPicking({ x, y, width: w, height: h }),
+            )
+          }
+          accessibilityRole="button"
+          accessibilityLabel={`Range, ${chosen}`}
+          accessibilityHint="Choose what the chart covers"
+          hitSlop={8}
+          scaleTo={0.94}
+          style={[styles.range, { backgroundColor: theme.muted }]}
+        >
+          <Text style={[styles.rangeText, { color: theme.foreground }]}>{chosen}</Text>
+          <Icon name="chevron-down" size={11} color={theme.mutedForeground} />
+        </PressableScale>
+      </View>
+      <View
+        accessible
+        accessibilityLabel={`${view.head}: ${currency ? formatMoney({ amountMinor: soFar, currency }, true) : 'nothing'}${
+          change === null
+            ? ''
+            : change === 0
+              ? `, the same as ${view.versus} by now`
+              : `, ${Math.abs(change)}% ${change > 0 ? 'more' : 'less'} than ${view.versus} by now`
+        }`}
+        style={styles.spendHead}
+      >
+        <Text
+          numberOfLines={1}
+          maxFontSizeMultiplier={1}
+          style={[figure, styles.spendFigure, { color: theme.foreground }]}
+        >
+          {currency ? formatMoney({ amountMinor: soFar, currency }, true) : '—'}
+        </Text>
+        {tone ? (
+          <View style={[styles.pace, { backgroundColor: tone.wash }]}>
+            {tone.icon ? <Icon name={tone.icon} size={10} color={tone.color} /> : null}
+            <Text style={[styles.paceText, { color: tone.color }]}>
+              {change === 0 ? '=' : `${Math.abs(change!)}%`} vs {view.versus}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      <View
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ height: SPEND_CHART }}
+      >
+        {width > 0 ? (
+          <Svg width={width} height={SPEND_CHART}>
+            <Defs>
+              <LinearGradient id="spendFill" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={theme.primary} stopOpacity={0.28} />
+                <Stop offset="1" stopColor={theme.primary} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Line
+              x1={0}
+              x2={width}
+              y1={floor}
+              y2={floor}
+              stroke={theme.border}
+              strokeWidth={StyleSheet.hairlineWidth * 2}
+            />
+            {was && wasTotal > 0 ? (
+              <Path
+                d={path(was, was.length)}
+                fill="none"
+                stroke={theme.mutedForeground}
+                strokeOpacity={0.6}
+                strokeWidth={1.5}
+                strokeDasharray="3 4"
+                strokeLinejoin="round"
+              />
+            ) : null}
+            <Path d={`${line} L${endX} ${floor} L0 ${floor} Z`} fill="url(#spendFill)" />
+            <Line
+              x1={endX}
+              x2={endX}
+              y1={endY}
+              y2={floor}
+              stroke={theme.primary}
+              strokeOpacity={0.4}
+              strokeWidth={1}
+              strokeDasharray="2 3"
+            />
+            <Path
+              d={line}
+              fill="none"
+              stroke={theme.primary}
+              strokeWidth={2.25}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            <Circle cx={endX} cy={endY} r={8} fill={theme.primary} opacity={0.16} />
+            <Circle cx={endX} cy={endY} r={4} fill={theme.primary} stroke={ring} strokeWidth={2} />
+          </Svg>
+        ) : null}
+        {/* The span before named where its line ends, so the dashes need no key. */}
+        {width > 0 && wasTotal > 0 ? (
+          <Text
+            style={[
+              styles.spendTick,
+              styles.wasLabel,
+              { top: Math.max(0, toY(wasTotal) - 15), color: theme.mutedForeground },
+            ]}
+          >
+            {view.wasName} · {money(wasTotal)}
+          </Text>
+        ) : null}
+      </View>
+      <View style={styles.spendFoot}>
+        <Text style={[styles.spendTick, { color: theme.mutedForeground }]}>{view.start}</Text>
+        {/* Today under its dot, while it is clear of the axis' ends. */}
+        {endX > 56 && endX < span - 64 ? (
+          <Text style={[styles.spendTick, styles.today, { left: endX - 30, color: theme.primary }]}>
+            Today
+          </Text>
+        ) : null}
+        <Text style={[styles.spendTick, { color: theme.mutedForeground }]}>{view.end}</Text>
+      </View>
+
+      {picking ? (
+        <Dropdown
+          anchor={picking}
+          options={RANGES.map((option) => ({
+            label: option.label,
+            selected: option.key === range,
+            onPress: () => {
+              setRange(option.key);
+              setPicking(null);
+            },
+          }))}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
+    </View>
+  );
+}
 
 /** What needs the person, shown before the rest wait behind "more". */
 const NEXT_SHOWN = 3;
@@ -606,7 +765,7 @@ const NEXT_SHOWN = 3;
 /** The one thing to do about an item, where it is done: a screen, or the + drawer's form. */
 function actionFor(item: Item): {
   label: string;
-  icon: ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
 } & ({ href: Href } | { add: AddRequest }) {
   if (item.kind === 'papers') {
     return {
@@ -1037,7 +1196,7 @@ function Parked({ vehicle }: { vehicle: Vehicle }) {
       {vehicle.make ? (
         <BrandLogo make={vehicle.make} size={32} />
       ) : (
-        <Ionicons name={vehicleIcon(vehicle.vehicleType)} size={16} color={theme.mutedForeground} />
+        <Icon name={vehicleIcon(vehicle.vehicleType)} size={16} color={theme.mutedForeground} />
       )}
     </View>
   );
@@ -1082,7 +1241,7 @@ function NewGarageTile({ onPress }: { onPress: () => void }) {
           },
         ]}
       >
-        <Ionicons
+        <Icon
           name="add"
           size={18}
           color={pressed ? theme.primaryForeground : theme.mutedForeground}
@@ -1135,27 +1294,27 @@ function RecentActivity({ data }: { data: Dashboard }) {
             <View>
               {group.items.map((item, place) => {
                 const kind = humanise(item.eventType);
-                const titled =
-                  item.title.trim() !== '' &&
-                  item.title.trim().toLowerCase() !== kind.toLowerCase();
+                const title = entryTitle(item.eventType, item.title, item.route);
                 const when = ledgerDate(item.occurredAt);
                 return (
                   <LedgerRow
                     key={item.id}
                     eventType={item.eventType}
-                    title={titled ? item.title : kind}
+                    title={title}
                     occurredAt={item.occurredAt}
                     previousAt={place > 0 ? group.items[place - 1]!.occurredAt : undefined}
-                    nextAt={group.items[place + 1]?.occurredAt}
                     // On this page every entry can be a different vehicle, so it is named.
                     meta={[item.vehicleName]}
+                    route={item.route}
+                    // Nothing paid: a trip says how far it went.
+                    aside={item.trip ? formatDistance(item.trip.distance, item.trip.unit) : null}
                     cost={item.cost}
                     onPress={() =>
                       router.push({ pathname: '/vehicle/[id]', params: { id: item.vehicleId } })
                     }
                     accessibilityLabel={[
                       when,
-                      `${kind}: ${item.title}`,
+                      `${kind}: ${title}`,
                       item.vehicleName,
                       item.cost ? formatMoney(item.cost) : null,
                     ]
@@ -1185,42 +1344,102 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginBottom: -spacing.sm,
   },
-  hello: { flex: 1, minWidth: 0, textAlign: 'center' },
-  helloWords: { fontSize: 16, lineHeight: 21, fontWeight: '700', letterSpacing: -0.3 },
+  hello: { flex: 1, minWidth: 0, alignItems: 'center' },
+  // The wordmark, at the height the greeting's line stood.
+  mark: { width: 86, height: 24 },
   heroGap: { paddingTop: 2 },
   hero: { paddingBottom: 12, gap: 8 },
-  rowSkeleton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
   more: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingLeft: 40,
+    paddingLeft: 14 + TILE + 10,
     paddingRight: 14,
     paddingTop: 2,
     paddingBottom: 6,
   },
-  moreRule: { position: 'absolute', top: 0, left: 40, right: 14, height: StyleSheet.hairlineWidth },
+  moreRule: {
+    position: 'absolute',
+    top: 0,
+    left: 14 + TILE + 10,
+    right: 14,
+    height: StyleSheet.hairlineWidth,
+  },
   moreText: { paddingTop: 6, fontSize: 11.5, lineHeight: 15, fontWeight: '600' },
-  // The tiles' share of the row, with no tile of its own: straight on the card.
-  fleetSlot: { flex: 1, minWidth: 0 },
-  fleet: {
-    flexGrow: 1,
+  // The month's spend, straight on the card, its edges on the rows' 14pt inset.
+  spend: { gap: 6, paddingHorizontal: 14, paddingTop: 14 },
+  spendHead: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 8,
   },
-  fleetCount: { flexShrink: 1, fontSize: 30, lineHeight: 34, fontWeight: '600', letterSpacing: -1 },
-  fleetSide: { flexShrink: 0, gap: 4 },
-  fleetWord: { fontSize: 7.5, lineHeight: 10, fontWeight: '600', letterSpacing: 0.15 },
-  marks: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  marksMore: { fontSize: 10.5, lineHeight: 14, fontWeight: '600', marginLeft: 1 },
+  // Home's small words: sentence case, untracked (user, 2026-12-01).
+  small: { fontSize: 11, lineHeight: 14, fontWeight: '500', letterSpacing: 0 },
+  spendFigure: {
+    flexShrink: 1,
+    fontSize: 30,
+    lineHeight: 34,
+    fontWeight: '600',
+    letterSpacing: -1,
+  },
+  pace: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 20,
+    paddingHorizontal: 7,
+    borderRadius: 6,
+  },
+  paceText: { fontSize: 11, lineHeight: 14, fontWeight: '600', letterSpacing: 0 },
+  spendFoot: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -2 },
+  spendTick: { fontSize: 10, lineHeight: 13, fontWeight: '500', letterSpacing: 0 },
+  wasLabel: { position: 'absolute', right: 0 },
+  today: { position: 'absolute', top: 0, width: 60, textAlign: 'center', fontWeight: '600' },
+  next: { paddingBottom: 2 },
+  spendName: { flexShrink: 1 },
+  range: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 24,
+    paddingLeft: 9,
+    paddingRight: 7,
+    borderRadius: 12,
+  },
+  rangeText: { fontSize: 11.5, lineHeight: 15, fontWeight: '600', letterSpacing: 0 },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 14 },
+  nextOpen: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 14,
+    paddingVertical: 9,
+  },
+  nextTile: {
+    width: TILE,
+    height: TILE,
+    borderRadius: 11,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nextWords: { flex: 1, minWidth: 0, gap: 2 },
+  nextTitle: { fontSize: 14, lineHeight: 18, fontWeight: '600', letterSpacing: -0.1 },
+  nextMeta: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  nextStatus: { fontWeight: '700' },
+  nextRule: { height: StyleSheet.hairlineWidth, marginLeft: 14 + TILE + 10, marginRight: 14 },
+  nextKey: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 30,
+    paddingHorizontal: 11,
+    borderRadius: 15,
+  },
+  nextKeyText: { fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
 
   rev: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   revUnit: { fontSize: 8, lineHeight: 10, fontWeight: '600' },

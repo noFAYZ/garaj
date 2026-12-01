@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -58,7 +57,7 @@ import {
 } from '@/lib/file-picker';
 import { humanise, toMinorUnits } from '@/lib/format';
 import { DialogScreen } from '@/lib/dialog-screen';
-import { DuoTick, Glyph, Icon } from '@/lib/instrument';
+import { DuoTick, Glyph, Icon, type IconName } from '@/lib/instrument';
 import { ease, Pop, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { MenuSheet } from '@/lib/pickers';
 import { figure, radius, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
@@ -86,10 +85,8 @@ const typeLabel = (type: VehicleType) => (type === 'ATV' || type === 'RV' ? type
 /** A chosen spec as it reads: the short codes (AWD, CVT, 4WD) as they are, the rest as words. */
 const optionWord = (value: string) => (/^[A-Z0-9]{2,4}$/.test(value) ? value : humanise(value));
 
-type IoniconName = keyof typeof Ionicons.glyphMap;
-
 /** What each found fact wears: the extras by name, the specs by key. Anything new gets ⓘ. */
-const FACT_ICON: Readonly<Record<string, IoniconName>> = {
+const FACT_ICON: Readonly<Record<string, IconName>> = {
   vin: 'barcode-outline',
   variant: 'pricetag-outline',
   color: 'color-palette-outline',
@@ -135,7 +132,7 @@ const FACT_ICON: Readonly<Record<string, IoniconName>> = {
 /** One fact found for the vehicle. */
 interface Found {
   readonly key: string;
-  readonly icon: IoniconName;
+  readonly icon: IconName;
   readonly label: string;
   readonly value: string;
   readonly mono?: boolean;
@@ -583,7 +580,7 @@ export default function AddVehicleScreen() {
           >
             {garage?.name ?? 'Choose a garage'}
           </Text>
-          <Ionicons
+          <Icon
             name="chevron-down"
             size={12}
             color={garage ? theme.mutedForeground : theme.primary}
@@ -622,7 +619,7 @@ export default function AddVehicleScreen() {
         {typeLabel(vehicleType)}
       </Text>
       {marked.has('type') ? <AutoDot /> : null}
-      <Ionicons name="chevron-down" size={14} color={theme.mutedForeground} />
+      <Icon name="chevron-down" size={14} color={theme.mutedForeground} />
     </PressableScale>
   );
 
@@ -677,11 +674,7 @@ export default function AddVehicleScreen() {
                 style={[styles.name, styles.nameInput, { color: theme.foreground }]}
               />
             </View>
-            <Ionicons
-              name="pencil"
-              size={14}
-              color={naming ? theme.primary : theme.mutedForeground}
-            />
+            <Icon name="pencil" size={14} color={naming ? theme.primary : theme.mutedForeground} />
           </Pressable>
         </Rise>
 
@@ -952,7 +945,7 @@ export default function AddVehicleScreen() {
                     scaleTo={0.85}
                     style={[styles.shotRemove, { backgroundColor: theme.scrim }]}
                   >
-                    <Ionicons name="close" size={13} color="#ffffff" />
+                    <Icon name="close" size={13} color="#ffffff" />
                   </PressableScale>
                 </PressableScale>
               ))}
@@ -1144,7 +1137,7 @@ function Medallion({
           {count > 1 ? (
             <Text style={[figure, styles.faceCount, { color: theme.background }]}>{count}</Text>
           ) : (
-            <Ionicons name="camera" size={13} color={theme.background} />
+            <Icon name="camera" size={13} color={theme.background} />
           )}
         </View>
       </PressableScale>
@@ -1392,7 +1385,7 @@ function FoundFacts({
   onClear,
 }: {
   title: string;
-  icon: IoniconName;
+  icon: IconName;
   facts: readonly Found[];
   onClear: () => void;
 }) {
@@ -1415,7 +1408,7 @@ function FoundFacts({
         scaleTo={0.98}
         style={styles.foundHead}
       >
-        <Ionicons name={icon} size={22} color={theme.primary} />
+        <Icon name={icon} size={22} color={theme.primary} />
         <View style={styles.foundWords}>
           <Text numberOfLines={1} style={[styles.foundTitle, { color: theme.foreground }]}>
             {title}
@@ -1424,11 +1417,7 @@ function FoundFacts({
             {[`${facts.length} details`, ...first].join(' · ')}
           </Text>
         </View>
-        <Ionicons
-          name={open ? 'chevron-up' : 'chevron-down'}
-          size={18}
-          color={theme.mutedForeground}
-        />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={theme.mutedForeground} />
       </PressableScale>
       {open ? (
         <Rise style={[styles.foundBody, { borderTopColor: theme.hairline }]}>
@@ -1441,7 +1430,7 @@ function FoundFacts({
                 // Two to a row; the VIN, seventeen characters, on one of its own.
                 style={[styles.fact, { width: fact.key === 'vin' ? '100%' : '50%' }]}
               >
-                <Ionicons name={fact.icon} size={17} color={theme.primary} />
+                <Icon name={fact.icon} size={17} color={theme.primary} />
                 <View style={styles.factWords}>
                   <Text
                     numberOfLines={1}
@@ -1472,7 +1461,7 @@ function FoundFacts({
             scaleTo={0.95}
             style={styles.leaveOut}
           >
-            <Ionicons name="close-circle-outline" size={14} color={theme.mutedForeground} />
+            <Icon name="close-circle-outline" size={14} color={theme.mutedForeground} />
             <Text
               style={[typeScale.caption, styles.leaveOutWord, { color: theme.mutedForeground }]}
             >

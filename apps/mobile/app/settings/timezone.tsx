@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import {
@@ -14,6 +13,7 @@ import { deviceTimeZone, timeZoneOptions, typedZone } from '@/lib/locale-options
 import { useNow } from '@/lib/motion';
 import { useProfile } from '@/lib/vehicle-units';
 import { useTheme } from '@/lib/theme';
+import { Icon } from '@/lib/instrument';
 
 const city = (zone: string) => (zone.split('/').at(-1) ?? zone).replaceAll('_', ' ');
 
@@ -65,7 +65,7 @@ export default function TimeZoneScreen() {
               backgroundColor: theme.muted,
             }}
           >
-            <Ionicons name="globe-outline" size={20} color={theme.foreground} />
+            <Icon name="globe-outline" size={20} color={theme.foreground} />
           </View>
         }
         title={zone ? city(zone) : ''}
@@ -93,7 +93,7 @@ export default function TimeZoneScreen() {
         options={timeZoneOptions()}
         value={zone}
         placeholder="Search a city or Area/City"
-        leading={() => <Ionicons name="time-outline" size={18} color={theme.mutedForeground} />}
+        leading={() => <Icon name="time-outline" size={18} color={theme.mutedForeground} />}
         trailing={(option) => clockIn(option.value, now)}
         extra={typedZone}
         onPick={pick}

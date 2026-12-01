@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -14,7 +13,6 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { MonthlySpend, Vehicle, VehiclePhoto } from '@vehicle-os/contracts';
 import { costTrendsQuery } from '@vehicle-os/api-client/react';
 import { efficiencyInWindow, healthBand, vinTail } from '@vehicle-os/ui';
@@ -37,7 +35,7 @@ import {
 } from '@/components/dash';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { api } from '@/lib/api';
-import { Glyph } from '@/lib/instrument';
+import { Glyph, Icon, type IconName } from '@/lib/instrument';
 import { pad, DATE_LOCALE, formatMoney, humanise, spentFigure } from '@/lib/format';
 import { Gauge, PressableScale, useIgnition } from '@/lib/motion';
 import { figure, rimmed, spacing, typeScale, useTheme, petal } from '@/lib/theme';
@@ -111,19 +109,13 @@ export function kindOf(vehicle: Vehicle): string {
 }
 
 /**
- * The stage's size: the screen's whole width, and tall enough that the room under the status bar
- * keeps the showroom's shape — capped for a tablet.
+ * The stage's size: the screen's width less its inset, capped for a tablet. It starts under the
+ * page's bar, never beneath it (user, 2026-12-01: the header apart from the vehicle's picture).
  */
-export function heroStage(screen: number, top: number) {
-  const room = Math.min(320, Math.round(screen * 0.62));
-  // What of the stage is under the status bar, now that it starts STAGE_INSET down the screen.
-  const under = Math.max(0, top - STAGE_INSET);
+export function heroStage(screen: number) {
   return {
     width: screen - STAGE_INSET * 2,
-    height: room + under,
-    top: under,
-    /** Where the stage's foot is on the screen, from its top edge. */
-    foot: STAGE_INSET + room + under,
+    height: Math.min(320, Math.round(screen * 0.62)),
   };
 }
 
@@ -169,10 +161,9 @@ export function VehicleHero({
   onOpenPlanned?: () => void;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const { width: screen } = useWindowDimensions();
   const [viewing, setViewing] = useState(false);
-  const stage = heroStage(screen, insets.top);
+  const stage = heroStage(screen);
 
   // The primary photo leads: it is the one chosen to stand for the vehicle, and the cutout.
   const gallery = (photos ?? [])
@@ -224,13 +215,11 @@ export function VehicleHero({
             vehicleType={vehicle.vehicleType}
             width={stage.width}
             height={stage.height}
-            inset={stage.top}
+            inset={0}
             number={bay}
             plain
             style={styles.stage}
           >
-            {/* Over a photo, the status bar and the bar's controls need a darker sky to sit on. */}
-            {cover && !cover.isCutout ? <Sky height={stage.top + BAR + 24} /> : null}
             <View pointerEvents="box-none" style={styles.foot}>
               <View pointerEvents="box-none" style={styles.marks}>
                 {/* The plate where a car wears it, low on the front: what tells this one apart. */}
@@ -259,7 +248,7 @@ export function VehicleHero({
                     <Text style={[figure, styles.chipValue, { color: theme.mutedForeground }]}>
                       {vinTail(vin)}
                     </Text>
-                    <Ionicons name="copy-outline" size={11} color={theme.mutedForeground} />
+                    <Icon name="copy-outline" size={11} color={theme.mutedForeground} />
                   </PressableScale>
                 ) : null}
                 {/* No plate and no VIN: say what belongs here, and be the way to add it. */}
@@ -271,7 +260,7 @@ export function VehicleHero({
                     scaleTo={0.94}
                     style={[styles.chip, { backgroundColor: `${theme.background}CC` }]}
                   >
-                    <Ionicons name="add" size={13} color={theme.foreground} />
+                    <Icon name="add" size={13} color={theme.foreground} />
                     <Text style={[styles.chipAdd, { color: theme.foreground }]}>Plate & VIN</Text>
                   </PressableScale>
                 ) : null}
@@ -292,7 +281,7 @@ export function VehicleHero({
               </View>
               {frames.length > 1 ? (
                 <View style={[styles.mark, { backgroundColor: `${theme.background}CC` }]}>
-                  <Ionicons name="images-outline" size={12} color={theme.foreground} />
+                  <Icon name="images-outline" size={12} color={theme.foreground} />
                   <Text style={[figure, styles.markFigure, { color: theme.foreground }]}>
                     {frames.length}
                   </Text>
@@ -300,7 +289,7 @@ export function VehicleHero({
               ) : frames.length === 0 && onAddPhoto ? (
                 // Without a photo the stage is the way to add one, and says so where the thumb is.
                 <View style={[styles.addPhoto, { backgroundColor: theme.primary }]}>
-                  <Ionicons name="camera" size={13} color={theme.primaryForeground} />
+                  <Icon name="camera" size={13} color={theme.primaryForeground} />
                   <Text style={[styles.addPhotoText, { color: theme.primaryForeground }]}>
                     Add photo
                   </Text>
@@ -329,22 +318,6 @@ export function VehicleHero({
   );
 }
 
-/** A darker sky over the top of a photo, for the status bar and the controls on it. */
-function Sky({ height }: { height: number }) {
-  const theme = useTheme();
-  return (
-    <Svg pointerEvents="none" width="100%" height={height} style={styles.sky}>
-      <Defs>
-        <LinearGradient id="hero-sky" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={theme.background} stopOpacity={0.75} />
-          <Stop offset="1" stopColor={theme.background} stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height={height} fill="url(#hero-sky)" />
-    </Svg>
-  );
-}
-
 /**
  * The page's bar, floating: back and ⋯ on round glass, the vehicle's name between them. It never
  * turns into a solid bar (user asked: no floating top bars anywhere) — the name steps aside as the
@@ -365,12 +338,9 @@ export function VehicleTopBar({
   onMore: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const stage = heroStage(width, insets.top);
-  const under = stage.foot - insets.top - BAR;
-  // Gone before anything scrolls under it: at once on a pinned page, past the stage on Logs.
+  // Gone before anything scrolls under it.
   const title = y.interpolate({
-    inputRange: pinned ? [0, 24] : [under - 48, under - 8],
+    inputRange: [0, 24],
     outputRange: [1, 0],
     extrapolate: 'clamp',
   });
@@ -395,7 +365,7 @@ function BarButton({
   label,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   label: string;
   onPress: () => void;
 }) {
@@ -411,7 +381,7 @@ function BarButton({
       scaleTo={0.88}
       style={[styles.barButton, { backgroundColor: `${theme.background}B3` }, rimmed(theme)]}
     >
-      <Ionicons name={icon} size={20} color={theme.foreground} />
+      <Icon name={icon} size={20} color={theme.foreground} />
     </PressableScale>
   );
 }
@@ -699,7 +669,7 @@ function PhotoViewer({
                 scaleTo={0.88}
                 style={[styles.round, { backgroundColor: theme.muted }]}
               >
-                <Ionicons name="add" size={20} color={theme.foreground} />
+                <Icon name="add" size={20} color={theme.foreground} />
               </PressableScale>
             ) : null}
             <PressableScale
@@ -709,7 +679,7 @@ function PhotoViewer({
               scaleTo={0.88}
               style={[styles.round, { backgroundColor: theme.muted }]}
             >
-              <Ionicons name="close" size={20} color={theme.foreground} />
+              <Icon name="close" size={20} color={theme.foreground} />
             </PressableScale>
           </View>
         </View>
@@ -853,9 +823,8 @@ export function VehicleHeaderTitle({
  */
 export function VehicleHeroSkeleton() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const { width: screen } = useWindowDimensions();
-  const stage = heroStage(screen, insets.top);
+  const stage = heroStage(screen);
   return (
     <View accessibilityRole="progressbar" accessibilityLabel="Loading vehicle" style={styles.hero}>
       <View
@@ -886,7 +855,6 @@ const styles = StyleSheet.create({
     ...petal('lg'),
   },
   stage: petal('lg'),
-  sky: { position: 'absolute', top: 0, left: 0 },
   // Above the docked dash, where the floor shows.
   foot: {
     position: 'absolute',

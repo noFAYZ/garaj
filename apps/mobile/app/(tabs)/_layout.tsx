@@ -1,9 +1,12 @@
 import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { AddSheet } from '@/components/add-sheet';
+import { useCoDriver } from '@/components/co-driver';
 import { Dock, type DockAction, type DockItem } from '@/components/dock';
 import type { QuickAction } from '@/components/add-activity';
 import { useAddRequests, type AddRequest } from '@/lib/add-request';
+import { useDockStyle } from '@/lib/dock-style';
 import { pickPhoto, type PickedFile } from '@/lib/file-picker';
 import { startStore } from '@/lib/store';
 import { useProfile } from '@/lib/vehicle-units';
@@ -84,12 +87,16 @@ function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
     file: PickedFile | null;
     quick?: QuickAction;
     request?: AddRequest;
+    receipt?: PickedFile;
   } | null>(null);
   // Home's Up next, its quick actions and the lists' "add" open this drawer on its form.
   useAddRequests(({ quick, ...request }) =>
     setSheet(quick ? { file: null, quick } : { file: null, request }),
   );
   const activeName = state.routes[state.index]?.name ?? '';
+  // The bar the person chose (Settings): the places, or a line to the co-driver.
+  const dockStyle = useDockStyle();
+  const coDriver = useCoDriver(dockStyle === 'assistant');
 
   const camera = async () => {
     try {
@@ -97,6 +104,17 @@ function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
       if (file) setSheet({ file });
     } catch {
       // The sheet explains a refused or missing camera; the shortcut just opens it.
+      setSheet({ file: null });
+    }
+  };
+
+  // The fan's receipt (user, 2026-12-01): the camera at once, then the log reading it — no question
+  // of what the photo is. A refused or missing camera opens the menu, which says why.
+  const receipt = async () => {
+    try {
+      const file = await pickPhoto('camera');
+      if (file) setSheet({ file: null, receipt: file });
+    } catch {
       setSheet({ file: null });
     }
   };
@@ -142,8 +160,8 @@ function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
       key: 'receipt',
       emoji: '🧾',
       label: 'Photo a receipt',
-      hint: 'Or a document, or the car',
-      onPress: () => void camera(),
+      hint: 'Read into a log',
+      onPress: () => void receipt(),
     },
     {
       key: 'more',
@@ -154,12 +172,15 @@ function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
     },
   ];
 
-  return (
+  const dock = (
     <Dock
       items={TABS}
       activeKey={activeName}
       onSelect={go}
       actions={actions}
+      keyAt={dockStyle === 'assistant' ? 'end' : 'center'}
+      field={coDriver.field}
+      keyHidden={coDriver.open}
       add={{
         a11yLabel: 'Add something',
         open: sheet !== null,
@@ -172,9 +193,32 @@ function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
           initialFile={sheet.file}
           initialQuick={sheet.quick}
           initialRequest={sheet.request ?? null}
+          initialReceipt={sheet.receipt ?? null}
           onClose={() => setSheet(null)}
         />
       ) : null}
     </Dock>
   );
+  if (dockStyle !== 'assistant') return dock;
+  /*
+   * The co-driver's layer: the whole screen, so its chat can stand over the page and still take
+   * touches (Android takes none outside a view's parent), with the dock at its foot. While the
+   * chat is open the layer stops at the keyboard, lifting the dock's field — the chat's line —
+   * over it; where the system already shortened the window, there is nothing to lift.
+   */
+  return (
+    <KeyboardAvoidingView
+      behavior="padding"
+      enabled={coDriver.open}
+      pointerEvents="box-none"
+      style={StyleSheet.absoluteFill}
+    >
+      <View pointerEvents="box-none" style={styles.layer}>
+        {coDriver.panel}
+        {dock}
+      </View>
+    </KeyboardAvoidingView>
+  );
 }
+
+const styles = StyleSheet.create({ layer: { flex: 1 } });

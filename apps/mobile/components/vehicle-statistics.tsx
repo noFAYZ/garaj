@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { planWall, type PlanWall } from '@vehicle-os/api-client';
 import { PLAN_NAMES, minorUnitExponent } from '@vehicle-os/domain';
 import {
@@ -60,7 +59,7 @@ import { shareMileageReport } from '@/lib/share-export';
 import { Button, Skeleton } from '@/lib/ui';
 import { showUpgrade } from '@/lib/upgrade';
 import { api } from '@/lib/api';
-import { Eyebrow, Glyph, Segmented } from '@/lib/instrument';
+import { Eyebrow, Glyph, Segmented, Icon } from '@/lib/instrument';
 import {
   Gauge,
   Odometer,
@@ -844,7 +843,7 @@ function Routes({ report }: { report: VehicleReport }) {
                 scaleTo={0.88}
                 style={[styles.round, { backgroundColor: theme.muted, opacity: sharing ? 0.5 : 1 }]}
               >
-                <Ionicons name="share-outline" size={14} color={theme.foreground} />
+                <Icon name="share-outline" size={14} color={theme.foreground} />
               </PressableScale>
             </View>
           }
@@ -1131,7 +1130,7 @@ function Distance({
         <Text style={[figure, styles.odometerUnit, { color: theme.mutedForeground }]}>{unit}</Text>
         {onLog ? (
           <View style={[styles.round, { marginLeft: 'auto', backgroundColor: theme.muted }]}>
-            <Ionicons name="add" size={16} color={theme.foreground} />
+            <Icon name="add" size={16} color={theme.foreground} />
           </View>
         ) : null}
       </PressableScale>
@@ -1450,11 +1449,7 @@ function Entries({ rows }: { rows: readonly LedgerRow[] }) {
       >
         <Eyebrow style={[styles.label, { flex: 1 }]}>Entries</Eyebrow>
         <Tag>{pad(rows.length)}</Tag>
-        <Ionicons
-          name={open ? 'chevron-up' : 'chevron-down'}
-          size={14}
-          color={theme.mutedForeground}
-        />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={theme.mutedForeground} />
       </PressableScale>
       {open
         ? rows.map((row) => (
@@ -1490,7 +1485,7 @@ function Locked({ wall, title }: { wall: PlanWall; title: string }) {
     <Card>
       <View style={styles.lockRow}>
         <View style={[styles.lockTile, { backgroundColor: theme.primarySoft }]}>
-          <Ionicons name="lock-closed" size={16} color={theme.primary} />
+          <Icon name="lock-closed" size={16} color={theme.primary} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Eyebrow style={styles.label}>

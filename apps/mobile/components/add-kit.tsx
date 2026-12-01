@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type ReactElement } from 'react';
 import {
@@ -7,68 +6,21 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
-  type TextInputProps,
   type ScrollViewInstance,
   type ViewInstance,
 } from 'react-native';
 import type { PickedFile } from '@/lib/file-picker';
-import { DuoTick, Eyebrow, formLabel, Glyph } from '@/lib/instrument';
+import { DuoTick, Eyebrow, formLabel, Glyph, Icon, type IconName } from '@/lib/instrument';
 import { ease, Pop, PressableScale, spring, useReduceMotion } from '@/lib/motion';
 import type { Anchor } from '@/lib/pickers';
-import { figure, radius, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
+import { figure, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
 
 /**
  * The add forms' own pieces — the web's twins in `add-vehicle-dialog` and `vehicle/add-entry` —
- * so a vehicle and an entry are added with the same parts on both: the line marked ✦ that is read
- * into the form, a labelled rail of chips, a fact worn as a chip, and the photo's key beside Save.
+ * so a vehicle and an entry are added with the same parts on both: a labelled rail of chips, a fact
+ * worn as a chip, a selector, and the photo's key beside Save.
  */
-
-/** The line that is read: ✦, the words, and an action at its end when it has one. */
-export function Line({
-  trailing,
-  lit = false,
-  ...props
-}: TextInputProps & {
-  trailing?: ReactNode;
-  /** Something has been read from it: the ✦ in ink. */
-  lit?: boolean;
-}) {
-  const theme = useTheme();
-  const [focused, setFocused] = useState(false);
-  return (
-    <View
-      style={[
-        styles.line,
-        // Filled like the cards and chips round it; the ring only while it is being typed in.
-        { backgroundColor: theme.muted, borderColor: focused ? theme.ring : 'transparent' },
-      ]}
-    >
-      <Ionicons
-        name="sparkles"
-        size={15}
-        color={lit || focused ? theme.foreground : theme.mutedForeground}
-      />
-      <TextInput
-        placeholderTextColor={theme.placeholder}
-        autoCorrect={false}
-        maxLength={200}
-        style={[typeScale.headline, styles.lineInput, { color: theme.foreground }]}
-        {...props}
-        onFocus={(event) => {
-          setFocused(true);
-          props.onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setFocused(false);
-          props.onBlur?.(event);
-        }}
-      />
-      {trailing}
-    </View>
-  );
-}
 
 export interface RailItem {
   readonly key: string;
@@ -180,7 +132,7 @@ export function Rail({
               >
                 {item.label}
               </Text>
-              {item.marked ? <Ionicons name="sparkles" size={11} color={theme.primary} /> : null}
+              {item.marked ? <Icon name="sparkles" size={11} color={theme.primary} /> : null}
               {item.trailing}
             </PressableScale>
           );
@@ -203,7 +155,7 @@ export function Fact({
   onPress,
   onRemove,
 }: {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
   /** An emoji in place of the icon, drawn in the web's own artwork. */
   glyph?: string;
   label: string;
@@ -230,12 +182,12 @@ export function Fact({
       {glyph ? (
         <Glyph size={16}>{glyph}</Glyph>
       ) : icon ? (
-        <Ionicons name={icon} size={14} color={theme.mutedForeground} />
+        <Icon name={icon} size={14} color={theme.mutedForeground} />
       ) : null}
       <Text numberOfLines={1} style={[typeScale.caption, styles.factLabel, { color: ink }]}>
         {label}
       </Text>
-      {marked ? <Ionicons name="sparkles" size={10} color={theme.primary} /> : null}
+      {marked ? <Icon name="sparkles" size={10} color={theme.primary} /> : null}
       {onRemove ? (
         <PressableScale
           onPress={() => {
@@ -247,7 +199,7 @@ export function Fact({
           scaleTo={0.85}
           style={styles.factRemove}
         >
-          <Ionicons name="close" size={13} color={theme.mutedForeground} />
+          <Icon name="close" size={13} color={theme.mutedForeground} />
         </PressableScale>
       ) : null}
     </PressableScale>
@@ -301,8 +253,8 @@ export function SelectCell({
       <Text numberOfLines={1} style={[styles.selectName, { color: theme.foreground }]}>
         {value}
       </Text>
-      {marked ? <Ionicons name="sparkles" size={11} color={theme.primary} /> : null}
-      {onPress ? <Ionicons name="chevron-down" size={16} color={theme.mutedForeground} /> : null}
+      {marked ? <Icon name="sparkles" size={11} color={theme.primary} /> : null}
+      {onPress ? <Icon name="chevron-down" size={16} color={theme.mutedForeground} /> : null}
     </PressableScale>
   );
 }
@@ -441,7 +393,7 @@ export function DateKey({
         <View
           style={[styles.spark, { backgroundColor: theme.primary, borderColor: theme.popover }]}
         >
-          <Ionicons name="sparkles" size={9} color={theme.primaryForeground} />
+          <Icon name="sparkles" size={9} color={theme.primaryForeground} />
         </View>
       ) : null}
     </PressableScale>
@@ -542,18 +494,18 @@ export function PhotoKey({
             <Pop
               style={[styles.tick, { backgroundColor: theme.success, borderColor: theme.popover }]}
             >
-              <Ionicons name="checkmark" size={10} color={theme.background} />
+              <Icon name="checkmark" size={10} color={theme.background} />
             </Pop>
           ) : null}
         </>
       ) : (
         <>
-          <Ionicons name="camera-outline" size={21} color={theme.foreground} />
+          <Icon name="camera-outline" size={21} color={theme.foreground} />
           {/* It reads what it sees: the spark says so before anyone finds out. */}
           <View
             style={[styles.spark, { backgroundColor: theme.primary, borderColor: theme.popover }]}
           >
-            <Ionicons name="sparkles" size={9} color={theme.primaryForeground} />
+            <Icon name="sparkles" size={9} color={theme.primaryForeground} />
           </View>
         </>
       )}
@@ -562,17 +514,6 @@ export function PhotoKey({
 }
 
 const styles = StyleSheet.create({
-  line: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-    minHeight: 48,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    paddingLeft: 14,
-    paddingRight: 6,
-  },
-  lineInput: { flex: 1, fontSize: 15.5, paddingVertical: 9, paddingHorizontal: 0 },
   label: { paddingHorizontal: 2 },
   chip: {
     height: 34,

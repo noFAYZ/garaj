@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -7,6 +6,7 @@ import { unreadCountQuery } from '@vehicle-os/api-client/react';
 import { api } from '@/lib/api';
 import { ease, Pop, PressableScale, useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
+import { Icon } from '@/lib/instrument';
 
 /**
  * The web's bell: a quiet round control with the unread count on a red badge ringed in the page's
@@ -56,7 +56,7 @@ export function NotificationBell() {
           ],
         }}
       >
-        <Ionicons
+        <Icon
           name={count > 0 ? 'notifications' : 'notifications-outline'}
           size={19}
           color={theme.foreground}

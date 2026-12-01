@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 // The path-and-string API; SDK 54 moved it under `legacy` when it made the File/Directory one default.
 import * as FileSystem from 'expo-file-system/legacy';
@@ -21,6 +20,7 @@ import { HeaderKey } from '@/components/settings-kit';
 import { figure, radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button } from '@/lib/ui';
 import { dialog, FAILED } from '@/lib/dialog';
+import { Icon } from '@/lib/instrument';
 
 type Loaded =
   | { kind: 'image'; url: string }
@@ -263,7 +263,7 @@ export default function DocumentScreen() {
       ) : file.isError || renderError || !data ? (
         <View style={styles.centered}>
           <View style={[styles.icon, { backgroundColor: theme.card }]}>
-            <Ionicons name="alert-circle-outline" size={26} color={theme.foreground} />
+            <Icon name="alert-circle-outline" size={26} color={theme.foreground} />
           </View>
           <Text style={[typeScale.headline, { color: theme.foreground }]}>
             Could not open this document
@@ -357,7 +357,7 @@ export default function DocumentScreen() {
         // Word and Excel files have no in-app renderer; the phone's own apps open them.
         <View style={styles.centered}>
           <View style={[styles.icon, { backgroundColor: theme.card }]}>
-            <Ionicons name="document-outline" size={26} color={theme.foreground} />
+            <Icon name="document-outline" size={26} color={theme.foreground} />
           </View>
           <Text style={[typeScale.headline, { color: theme.foreground, textAlign: 'center' }]}>
             {data.filename}

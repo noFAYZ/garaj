@@ -1,9 +1,11 @@
-import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 import { PlaceMap, type MapMark } from '@/components/place-map';
+import { Perforation } from '@/components/timeline';
 import { PressableScale } from '@/lib/motion';
 import type { LngLat, MaybePinned, TripSpan } from '@/lib/places';
-import { figure, radius, rimmed, spacing, useTheme } from '@/lib/theme';
+import { figure, radius, rimmed, useTheme } from '@/lib/theme';
+import { Icon } from '@/lib/instrument';
 
 /** "2 h 10 min", "25 min". */
 function driveTime(seconds: number): string {
@@ -14,11 +16,12 @@ function driveTime(seconds: number): string {
 }
 
 /**
- * Where an entry happened, as one card (user, 2026-12-01: "make the map and to and from …
- * beautiful and modern"): the map across its top once there is something on it — the road in
- * copper, how far and how long laid over its corner — and under it the stops as a journey, a
- * copper dot for the start, a dashed line down to the ink dot of the end, each a press away from
- * the place picker, with a key to swap them. An entry that is not a trip has one stop: Where.
+ * Where an entry happened, as a ticket like the logbook's trips (user, 2026-12-01: "more modern and
+ * creative and similar to other designs we did"): the map as its head once there is something on
+ * it — the road in copper, how far and how long over its corner — torn along a perforation from
+ * the stub, where the trip lies on its side: the start at the left behind a copper dot, the end at
+ * the right before an ink square, dashes between and the swap key riding them. Each end is a press
+ * away from the place picker. An entry that is not a trip has one stop: Where.
  */
 export function RouteCard({
   stops,
@@ -31,12 +34,7 @@ export function RouteCard({
   onPick,
   onSwap,
 }: {
-  stops: readonly {
-    readonly key: 'from' | 'to' | 'where';
-    readonly label: string;
-    readonly empty: string;
-    readonly place: MaybePinned | null;
-  }[];
+  stops: readonly RouteStop[];
   marks: readonly MapMark[];
   path: readonly LngLat[];
   /** How far between the ends, when it is known: by road, straight, or tracked. */
@@ -62,102 +60,161 @@ export function RouteCard({
         ? 'straight line'
         : null;
 
+  const from = stops.find((stop) => stop.key === 'from');
+  const to = stops.find((stop) => stop.key === 'to');
+
   return (
     <View style={[styles.card, { backgroundColor: theme.muted }]}>
       {shown ? (
-        <View>
-          <PlaceMap marks={marks} path={path} style={[styles.map, { height: mapHeight }]} />
-          {far ? (
-            <View
-              style={[styles.badge, { backgroundColor: theme.popover }, rimmed(theme)]}
-              accessible
-              accessibilityLabel={`${far} ${unit}${how ? `, ${how}` : ''}`}
-            >
-              <Ionicons name="navigate" size={12} color={theme.primary} />
-              <Text style={[figure, styles.badgeFigure, { color: theme.foreground }]}>
-                {Number(far).toLocaleString()}
-                <Text
-                  style={[styles.badgeUnit, { color: theme.mutedForeground }]}
-                >{` ${unit}`}</Text>
-              </Text>
-              {how ? (
-                <Text
-                  style={[styles.badgeHow, { color: theme.mutedForeground }]}
-                >{`· ${how}`}</Text>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
+        <>
+          <View>
+            <PlaceMap marks={marks} path={path} style={[styles.map, { height: mapHeight }]} />
+            {far ? (
+              <View
+                style={[styles.badge, { backgroundColor: theme.popover }, rimmed(theme)]}
+                accessible
+                accessibilityLabel={`${far} ${unit}${how ? `, ${how}` : ''}`}
+              >
+                <Icon name="navigate" size={12} color={theme.primary} />
+                <Text style={[figure, styles.badgeFigure, { color: theme.foreground }]}>
+                  {Number(far).toLocaleString()}
+                  <Text
+                    style={[styles.badgeUnit, { color: theme.mutedForeground }]}
+                  >{` ${unit}`}</Text>
+                </Text>
+                {how ? (
+                  <Text
+                    style={[styles.badgeHow, { color: theme.mutedForeground }]}
+                  >{`· ${how}`}</Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+          {/* The map is the ticket's head; the stops its stub, torn off along the dots. */}
+          <Perforation ground={theme.popover} />
+        </>
       ) : null}
 
-      <View style={styles.stops}>
-        {stops.map((stop, index) => {
-          const last = index === stops.length - 1;
-          const tone = stop.key === 'to' ? theme.foreground : theme.primary;
-          const pinned = stop.place?.latitude !== undefined;
-          return (
-            <PressableScale
-              key={stop.key}
-              onPress={() => onPick(stop.key)}
-              accessibilityRole="button"
-              accessibilityLabel={`${stop.label}: ${stop.place?.name ?? stop.empty}. Change`}
-              scaleTo={0.99}
-              style={styles.stop}
-            >
-              {/* The journey's rail: a dot per stop, dashes between. */}
-              <View style={styles.rail}>
-                <View
-                  style={[
-                    styles.dot,
-                    stop.key === 'to'
-                      ? { backgroundColor: tone, borderRadius: 3 }
-                      : { backgroundColor: tone },
-                    { borderColor: theme.cardRaised },
-                  ]}
-                />
-                {!last ? <View style={[styles.dash, { borderColor: theme.borderStrong }]} /> : null}
-              </View>
-              <View style={styles.words}>
-                <Text style={[styles.label, { color: theme.mutedForeground }]}>{stop.label}</Text>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.name,
-                    { color: stop.place ? theme.foreground : theme.placeholder },
-                  ]}
-                >
-                  {stop.place?.name ?? stop.empty}
-                </Text>
-              </View>
-              <Ionicons
-                name={pinned ? 'location' : 'search'}
-                size={16}
-                color={pinned ? theme.primary : theme.mutedForeground}
+      {from && to ? (
+        /*
+         * A journey laid on its side, as the logbook's trip tickets draw it: the start at the left
+         * with its copper dot, the end at the right with its ink square, dashes between and the
+         * swap key on them. Each half opens the place picker for its end.
+         */
+        <View style={styles.journey}>
+          <Stop stop={from} side="from" onPick={onPick} />
+          <View style={styles.connector}>
+            <Svg style={styles.dashes} width={CONNECTOR} height={STOP_DOT}>
+              <Line
+                x1={0}
+                x2={CONNECTOR}
+                y1={STOP_DOT / 2}
+                y2={STOP_DOT / 2}
+                stroke={theme.borderStrong}
+                strokeWidth={1.5}
+                strokeDasharray="3 4"
               />
-            </PressableScale>
-          );
-        })}
-        {onSwap && stops.length === 2 ? (
-          <PressableScale
-            onPress={onSwap}
-            accessibilityRole="button"
-            accessibilityLabel="Swap From and To"
-            hitSlop={6}
-            scaleTo={0.9}
-            style={[styles.swap, { backgroundColor: theme.cardRaised }, rimmed(theme)]}
-          >
-            <Ionicons name="swap-vertical" size={16} color={theme.foreground} />
-          </PressableScale>
-        ) : null}
-      </View>
+            </Svg>
+            {onSwap ? (
+              <PressableScale
+                onPress={onSwap}
+                accessibilityRole="button"
+                accessibilityLabel="Swap From and To"
+                hitSlop={8}
+                scaleTo={0.9}
+                style={[styles.swap, { backgroundColor: theme.popover }, rimmed(theme)]}
+              >
+                {/* The vertical swap on its side: the ends sit left and right now. */}
+                <View style={styles.sideways}>
+                  <Icon name="swap-vertical" size={14} color={theme.foreground} />
+                </View>
+              </PressableScale>
+            ) : null}
+          </View>
+          <Stop stop={to} side="to" onPick={onPick} />
+        </View>
+      ) : (
+        stops.map((stop) => <Stop key={stop.key} stop={stop} side="where" onPick={onPick} />)
+      )}
     </View>
   );
 }
 
-const STOP = 44;
+type RouteStop = {
+  readonly key: 'from' | 'to' | 'where';
+  readonly label: string;
+  readonly empty: string;
+  readonly place: MaybePinned | null;
+};
+
+/** The dot (or square) of a stop, as the journey's ends wear it. */
+const STOP_DOT = 10;
+/** The dashes between the ends, the swap key on them. */
+const CONNECTOR = 56;
+
+/**
+ * One stop, pressed to pick its place: its word small over its name — the start's at the left
+ * behind a copper dot, the end's at the right before an ink square; a single Where runs the
+ * width, its search key at the end.
+ */
+function Stop({
+  stop,
+  side,
+  onPick,
+}: {
+  stop: RouteStop;
+  side: 'from' | 'to' | 'where';
+  onPick: (key: 'from' | 'to' | 'where') => void;
+}) {
+  const theme = useTheme();
+  const end = side === 'to';
+  const pinned = stop.place?.latitude !== undefined;
+  const mark = (
+    <View
+      style={[
+        styles.stopDot,
+        end
+          ? { backgroundColor: theme.foreground, borderRadius: 2.5 }
+          : { backgroundColor: theme.primary },
+      ]}
+    />
+  );
+  return (
+    <PressableScale
+      onPress={() => onPick(stop.key)}
+      accessibilityRole="button"
+      accessibilityLabel={`${stop.label}: ${stop.place?.name ?? stop.empty}. Change`}
+      scaleTo={0.97}
+      style={[styles.stop, side === 'where' ? styles.where : null, end ? styles.stopEnd : null]}
+    >
+      <Text style={[styles.label, { color: theme.mutedForeground }]}>{stop.label}</Text>
+      <View style={[styles.stopLine, end ? styles.stopLineEnd : null]}>
+        {end ? null : mark}
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.name,
+            side === 'where' ? styles.whereName : null,
+            { color: stop.place ? theme.foreground : theme.placeholder },
+          ]}
+        >
+          {stop.place?.name ?? stop.empty}
+        </Text>
+        {end ? mark : null}
+        {side === 'where' ? (
+          <Icon
+            name={pinned ? 'location' : 'search'}
+            size={16}
+            color={pinned ? theme.primary : theme.mutedForeground}
+          />
+        ) : null}
+      </View>
+    </PressableScale>
+  );
+}
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.xl, overflow: 'hidden' },
+  card: { borderRadius: radius.xl, borderCurve: 'continuous', overflow: 'hidden' },
   map: { borderRadius: 0 },
   badge: {
     position: 'absolute',
@@ -173,29 +230,32 @@ const styles = StyleSheet.create({
   badgeFigure: { fontSize: 13.5, lineHeight: 17, fontWeight: '700' },
   badgeUnit: { fontSize: 11.5, fontWeight: '600' },
   badgeHow: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
-  stops: { paddingVertical: 4, paddingLeft: 14, paddingRight: 14 },
-  stop: { height: STOP, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rail: { width: 14, height: STOP, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
-  // From the dot's middle to the next row's, behind both.
-  dash: {
-    position: 'absolute',
-    top: STOP / 2 + 9,
-    height: STOP - 18,
-    borderLeftWidth: 2,
-    borderStyle: 'dashed',
+  journey: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 14,
   },
-  words: { flex: 1, minWidth: 0, gap: 1, paddingRight: spacing.xl },
-  label: { fontSize: 10.5, lineHeight: 13, fontWeight: '600' },
-  name: { fontSize: 15, lineHeight: 19, fontWeight: '600', letterSpacing: -0.2 },
+  // The dashes between the ends, on the names' line, the swap key riding them.
+  connector: { width: CONNECTOR, height: 20, alignItems: 'center', justifyContent: 'center' },
+  dashes: { position: 'absolute', left: 0, top: (20 - STOP_DOT) / 2 },
+  sideways: { transform: [{ rotate: '90deg' }] },
   swap: {
-    position: 'absolute',
-    right: 44,
-    top: 4 + STOP - 16,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  stop: { flex: 1, minWidth: 0, gap: 3 },
+  stopEnd: { alignItems: 'flex-end' },
+  where: { paddingHorizontal: 14, paddingVertical: 12 },
+  stopLine: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 20 },
+  stopLineEnd: { justifyContent: 'flex-end' },
+  stopDot: { width: STOP_DOT, height: STOP_DOT, borderRadius: STOP_DOT / 2 },
+  label: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
+  whereName: { flex: 1 },
+  name: { flexShrink: 1, fontSize: 15, lineHeight: 20, fontWeight: '600', letterSpacing: -0.2 },
 });

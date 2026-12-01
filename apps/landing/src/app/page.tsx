@@ -26,9 +26,11 @@ import {
   PLAN_NAMES,
   VEHICLE_TYPES,
 } from '@vehicle-os/domain';
-import { buttonClass } from '@/components/ui/button-class';
 import { cn } from '@/lib/utils';
 import { CROPS, Phone, SCREENS, Themed, type Screen } from '../components/phone';
+import { EarlyAccessForm } from '../components/early-access-form';
+import { EarlyStamp } from '../components/early-stamp';
+import { claimedSpots } from './early-access';
 import { SiteFooter } from '../components/site-footer';
 import { SiteHeader } from '../components/site-header';
 import { ThemeSplit } from '../components/theme-split';
@@ -315,7 +317,17 @@ const TACH = Array.from({ length: 41 }, (_, i) => {
 
 const card = 'app-card leaf-lg landing-reveal relative overflow-hidden';
 
-export default function LandingPage() {
+/**
+ * The hero title's last word, in turn: six, for the `word-cycle` keyframes' slots, and all short,
+ * so the slot sized to the longest barely pushes the centred line off.
+ */
+const HERO_WORDS = ['car', 'bike', 'van', 'boat', 'quad', 'RV'];
+
+// The early-access counter is read from Redis; the page is rebuilt at most once a minute, and on
+// every sign-up (the action revalidates it).
+export const revalidate = 60;
+
+export default async function LandingPage() {
   return (
     <div className="grain-page min-h-dvh overflow-x-clip bg-background text-foreground">
       <script
@@ -341,20 +353,26 @@ export default function LandingPage() {
               id="hero-title"
               className="mt-7 max-w-[15ch] text-balance text-[clamp(2.6rem,7vw,5.4rem)] font-bold leading-[0.98] tracking-[-0.045em]"
             >
-              When did you last change the oil?
+              Know every mile of your{' '}
+              {/* Read once as "car"; seen cycling through the kinds (landing.css). */}
+              <span className="sr-only">car</span>
+              <span aria-hidden="true" className="word-cycle text-primary">
+                {HERO_WORDS.map((word, i) => (
+                  <span key={word} style={{ '--i': i } as CSSProperties}>
+                    {word}
+                  </span>
+                ))}
+              </span>
             </h1>
             <p className="mt-6 max-w-xl text-pretty text-lg text-muted-foreground sm:text-xl">
-              {BRAND} remembers. Fill-ups, services and parts for every vehicle you own, and a nudge
-              before the next one is due.
+              {BRAND} logs maintenance, fuel, parts, drivers and costs for everything you drive, and
+              nudges you before the next service is due.
             </p>
-            <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-              <a href={SIGN_UP} className={buttonClass('primary', 'lg')}>
-                Start free
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </a>
-              <a href="#how" className={buttonClass('ghost', 'lg')}>
-                How it works
-              </a>
+            <div id="early-access" className="mt-9 flex w-full scroll-mt-32 justify-center">
+              <div className="relative w-full max-w-md">
+                <EarlyAccessForm />
+                <EarlyStamp claimed={await claimedSpots()} />
+              </div>
             </div>
           </div>
 
@@ -736,6 +754,22 @@ export default function LandingPage() {
       </main>
 
       <SiteFooter />
+
+      {/* Back to the hero's form from anywhere below it; shows once the hero scrolls away. */}
+      <a
+        href="#early-access"
+        className="early-float app-card fixed bottom-5 left-1/2 z-30 inline-flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-full py-1.5 pl-3.5 pr-1.5 text-sm font-semibold backdrop-blur-md"
+      >
+        <span className="relative grid size-2 place-items-center" aria-hidden="true">
+          <span className="status-ping absolute inset-0 rounded-full bg-success" />
+          <span className="size-2 rounded-full bg-success" />
+        </span>
+        Early access is open
+        <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-primary-foreground">
+          Join
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </span>
+      </a>
     </div>
   );
 }

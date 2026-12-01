@@ -362,11 +362,11 @@ html[data-reduce-motion] {
  */
 .site-bar {
   border: 1px solid color-mix(in oklch, var(--color-foreground) 8%, transparent);
-  border-radius: 26px 12px 26px 12px;
+  border-radius: 9999px;
   background: color-mix(in oklch, var(--color-card) 72%, transparent);
   box-shadow: 0 12px 32px -18px color-mix(in oklch, var(--color-shadow) 90%, transparent);
+  /* Unprefixed only: given both, Lightning CSS keeps just `-webkit-`, which Chrome ignores. */
   backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
 }
 
 @supports (animation-timeline: scroll()) {
@@ -382,6 +382,172 @@ html[data-reduce-motion] {
     border-color: color-mix(in oklch, var(--color-foreground) 5%, transparent);
     background: color-mix(in oklch, var(--color-card) 38%, transparent);
     box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/*
+ * The floating early-access badge: hidden over the hero (which has the form), it rises in as the
+ * hero scrolls away. Without scroll-driven animation it is simply there.
+ */
+@supports (animation-timeline: scroll()) {
+  .early-float {
+    animation: float-in linear both;
+    animation-timeline: scroll(root);
+    animation-range: 60vh 80vh;
+  }
+}
+
+/*
+ * The page's scrollbar, drawn as a gauge: a track ruled like a speedometer's edge (a short tick
+ * every 24px, a long one every 120px) and a copper thumb with the primary key's face and three
+ * grip lines, inset from the edge by a transparent border. Chrome, Edge and Safari draw it from
+ * ::-webkit-scrollbar; setting the standard properties would switch that off in Chrome, so only
+ * Firefox, which knows nothing else, gets those, and colours are all it can take.
+ */
+html::-webkit-scrollbar {
+  width: 14px;
+}
+
+html::-webkit-scrollbar-track {
+  --tick: color-mix(in oklch, var(--color-foreground) 24%, transparent);
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 119px, var(--tick) 119px 120px) center / 8px
+      100% no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 23px, var(--tick) 23px 24px) center / 4px
+      100% no-repeat,
+    var(--color-background);
+}
+
+html::-webkit-scrollbar-thumb {
+  --face: var(--color-primary);
+  border: 3px solid transparent;
+  border-radius: 1em;
+  background:
+    repeating-linear-gradient(
+        to bottom,
+        color-mix(in oklch, var(--color-primary-foreground) 45%, transparent) 0 1px,
+        transparent 1px 4px
+      )
+      center / 4px 9px no-repeat padding-box,
+    linear-gradient(
+        to right,
+        var(--color-primary-sheen),
+        var(--face) 45%,
+        var(--color-primary-edge)
+      )
+      padding-box;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  --face: var(--color-primary-hover);
+}
+
+html::-webkit-scrollbar-thumb:active {
+  --face: var(--color-primary-edge);
+}
+
+html::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-primary) transparent;
+  }
+}
+
+/*
+ * The hero title's last word rolls like an odometer drum: each kind of vehicle comes up from
+ * below the line, blurred while it moves, holds for 2s, and rolls away as the next arrives. Six
+ * slots of 2s in a 12s loop, one grid cell as wide as the longest word, clipped to the line (the
+ * padding keeps descenders). Without motion it stays on the first word.
+ */
+.word-cycle {
+  display: inline-grid;
+  justify-items: start;
+  overflow: clip;
+  padding-block: 0.08em 0.16em;
+  margin-block: -0.08em -0.16em;
+  vertical-align: bottom;
+}
+
+.word-cycle > span {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+
+.word-cycle > span:first-child {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .word-cycle > span {
+    animation: word-roll 12s calc(var(--i) * 2s) infinite both;
+  }
+}
+
+@keyframes word-roll {
+  0% {
+    opacity: 0;
+    translate: 0 100%;
+    filter: blur(6px);
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
+  }
+  4%,
+  14% {
+    opacity: 1;
+    translate: 0 0;
+    filter: blur(0);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.2);
+  }
+  18%,
+  100% {
+    opacity: 0;
+    translate: 0 -100%;
+    filter: blur(6px);
+  }
+}
+
+/*
+ * The early-access stamp (components/early-stamp.tsx) lands like a stamp, slightly too big and
+ * then pressed flat, and its needle sweeps from zero up to the count. The needle also eases to a
+ * new count after a sign-up. Without motion both are simply there.
+ */
+.stamp-needle {
+  transform-box: view-box;
+  transform-origin: 192px 48px;
+  transition: rotate 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stamp-press {
+    animation: stamp-press 0.4s 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  }
+
+  .stamp-needle {
+    animation: needle-sweep 0.9s 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes stamp-press {
+  from {
+    opacity: 0;
+    scale: 1.4;
+  }
+}
+
+@keyframes needle-sweep {
+  from {
+    rotate: 0deg;
+  }
+}
+
+@keyframes float-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(12px);
   }
 }
 
@@ -590,6 +756,9 @@ html[data-reduce-motion]
     .deal-center,
     .float-chip,
     .site-bar,
+    .stamp-press,
+    .stamp-needle,
+    .word-cycle > span,
     .split-auto,
     .landing-reveal,
     .bay-line,
@@ -599,7 +768,7 @@ html[data-reduce-motion]
   animation: none !important;
 }
 
-html[data-reduce-motion] :is(.bay, .tach-tick) {
+html[data-reduce-motion] :is(.bay, .tach-tick, .stamp-needle) {
   transition: none !important;
 }
 

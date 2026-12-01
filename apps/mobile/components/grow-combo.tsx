@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { PressableScale } from '@/lib/motion';
 import { showUpgrade, useOwnPlanGoverns, usePlan } from '@/lib/upgrade';
 import { figure, radius, typeScale, useTheme } from '@/lib/theme';
 import { pad } from '@/lib/format';
+import { Icon } from '@/lib/instrument';
 
 /**
  * Growing the garage, as one control with two halves (GAPS §10).
@@ -101,7 +101,7 @@ function Half({
             : { borderWidth: 1.5, borderStyle: 'dashed', borderColor: theme.foreground },
         ]}
       >
-        <Ionicons
+        <Icon
           name={full ? 'lock-closed' : 'add'}
           size={full ? 13 : 17}
           color={full ? theme.background : theme.foreground}

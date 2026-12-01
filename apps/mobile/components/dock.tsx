@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { composite } from '@vehicle-os/ui';
 import { AddGlyph } from '@/components/add-sheet';
+import { useDockStyle } from '@/lib/dock-style';
 import { Glyph, Icon, type IconName } from '@/lib/instrument';
 import { ease, PressableScale, useReduceMotion } from '@/lib/motion';
 import { lift, radius, rimmed, spacing, typeScale, useTheme, type Theme } from '@/lib/theme';
@@ -172,8 +173,11 @@ const dockFoot = (keyAt: 'center' | 'end', inset: number) =>
     ? Math.max(inset, spacing.sm)
     : Math.min(inset, spacing.sm);
 
-export function useDockSpace(keyAt: 'center' | 'end' = 'center'): number {
+export function useDockSpace(at?: 'center' | 'end'): number {
   const insets = useSafeAreaInsets();
+  // Home's tabs follow the bar the person chose; a vehicle's page says its own.
+  const style = useDockStyle();
+  const keyAt = at ?? (style === 'assistant' ? 'end' : 'center');
   const foot = dockFoot(keyAt, insets.bottom);
   // The vehicle's bar and the boss over it; Home's slab and the air over it.
   return (keyAt === 'end' ? RISE + ROW : BAR_HEIGHT) + foot + spacing.lg;
@@ -204,6 +208,8 @@ export function Dock({
   add,
   actions,
   keyAt = 'center',
+  field,
+  keyHidden = false,
   children,
 }: {
   items: readonly DockItem[];
@@ -219,6 +225,10 @@ export function Dock({
   actions?: readonly DockAction[];
   /** Where the key stands: between the places, or after them at the right. */
   keyAt?: 'center' | 'end';
+  /** With the key at the right: what stands in the places' room instead (Home's co-driver line). */
+  field?: ReactNode;
+  /** The field alone across the row, the key and its boss gone (GarajjAI's chat, open). */
+  keyHidden?: boolean;
   /** The sheet the key opens: a sibling of the dock, so it covers the page rather than sits in it. */
   children?: ReactNode;
 }) {
@@ -487,16 +497,22 @@ export function Dock({
             ]}
           >
             <View style={styles.row}>
-              <View
-                style={styles.places}
-                onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-                accessibilityRole="tablist"
-              >
-                {washPieces}
-                {items.map(place)}
-              </View>
+              {field ? (
+                <View style={[styles.places, styles.field, keyHidden && styles.fieldAlone]}>
+                  {field}
+                </View>
+              ) : (
+                <View
+                  style={styles.places}
+                  onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+                  accessibilityRole="tablist"
+                >
+                  {washPieces}
+                  {items.map(place)}
+                </View>
+              )}
               {/* The key's room: it stands over it, in the boss. */}
-              <View style={styles.keyRoom} />
+              {keyHidden ? null : <View style={styles.keyRoom} />}
             </View>
           </View>
           {/*
@@ -504,42 +520,44 @@ export function Dock({
            * stacks siblings by elevation before order, and in the dock's own bounds, because Android
            * does not take a touch outside its parent's.
            */}
-          <View pointerEvents="box-none" style={styles.keyLayer}>
-            <View pointerEvents="box-none" style={[styles.row, styles.keyRow]}>
-              <View pointerEvents="none" style={styles.places} />
-              <View pointerEvents="box-none" style={styles.keyRoom}>
-                <Svg
-                  width={SPACE}
-                  height={RISE + 3}
-                  style={styles.ground}
-                  pointerEvents="none"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                >
-                  {/* Filled a little past the edge, over the bar's own hairline between the feet. */}
-                  <Path
-                    d={[
-                      `M ${cx - REACH} ${RISE + 2}`,
-                      `L ${cx - REACH} ${RISE}`,
-                      ...bossArcs(cx),
-                      `L ${cx + REACH} ${RISE + 2}`,
-                      'Z',
-                    ].join(' ')}
-                    fill={theme.popover}
-                  />
-                  <Path
-                    d={[`M ${cx - REACH} ${RISE}`, ...bossArcs(cx)].join(' ')}
-                    fill="none"
-                    stroke={edge}
-                    strokeWidth={1}
-                  />
-                </Svg>
-                <View pointerEvents="box-none" style={styles.keyCentre}>
-                  {key}
+          {keyHidden ? null : (
+            <View pointerEvents="box-none" style={styles.keyLayer}>
+              <View pointerEvents="box-none" style={[styles.row, styles.keyRow]}>
+                <View pointerEvents="none" style={styles.places} />
+                <View pointerEvents="box-none" style={styles.keyRoom}>
+                  <Svg
+                    width={SPACE}
+                    height={RISE + 3}
+                    style={styles.ground}
+                    pointerEvents="none"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                  >
+                    {/* Filled a little past the edge, over the bar's own hairline between the feet. */}
+                    <Path
+                      d={[
+                        `M ${cx - REACH} ${RISE + 2}`,
+                        `L ${cx - REACH} ${RISE}`,
+                        ...bossArcs(cx),
+                        `L ${cx + REACH} ${RISE + 2}`,
+                        'Z',
+                      ].join(' ')}
+                      fill={theme.popover}
+                    />
+                    <Path
+                      d={[`M ${cx - REACH} ${RISE}`, ...bossArcs(cx)].join(' ')}
+                      fill="none"
+                      stroke={edge}
+                      strokeWidth={1}
+                    />
+                  </Svg>
+                  <View pointerEvents="box-none" style={styles.keyCentre}>
+                    {key}
+                  </View>
                 </View>
               </View>
             </View>
-          </View>
+          )}
         </Animated.View>
         {fan}
         {children}
@@ -851,19 +869,13 @@ function Fan({
               <View style={[styles.coin, { backgroundColor: theme.muted }]}>
                 <Glyph size={24}>{action.emoji}</Glyph>
               </View>
-              <View style={{ flexShrink: 1 }}>
-                <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
-                  {action.label}
-                </Text>
-                {action.hint ? (
-                  <Text
-                    numberOfLines={1}
-                    style={[typeScale.caption, { color: theme.mutedForeground }]}
-                  >
-                    {action.hint}
-                  </Text>
-                ) : null}
-              </View>
+              {/* Its name alone (user, 2026-12-01): the hint is said, not shown. */}
+              <Text
+                numberOfLines={1}
+                style={[typeScale.label, { flexShrink: 1, color: theme.foreground }]}
+              >
+                {action.label}
+              </Text>
             </PressableScale>
           </Animated.View>
         );
@@ -928,7 +940,7 @@ const styles = StyleSheet.create({
   row: {
     width: '100%',
     maxWidth: MAX_ROW,
-    height: ROW,
+    minHeight: ROW,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
@@ -936,6 +948,15 @@ const styles = StyleSheet.create({
     paddingRight: KEY_RIGHT,
   },
   places: { flex: 1, height: ROW, flexDirection: 'row', alignItems: 'center' },
+  // A line that grows as it is written, the row with it (user: "expand like ChatGPT and Claude").
+  field: {
+    height: 'auto',
+    minHeight: ROW,
+    paddingVertical: 5,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.xs,
+  },
+  fieldAlone: { paddingRight: spacing.md },
   keyRoom: { width: SPACE, alignSelf: 'stretch' },
   // Over the bar and its boss, its elevation over the bar's (`castAbove`'s 12).
   keyLayer: { position: 'absolute', top: 0, left: 0, right: 0, elevation: 13 },

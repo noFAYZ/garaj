@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -20,6 +19,7 @@ import { avatarFor } from '@vehicle-os/contracts';
 import Svg, { Circle, Defs, Mask, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ease, PressableScale, useReduceMotion } from './motion';
 import { figure, radius, rimmed, spacing, typeScale, useTheme, leaf } from './theme';
+import { Icon, type IconName } from './instrument';
 
 /**
  * The handful of primitives every screen uses: the web's materials — the resting card, the copper
@@ -218,7 +218,7 @@ export function Button({
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
   /** `xs` is a row's own action: small enough to sit beside the words it acts on. */
   size?: 'xs' | 'sm' | 'md' | 'lg';
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
   /** Said beside the spinner while `loading`: what is happening, where it takes a moment. */
@@ -248,7 +248,7 @@ export function Button({
   ) : (
     <>
       {icon ? (
-        <Ionicons name={icon} size={size === 'xs' ? 13 : size === 'sm' ? 15 : 17} color={color} />
+        <Icon name={icon} size={size === 'xs' ? 13 : size === 'sm' ? 15 : 17} color={color} />
       ) : null}
       <Text
         numberOfLines={1}
@@ -317,7 +317,7 @@ export function IconButton({
   size = 40,
   children,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   onPress: () => void;
   label: string;
   tone?: 'muted' | 'card' | 'primary' | 'ghost';
@@ -326,7 +326,7 @@ export function IconButton({
 }) {
   const theme = useTheme();
   const glyph = (color: string) => (
-    <Ionicons name={icon} size={Math.round(size * 0.46)} color={color} />
+    <Icon name={icon} size={Math.round(size * 0.46)} color={color} />
   );
   const slop = Math.max(0, (44 - size) / 2);
 

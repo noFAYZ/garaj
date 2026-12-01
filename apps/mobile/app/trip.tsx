@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -23,6 +22,7 @@ import {
 import { figure, lift, radius, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button } from '@/lib/ui';
 import { useUnitsFor } from '@/lib/vehicle-units';
+import { Icon } from '@/lib/instrument';
 
 const KEEP_AWAKE = 'trip';
 /** A fix rougher than this draws zigzags: kept out of the trace and the distance. */
@@ -154,7 +154,7 @@ export default function TripScreen() {
           scaleTo={0.9}
           style={[styles.round, { backgroundColor: theme.popover }, rimmed(theme), lift(theme)]}
         >
-          <Ionicons name="close" size={20} color={theme.foreground} />
+          <Icon name="close" size={20} color={theme.foreground} />
         </PressableScale>
         <View
           style={[styles.title, { backgroundColor: theme.popover }, rimmed(theme), lift(theme)]}

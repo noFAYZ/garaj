@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -60,6 +59,7 @@ import {
 import { usePlan } from '@/lib/upgrade';
 import { useProfile } from '@/lib/vehicle-units';
 import { figure, radius, spacing, useTheme, type Theme } from '@/lib/theme';
+import { Icon, type IconName } from '@/lib/instrument';
 
 type Limit = keyof PlanLimits;
 /** Choosing; bought and waiting for the server to see it; waited too long; upgraded. */
@@ -73,7 +73,6 @@ const LIMIT_NOUN: Record<Limit, [string, string]> = {
 
 /** A report hue: the chart colours, the app's one use of hue for something other than a status. */
 type Hue = 'chartRefuel' | 'chartService' | 'chartExpense' | 'chartIncome' | 'chartTrip';
-type IconName = keyof typeof Ionicons.glyphMap;
 
 /** Each gain as an icon on a tile of its own hue, so three lines read as three different things. */
 const LIMIT_MARK: Record<Limit, { icon: IconName; hue: Hue }> = {
@@ -565,7 +564,7 @@ export default function UpgradeScreen() {
                       {gain.line}
                     </Text>
                   </View>
-                  <Ionicons name="checkmark-circle" size={20} color={theme.success} />
+                  <Icon name="checkmark-circle" size={20} color={theme.success} />
                 </Rise>
               ))}
             </View>
@@ -885,7 +884,7 @@ function OverKey({
   onPress,
 }: {
   label: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
   text?: string;
   disabled?: boolean;
   onPress: () => void;
@@ -903,7 +902,7 @@ function OverKey({
       style={[styles.overKey, text ? styles.overPill : styles.overRound]}
     >
       {icon ? (
-        <Ionicons name={icon} size={20} color={PICTURE_INK} />
+        <Icon name={icon} size={20} color={PICTURE_INK} />
       ) : (
         <Text style={styles.overText}>{text}</Text>
       )}
@@ -916,7 +915,7 @@ function GainMark({ gain, theme }: { gain: Gain; theme: Theme }) {
   const color = theme[gain.hue];
   return (
     <View style={styles.gainArt}>
-      <Ionicons name={gain.icon} size={22} color={color} />
+      <Icon name={gain.icon} size={22} color={color} />
     </View>
   );
 }
@@ -963,13 +962,13 @@ function Steps({
           <View style={styles.stepGlyph}>
             {row.state === 'done' ? (
               <View style={[styles.stepDot, { backgroundColor: theme.successSoft }]}>
-                <Ionicons name="checkmark" size={13} color={theme.success} />
+                <Icon name="checkmark" size={13} color={theme.success} />
               </View>
             ) : row.state === 'active' ? (
               <ActivityIndicator size="small" color={theme.foreground} />
             ) : row.state === 'waiting' ? (
               <View style={[styles.stepDot, { backgroundColor: theme.warningSoft }]}>
-                <Ionicons name="time-outline" size={13} color={theme.warning} />
+                <Icon name="time-outline" size={13} color={theme.warning} />
               </View>
             ) : (
               <View style={[styles.stepRing, { borderColor: theme.borderStrong }]} />

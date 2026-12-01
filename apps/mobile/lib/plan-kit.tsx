@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, type ReactNode } from 'react';
 import {
   Animated,
@@ -27,6 +26,7 @@ import type { Tone } from '@/lib/instrument';
 import { useReduceMotion } from '@/lib/motion';
 import { figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { pad } from '@/lib/format';
+import { Icon } from './instrument';
 
 /*
  * The plan's pieces, after the web's (`apps/web/src/components/plan-kit.tsx`): a pass for the plan
@@ -111,7 +111,7 @@ export function PlanBadge({
       ]}
     >
       {tier === 'FREE' ? (
-        <Ionicons name="leaf" size={scale.icon} color={look.ink} />
+        <Icon name="leaf" size={scale.icon} color={look.ink} />
       ) : (
         <Image source={TIER_ART[tier]} style={{ width: scale.art, height: scale.art }} />
       )}
@@ -356,7 +356,7 @@ export function LimitLedger({
             >
               {pad(before[key])}
             </Text>
-            <Ionicons name="arrow-forward" size={14} color={theme.mutedForeground} />
+            <Icon name="arrow-forward" size={14} color={theme.mutedForeground} />
             <Text
               style={[
                 typeScale.headline,

@@ -48,7 +48,7 @@ config.resolver.unstable_enablePackageExports = true;
 const reactRoot = path.join(projectRoot, 'index.js');
 
 /*
- * Every Text and TextInput in the app's fonts (Albert Sans, Cascadia Mono for figures).
+ * Every Text and TextInput in the app's font (Albert Sans, figures too).
  *
  * React Native has no cascade, and since 0.88 its Text and TextInput are plain functions: nothing
  * to patch at run time. So whatever loads RN's own files (the `react-native` index, Animated.Text,

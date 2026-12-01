@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
@@ -65,7 +64,7 @@ export function DuoTick({ size = 18 }: { size?: number }) {
         justifyContent: 'center',
       }}
     >
-      <Ionicons name="checkmark" size={Math.round(size * 0.66)} color={theme.success} />
+      <Icon name="checkmark" size={Math.round(size * 0.66)} color={theme.success} />
     </View>
   );
 }
@@ -144,7 +143,7 @@ export function SectionLink({
       <Text style={[typeScale.label, { fontWeight: '500', color: theme.mutedForeground }]}>
         {label}
       </Text>
-      <Ionicons name="arrow-forward" size={14} color={theme.mutedForeground} />
+      <Icon name="arrow-forward" size={14} color={theme.mutedForeground} />
     </PressableScale>
   );
 }
@@ -231,7 +230,7 @@ export function Segmented<T extends string>({
     readonly label: string;
     readonly said?: string;
     /** Ahead of the label, in its colour: a tab that names a place. */
-    readonly icon?: keyof typeof Ionicons.glyphMap;
+    readonly icon?: IconName;
   }[];
   onChange: (value: T) => void;
   small?: boolean;
@@ -316,7 +315,7 @@ export function Segmented<T extends string>({
             ]}
           >
             {option.icon ? (
-              <Ionicons
+              <Icon
                 name={option.icon}
                 size={small ? 14 : 16}
                 color={selected ? (lit ?? theme.primary) : theme.mutedForeground}
