@@ -146,7 +146,7 @@ it('lifts a fill quantity off the front of its note', () => {
   expect(fillQuantity('FUEL', null)).toEqual({ quantity: null, rest: '' });
 });
 
-describe('parseDone: a trip\'s ends', () => {
+describe("parseDone: a trip's ends", () => {
   const ends = (line: string, trip = false) => {
     const parsed = parseDone(line, { trip });
     return { from: parsed.from, to: parsed.to, title: parsed.title };
