@@ -9,7 +9,7 @@
  * runner, and the two are matched by name in one place.
  */
 
-import { EVENT_TYPES, TRIP_PURPOSES, VEHICLE_TYPES } from '@vehicle-os/domain';
+import { LOGGABLE_EVENT_TYPES, TRIP_PURPOSES, VEHICLE_TYPES } from '@vehicle-os/domain';
 import type { AiAbility, AiAction } from '@vehicle-os/contracts';
 
 export const AI_TOOLS = [
@@ -112,7 +112,7 @@ const vehicleFields = {
   odometer_unit: unit,
 };
 const entryFields = {
-  kind: { type: 'string', enum: [...EVENT_TYPES] },
+  kind: { type: 'string', enum: [...LOGGABLE_EVENT_TYPES] },
   title: { type: 'string', description: 'Short, e.g. "Oil change". Leave out for a trip.' },
   date: day,
   amount,

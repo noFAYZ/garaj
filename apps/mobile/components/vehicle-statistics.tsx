@@ -60,15 +60,7 @@ import { Button, Skeleton } from '@/lib/ui';
 import { showUpgrade } from '@/lib/upgrade';
 import { api } from '@/lib/api';
 import { Eyebrow, Glyph, Segmented, Icon } from '@/lib/instrument';
-import {
-  Gauge,
-  Odometer,
-  PressableScale,
-  Rise,
-  spring,
-  useIgnition,
-  useReduceMotion,
-} from '@/lib/motion';
+import { Gauge, PressableScale, Rise, spring, useIgnition, useReduceMotion } from '@/lib/motion';
 import { figure, radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import {
   pad,
@@ -1126,7 +1118,10 @@ function Distance({
         scaleTo={0.97}
         style={styles.odometer}
       >
-        <Odometer value={odometer} size={20} />
+        {/* The reading in plain figures (user, 2026-12-02: no drums). */}
+        <Text style={[figure, styles.odometerValue, { color: theme.foreground }]}>
+          {odometer === null ? '—' : odometer.toLocaleString()}
+        </Text>
         <Text style={[figure, styles.odometerUnit, { color: theme.mutedForeground }]}>{unit}</Text>
         {onLog ? (
           <View style={[styles.round, { marginLeft: 'auto', backgroundColor: theme.muted }]}>
@@ -1615,7 +1610,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   penaltyFigure: { fontSize: 11, lineHeight: 14, fontWeight: '700' },
-  odometer: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  odometer: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  odometerValue: { fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.6 },
   odometerUnit: { fontSize: 10, fontWeight: '600', letterSpacing: 1.2 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 28 },
   entryDate: { width: 48, fontSize: 10, fontWeight: '600', letterSpacing: 0.4 },

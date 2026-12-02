@@ -15,7 +15,7 @@ import {
   type Ref,
 } from 'react';
 import {
-  EVENT_TYPES,
+  LOGGABLE_EVENT_TYPES,
   TRIP_PURPOSES,
   isKnownCurrency,
   minorUnitExponent,
@@ -240,8 +240,8 @@ function DoneForm({
    * while the dialog is open must not reshuffle the chips under the pointer.
    */
   const [ranked, setRanked] = useState<EventType[] | null>(null);
-  if (ranked === null && logged) setRanked(rankKinds(EVENT_TYPES, logged));
-  const kinds = ranked ?? rankKinds(EVENT_TYPES, []);
+  if (ranked === null && logged) setRanked(rankKinds(LOGGABLE_EVENT_TYPES, logged));
+  const kinds = ranked ?? rankKinds(LOGGABLE_EVENT_TYPES, []);
   const composer = useRef<HTMLInputElement>(null);
   const parsed = useMemo(() => parseDone(line, { lastReading }), [line, lastReading]);
 

@@ -200,4 +200,5 @@ const LABELS: Readonly<Record<Entitlement, string>> = Object.freeze({
   'income.track': 'Recording income',
   'mileage.report': 'The mileage report',
   'driver.assign': 'Assigning a driver',
+  'ai.assistant': 'GarajjAI',
 });

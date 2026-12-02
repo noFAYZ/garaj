@@ -13,10 +13,18 @@ import {
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import { Stack, useRouter, type ErrorBoundaryProps } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  Stack,
+  ThemeProvider,
+  useRouter,
+  type ErrorBoundaryProps,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import * as SystemUI from 'expo-system-ui';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import { ApiError, planWall } from '@vehicle-os/api-client';
 import { notificationsQuery } from '@vehicle-os/api-client/react';
@@ -213,6 +221,30 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 export default function RootLayout() {
   const theme = useTheme();
+  /*
+   * The navigator in the app's colours. Without it the stack falls back to its light default, and
+   * what a transition uncovers (behind a screen sliding back) flashes white in dark mode.
+   */
+  const navTheme = useMemo(() => {
+    const base = theme.dark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      dark: theme.dark,
+      colors: {
+        ...base.colors,
+        primary: theme.primary,
+        background: theme.background,
+        card: theme.background,
+        text: theme.foreground,
+        border: theme.border,
+        notification: theme.destructive,
+      },
+    };
+  }, [theme]);
+  // The window under everything in the page colour too: app.json's is white, for light mode.
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(theme.background).catch(() => undefined);
+  }, [theme.background]);
   const fontsLoaded = useAppFonts();
   const { loading, token } = useSession();
   const signedIn = Boolean(token);
@@ -267,125 +299,127 @@ export default function RootLayout() {
            * The launch screen covers the wait.
            */}
           {loading ? null : (
-            <AuthGate>
-              <Stack
-                /*
-                 * Every screen on the app's grained copper backdrop. Each keeps an opaque layer of its
-                 * own (the page colour under the gradient), so a screen pushed over another never shows
-                 * the one beneath through it.
-                 *
-                 * The header is drawn here, on that backdrop, rather than in the navigator's slot: the
-                 * slot sits above this layer on the plain page colour, a white band over the gradient
-                 * (user asked it gone). The app's header, not the platform's: back in a round key, the
-                 * title large beside it, actions round at the side — Settings' own. Fixed above the
-                 * screen, so content scrolls under an edge, not beneath a floating bar.
-                 */
-                screenLayout={({ children, options }) =>
-                  // A dialog route draws its own scrim and card over the screen under it.
-                  options.presentation === 'transparentModal' ? (
-                    children
-                  ) : (
-                    <View style={{ flex: 1, backgroundColor: theme.background }}>
-                      <Backdrop />
-                      {options.headerShown === false ? null : <StackHeader options={options} />}
-                      {children}
-                    </View>
-                  )
-                }
-                screenOptions={{
-                  // The navigator draws no header of its own: `screenLayout` above draws the app's.
-                  header: () => null,
-                  headerTransparent: false,
-                  // A push slides with the platform's own curve; the content inside does the rest.
-                  animation: 'ios_from_right',
-                  contentStyle: { backgroundColor: theme.background },
+            <ThemeProvider value={navTheme}>
+              <AuthGate>
+                <Stack
                   /*
-                   * A screen under another stops re-rendering until it is back on top: the garage
-                   * behind a vehicle, the vehicle behind an entry. Its state is kept; a query that
-                   * changed meanwhile draws once, as it returns.
+                   * Every screen on the app's grained copper backdrop. Each keeps an opaque layer of its
+                   * own (the page colour under the gradient), so a screen pushed over another never shows
+                   * the one beneath through it.
+                   *
+                   * The header is drawn here, on that backdrop, rather than in the navigator's slot: the
+                   * slot sits above this layer on the plain page colour, a white band over the gradient
+                   * (user asked it gone). The app's header, not the platform's: back in a round key, the
+                   * title large beside it, actions round at the side — Settings' own. Fixed above the
+                   * screen, so content scrolls under an edge, not beneath a floating bar.
                    */
-                  freezeOnBlur: true,
-                }}
-              >
-                {/*
-                 * The session decides which screens exist at all. Signed out, the garage and everything
-                 * under it are not in the stack — nothing mounts, nothing fetches, and a link into it
-                 * lands on sign-in; signed in, sign-in is not there to go back to. A session that ends
-                 * (signed out, or refused by the server) moves the person the moment it changes.
-                 */}
-                <Stack.Protected guard={!signedIn}>
-                  <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-                </Stack.Protected>
-                <Stack.Protected guard={signedIn}>
-                  <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                  screenLayout={({ children, options }) =>
+                    // A dialog route draws its own scrim and card over the screen under it.
+                    options.presentation === 'transparentModal' ? (
+                      children
+                    ) : (
+                      <View style={{ flex: 1, backgroundColor: theme.background }}>
+                        <Backdrop />
+                        {options.headerShown === false ? null : <StackHeader options={options} />}
+                        {children}
+                      </View>
+                    )
+                  }
+                  screenOptions={{
+                    // The navigator draws no header of its own: `screenLayout` above draws the app's.
+                    header: () => null,
+                    headerTransparent: false,
+                    // A push slides with the platform's own curve; the content inside does the rest.
+                    animation: 'ios_from_right',
+                    contentStyle: { backgroundColor: theme.background },
+                    /*
+                     * A screen under another stops re-rendering until it is back on top: the garage
+                     * behind a vehicle, the vehicle behind an entry. Its state is kept; a query that
+                     * changed meanwhile draws once, as it returns.
+                     */
+                    freezeOnBlur: true,
+                  }}
+                >
                   {/*
-                   * The first-run garage setup: over everything, full screen, and not swiped away — it
-                   * closes from its own key, or by finishing.
+                   * The session decides which screens exist at all. Signed out, the garage and everything
+                   * under it are not in the stack — nothing mounts, nothing fetches, and a link into it
+                   * lands on sign-in; signed in, sign-in is not there to go back to. A session that ends
+                   * (signed out, or refused by the server) moves the person the moment it changes.
                    */}
-                  <Stack.Screen
-                    name="onboarding"
-                    options={{
-                      headerShown: false,
-                      presentation: 'fullScreenModal',
-                      animation: 'fade_from_bottom',
-                      gestureEnabled: false,
-                    }}
-                  />
-                  <Stack.Screen name="vehicle/[id]" options={{ title: 'Vehicle' }} />
-                  <Stack.Screen name="garage/[id]" options={{ title: 'Garage' }} />
-                  <Stack.Screen name="vehicle/edit" options={{ title: 'Edit details' }} />
-                  {/* Dialogs over the screen they came from (lib/dialog-screen). */}
-                  <Stack.Screen name="add/vehicle" options={DIALOG} />
-                  <Stack.Screen name="add/garage" options={DIALOG} />
-                  <Stack.Screen name="add/document" options={{ title: 'Add a document' }} />
-                  <Stack.Screen name="add/photo" options={{ title: 'Add a photo' }} />
-                  <Stack.Screen name="add/part" options={{ headerShown: false }} />
-                  <Stack.Screen name="event/[id]" options={{ title: 'Entry' }} />
-                  <Stack.Screen name="document/[id]" options={{ title: 'Document' }} />
-                  <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
-                  {/* A trip recorded live: the map full screen, not swiped away mid-drive. */}
-                  <Stack.Screen
-                    name="trip"
-                    options={{
-                      headerShown: false,
-                      presentation: 'fullScreenModal',
-                      animation: 'fade',
-                      gestureEnabled: false,
-                    }}
-                  />
-                  {/* The branches of You: the root is a map, each control one level down. */}
-                  <Stack.Screen name="settings/account" options={{ title: 'Account' }} />
-                  <Stack.Screen name="settings/plan" options={{ title: 'Plan' }} />
-                  <Stack.Screen name="settings/currency" options={{ headerShown: false }} />
-                  <Stack.Screen name="settings/timezone" options={{ headerShown: false }} />
-                  <Stack.Screen name="settings/fuel" options={{ headerShown: false }} />
-                  <Stack.Screen name="settings/device" options={{ title: 'This phone' }} />
-                  <Stack.Screen name="settings/data" options={{ title: 'Data & garages' }} />
-                  {/*
-                   * A modal, so it rises over the screen that hit the wall and closing it returns there —
-                   * the add form, the vehicle, the tab — rather than to wherever settings sat.
-                   */}
-                  <Stack.Screen
-                    name="upgrade"
-                    options={{
-                      headerShown: false,
-                      presentation: 'modal',
-                      animation: 'slide_from_bottom',
-                    }}
-                  />
-                  {/* Moving to a smaller plan: the diff, over the plan screen that asked for it. */}
-                  <Stack.Screen
-                    name="plan-change"
-                    options={{
-                      headerShown: false,
-                      presentation: 'modal',
-                      animation: 'slide_from_bottom',
-                    }}
-                  />
-                </Stack.Protected>
-                <Stack.Screen name="+not-found" options={{ title: 'Not found' }} />
-              </Stack>
-            </AuthGate>
+                  <Stack.Protected guard={!signedIn}>
+                    <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+                  </Stack.Protected>
+                  <Stack.Protected guard={signedIn}>
+                    <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                    {/*
+                     * The first-run garage setup: over everything, full screen, and not swiped away — it
+                     * closes from its own key, or by finishing.
+                     */}
+                    <Stack.Screen
+                      name="onboarding"
+                      options={{
+                        headerShown: false,
+                        presentation: 'fullScreenModal',
+                        animation: 'fade_from_bottom',
+                        gestureEnabled: false,
+                      }}
+                    />
+                    <Stack.Screen name="vehicle/[id]" options={{ title: 'Vehicle' }} />
+                    <Stack.Screen name="garage/[id]" options={{ title: 'Garage' }} />
+                    <Stack.Screen name="vehicle/edit" options={{ title: 'Edit details' }} />
+                    {/* Dialogs over the screen they came from (lib/dialog-screen). */}
+                    <Stack.Screen name="add/vehicle" options={DIALOG} />
+                    <Stack.Screen name="add/garage" options={DIALOG} />
+                    <Stack.Screen name="add/part" options={DIALOG} />
+                    <Stack.Screen name="add/document" options={{ title: 'Add a document' }} />
+                    <Stack.Screen name="add/photo" options={{ title: 'Add a photo' }} />
+                    <Stack.Screen name="event/[id]" options={{ title: 'Entry' }} />
+                    <Stack.Screen name="document/[id]" options={{ title: 'Document' }} />
+                    <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+                    {/* A trip recorded live: the map full screen, not swiped away mid-drive. */}
+                    <Stack.Screen
+                      name="trip"
+                      options={{
+                        headerShown: false,
+                        presentation: 'fullScreenModal',
+                        animation: 'fade',
+                        gestureEnabled: false,
+                      }}
+                    />
+                    {/* The branches of You: the root is a map, each control one level down. */}
+                    <Stack.Screen name="settings/account" options={{ title: 'Account' }} />
+                    <Stack.Screen name="settings/plan" options={{ title: 'Plan' }} />
+                    <Stack.Screen name="settings/currency" options={{ headerShown: false }} />
+                    <Stack.Screen name="settings/timezone" options={{ headerShown: false }} />
+                    <Stack.Screen name="settings/fuel" options={{ headerShown: false }} />
+                    <Stack.Screen name="settings/device" options={{ title: 'This phone' }} />
+                    <Stack.Screen name="settings/data" options={{ title: 'Data & garages' }} />
+                    {/*
+                     * A modal, so it rises over the screen that hit the wall and closing it returns there —
+                     * the add form, the vehicle, the tab — rather than to wherever settings sat.
+                     */}
+                    <Stack.Screen
+                      name="upgrade"
+                      options={{
+                        headerShown: false,
+                        presentation: 'modal',
+                        animation: 'slide_from_bottom',
+                      }}
+                    />
+                    {/* Moving to a smaller plan: the diff, over the plan screen that asked for it. */}
+                    <Stack.Screen
+                      name="plan-change"
+                      options={{
+                        headerShown: false,
+                        presentation: 'modal',
+                        animation: 'slide_from_bottom',
+                      }}
+                    />
+                  </Stack.Protected>
+                  <Stack.Screen name="+not-found" options={{ title: 'Not found' }} />
+                </Stack>
+              </AuthGate>
+            </ThemeProvider>
           )}
           {/* The app's own pop-up, over every screen. */}
           <DialogHost />

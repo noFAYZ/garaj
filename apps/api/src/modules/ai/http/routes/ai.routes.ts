@@ -155,6 +155,8 @@ export const aiRoutes: FastifyPluginAsyncTypebox = async (fastify) => {
     },
     async (request) => {
       const actor = await fastify.requireAuth(request);
+      // The chat is a paid feature (user, 2026-12-02); reading a receipt or a VIN stays free.
+      await fastify.requireOwnEntitlement(request, 'ai.assistant');
       const chosen = request.body.model;
       if (chosen && !modelChoices().includes(chosen)) {
         throw new ValidationError('That model is not offered here.', {

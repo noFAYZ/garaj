@@ -37,15 +37,17 @@ import { GarajjMark } from '@/components/garajj-mark';
 import { shapeAnswer, sourcesOf, type Row } from '@/lib/answer';
 import { api } from '@/lib/api';
 import { dialog } from '@/lib/dialog';
-import { eventEmoji } from '@/lib/emoji';
+import { KindGlyph } from '@/lib/kind-art';
 import { pickFile, pickPhoto, pickPhotos, readBase64, type PickedFile } from '@/lib/file-picker';
 import { DATE_LOCALE, formatMoney, humanise, toMinorUnits } from '@/lib/format';
 import { DuoTick, Glyph, Icon, type IconName } from '@/lib/instrument';
 import { ease, PressableScale, useReduceMotion } from '@/lib/motion';
 import { Dropdown, type Anchor } from '@/lib/pickers';
+import { PlanBadge } from '@/lib/plan-kit';
 import { applyProposal, needs } from '@/lib/proposals';
 import { figure, radius, rimmed, spacing, typeScale, useTheme, type Theme } from '@/lib/theme';
 import { Button } from '@/lib/ui';
+import { showUpgrade, usePlan } from '@/lib/upgrade';
 import { useUnitsFor } from '@/lib/vehicle-units';
 
 type Answered = {
@@ -84,9 +86,12 @@ const STARTERS: readonly {
   tint: Tint;
   send?: string;
   fill?: string;
+  /** A kind whose drawing stands in for the emoji. */
+  kind?: EventType;
 }[] = [
   {
     emoji: '💸',
+    kind: 'EXPENSE',
     title: 'This month’s spend',
     hint: 'Totals by vehicle',
     tint: 'primary',
@@ -94,6 +99,7 @@ const STARTERS: readonly {
   },
   {
     emoji: '🧰',
+    kind: 'MAINTENANCE',
     title: 'What’s due?',
     hint: 'Services and papers',
     tint: 'warning',
@@ -101,6 +107,7 @@ const STARTERS: readonly {
   },
   {
     emoji: '⛽',
+    kind: 'FUEL',
     title: 'Log a fill-up',
     hint: 'Litres, cost, odometer',
     tint: 'info',
@@ -156,6 +163,8 @@ export function useCoDriver(on: boolean): { field?: ReactNode; panel: ReactNode;
   // One line at a time, locked by a ref: Enter can fire twice before the next render.
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
+  // GarajjAI is a paid feature (user, 2026-12-02): on Free the bar is the way to the plans.
+  const wall = usePlan().featureWall('ai.assistant', 'GarajjAI');
 
   // The chat grows up out of the dock and sinks back into it, briefly, on the JS driver (layout).
   const expand = () => {
@@ -295,7 +304,11 @@ export function useCoDriver(on: boolean): { field?: ReactNode; panel: ReactNode;
         ref={input}
         value={line}
         onChangeText={setLine}
-        onFocus={expand}
+        onFocus={() => {
+          if (!wall) return expand();
+          input.current?.blur();
+          showUpgrade(wall);
+        }}
         placeholder={
           files.length
             ? 'Add a note, or send'
@@ -331,6 +344,10 @@ export function useCoDriver(on: boolean): { field?: ReactNode; panel: ReactNode;
             />
           )}
         </PressableScale>
+      ) : wall ? (
+        <View style={styles.lock}>
+          <PlanBadge tier="PLUS" />
+        </View>
       ) : null}
     </View>
   );
@@ -574,8 +591,17 @@ function Welcome({
             style={[styles.tile, { backgroundColor: theme[SOFT[starter.tint]] }]}
           >
             <View style={styles.tileTop}>
-              <View style={[styles.tileArt, { backgroundColor: theme.cardRaised }]}>
-                <Glyph size={19}>{starter.emoji}</Glyph>
+              <View
+                style={[
+                  styles.tileArt,
+                  { backgroundColor: starter.kind ? undefined : theme.cardRaised },
+                ]}
+              >
+                {starter.kind ? (
+                  <KindGlyph type={starter.kind} size={36} />
+                ) : (
+                  <Glyph size={19}>{starter.emoji}</Glyph>
+                )}
               </View>
               <View style={[styles.tileGo, { backgroundColor: theme.cardRaised }]}>
                 <Icon
@@ -845,7 +871,8 @@ function Ticket({ proposal }: { proposal: AiProposal }) {
   const [draft, setDraft] = useState('');
   const kind = ACTION[proposal.action];
   const entryKind = said('kind') as EventType | undefined;
-  const art = kind.emoji ?? (entryKind ? eventEmoji(entryKind) : '📝');
+  // A log wears its kind's drawing; any other change its own emoji.
+  const art = kind.emoji ?? (entryKind ? null : '📝');
   const money = garage?.defaultCurrency ?? currency;
   // What approving writes: the line's fields — a log's day is today unless it said — and what
   // was added here.
@@ -973,11 +1000,13 @@ function Ticket({ proposal }: { proposal: AiProposal }) {
   return (
     <View style={[styles.ticket, { backgroundColor: theme.cardRaised, borderColor: tint }]}>
       <View style={styles.ticketHead}>
-        <View style={[styles.art, { backgroundColor: tint }]}>
+        <View style={[styles.art, { backgroundColor: art || kind.removes ? tint : undefined }]}>
           {kind.removes ? (
             <Icon name="trash-outline" size={17} color={ink} />
-          ) : (
+          ) : art ? (
             <Glyph size={19}>{art}</Glyph>
+          ) : (
+            <KindGlyph type={entryKind!} size={34} />
           )}
         </View>
         <View style={styles.grow}>
@@ -1379,6 +1408,7 @@ const FILLET = 10;
 const styles = StyleSheet.create({
   avatar: { alignItems: 'center', justifyContent: 'center' },
   // The buttons keep to the foot as the line grows over them.
+  lock: { height: 36, justifyContent: 'center', paddingRight: 4 },
   field: {
     flex: 1,
     minHeight: FIELD,

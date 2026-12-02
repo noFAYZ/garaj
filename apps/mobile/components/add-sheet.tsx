@@ -16,11 +16,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DueItem } from '@vehicle-os/contracts';
+import type { EventType } from '@vehicle-os/domain';
 import { dashboardQuery } from '@vehicle-os/api-client/react';
-import { readDue } from '@/components/activity-feed';
+import { DueRing, readDue } from '@/components/activity-feed';
 import {
   AddActivity,
-  DueRing,
   QUICK_ACTIONS,
   type ActivityMode,
   type QuickAction,
@@ -35,11 +35,14 @@ import { Glyph, Icon } from '@/lib/instrument';
 import { ease, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { lift, radius, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
 import { DialogHost } from '@/lib/dialog';
+import { KindGlyph } from '@/lib/kind-art';
 
 /** A way in, as a tile: the web's own artwork, its name, and a few words on what it asks. */
 interface Tile {
   readonly key: string;
   readonly emoji: string;
+  /** A kind whose drawing stands in for the emoji. */
+  readonly kind?: EventType;
   readonly label: string;
   readonly hint: string;
   readonly onPress: () => void;
@@ -278,6 +281,7 @@ export function AddSheet({
     ...QUICK_ACTIONS.map((action) => ({
       key: action.kind,
       emoji: action.emoji,
+      kind: action.art,
       label: action.label,
       hint: action.hint,
       onPress: () => open('done', action.kind),
@@ -643,8 +647,17 @@ function Tiles({ tiles, columns }: { tiles: readonly Tile[]; columns: 2 | 3 }) {
             scaleTo={0.95}
             style={[styles.tile, { backgroundColor: theme.muted }]}
           >
-            <View style={[styles.tileArt, { backgroundColor: theme.cardRaised }]}>
-              <Glyph size={22}>{tile.emoji}</Glyph>
+            <View
+              style={[
+                styles.tileArt,
+                { backgroundColor: tile.kind ? undefined : theme.cardRaised },
+              ]}
+            >
+              {tile.kind ? (
+                <KindGlyph type={tile.kind} size={38} />
+              ) : (
+                <Glyph size={22}>{tile.emoji}</Glyph>
+              )}
             </View>
             <Text numberOfLines={1} style={[styles.tileLabel, { color: theme.foreground }]}>
               {tile.label}

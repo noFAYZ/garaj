@@ -1,7 +1,6 @@
 import * as Device from 'expo-device';
 import { useFocusEffect } from 'expo-router';
 import {
-  Fragment,
   forwardRef,
   useCallback,
   useEffect,
@@ -26,17 +25,8 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import Svg, {
-  Circle,
-  Defs,
-  Line,
-  LinearGradient,
-  Path,
-  Rect,
-  Stop,
-  Text as SvgText,
-} from 'react-native-svg';
-import { figure, useTheme } from './theme';
+import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
+import { useTheme } from './theme';
 
 /**
  * Motion, on the web's clock.
@@ -292,156 +282,6 @@ export function CountUp({
 }
 
 /**
- * The web's odometer: a drum per digit, leading zeros and all, showing the reading at once (no
- * roll: user, 2026-12-01). Leading zeros
- * and the thousands commas are quieter than the digits that count. `null` is a reading nobody has
- * taken: dashes, not zeros, because zero is a reading.
- *
- * Each drum is a window onto a column of 0–9 set to its digit; the shading top and
- * bottom (the web's inset `--drum-edge`) is one gradient over the whole row.
- */
-export function Odometer({
-  value,
-  digits = 6,
-  size = 26,
-  drums = true,
-  style,
-}: {
-  value: number | null;
-  digits?: number;
-  /** The digits' font size; the drums are sized from it. */
-  size?: number;
-  /** The web's `odo-drums`: each digit in its own drum. Off for a bare rolling figure. */
-  drums?: boolean;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const theme = useTheme();
-  const line = Math.round(size * 1.3);
-  if (value === null) {
-    return (
-      <Text style={[figure, { fontSize: size, lineHeight: line, color: theme.mutedForeground }]}>
-        ———
-      </Text>
-    );
-  }
-  const text = String(Math.max(0, Math.round(value))).padStart(digits, '0');
-  const firstSignificant = [...text].findIndex((digit) => digit !== '0');
-
-  return (
-    <View
-      accessible
-      accessibilityRole="text"
-      accessibilityLabel={Math.round(value).toLocaleString()}
-      style={[styles.odometer, style]}
-    >
-      {[...text].map((digit, index) => (
-        <Fragment key={index}>
-          {/* Thousands separators counted from the right, so seven digits still group correctly. */}
-          {index > 0 && (text.length - index) % 3 === 0 ? (
-            <Text
-              style={[
-                figure,
-                {
-                  fontSize: size * 0.8,
-                  lineHeight: line,
-                  color: theme.mutedForeground,
-                  marginHorizontal: drums ? -1 : 0,
-                },
-              ]}
-            >
-              ,
-            </Text>
-          ) : null}
-          <Drum
-            digit={Number(digit)}
-            size={size}
-            line={line}
-            drum={drums}
-            quiet={firstSignificant === -1 || index < firstSignificant}
-          />
-        </Fragment>
-      ))}
-      {drums ? (
-        // The drums' rounding: light falls off toward the top and bottom of each window.
-        <Svg
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Defs>
-            <LinearGradient id="drum" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={theme.background} stopOpacity={0.85} />
-              <Stop offset="0.3" stopColor={theme.background} stopOpacity={0} />
-              <Stop offset="0.7" stopColor={theme.background} stopOpacity={0} />
-              <Stop offset="1" stopColor={theme.background} stopOpacity={0.85} />
-            </LinearGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#drum)" />
-        </Svg>
-      ) : null}
-    </View>
-  );
-}
-
-function Drum({
-  digit,
-  size,
-  line,
-  drum,
-  quiet,
-}: {
-  digit: number;
-  size: number;
-  line: number;
-  drum: boolean;
-  quiet: boolean;
-}) {
-  const theme = useTheme();
-
-  return (
-    <View
-      style={[
-        { height: line, overflow: 'hidden' },
-        drum
-          ? {
-              paddingHorizontal: Math.round(size * 0.12),
-              marginHorizontal: Math.max(1, Math.round(size * 0.04)),
-              borderRadius: Math.round(size * 0.22),
-              backgroundColor: theme.cardRaised,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme.border,
-            }
-          : null,
-      ]}
-    >
-      <View style={{ transform: [{ translateY: -digit * line }] }}>
-        {Array.from({ length: 10 }, (_, n) => (
-          <Text
-            key={n}
-            style={[
-              figure,
-              {
-                fontSize: size,
-                lineHeight: line,
-                height: line,
-                fontWeight: '600',
-                // Android pads a line for accents; in a drum that offsets every digit.
-                includeFontPadding: false,
-                textAlignVertical: 'center',
-                color: quiet ? theme.mutedForeground : theme.foreground,
-              },
-            ]}
-          >
-            {n}
-          </Text>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/**
  * A ring gauge drawn to `progress` (0–1), no sweep (user, 2026-12-01). The centre is the
  * caller's: a figure, a glyph.
  */
@@ -686,7 +526,6 @@ export function useScrollY() {
 }
 
 const styles = StyleSheet.create({
-  odometer: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
   gaugeReadout: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
 });
 

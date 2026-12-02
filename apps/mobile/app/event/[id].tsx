@@ -1,7 +1,15 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, Share, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { Fragment, useRef } from 'react';
+import {
+  Linking,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Line, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type {
@@ -24,24 +32,30 @@ import { EntryParts } from '@/components/parts-kit';
 import { markOf, PlaceMap, type MapMark } from '@/components/place-map';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { HeaderKey } from '@/components/settings-kit';
-import { fillQuantity, KindBadge, KindDisc, kindHue, splitCents } from '@/components/timeline';
+import {
+  fillQuantity,
+  KindBadge,
+  KindDisc,
+  kindHue,
+  kindWord,
+  splitCents,
+} from '@/components/timeline';
 import { api } from '@/lib/api';
 import { fileParams, pickPhoto } from '@/lib/file-picker';
 import { DATE_LOCALE, formatDistance, formatMoney, humanise } from '@/lib/format';
-import { Segmented, Icon, type IconName } from '@/lib/instrument';
-import { economy, sincePrevious, spendWindow, unitPrice } from '@/lib/ledger';
-import { Odometer, Pop, PressableScale, Rise } from '@/lib/motion';
-import { cardSurface, figure, radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
+import { Icon, type IconName } from '@/lib/instrument';
+import { economy, quantityParts, sincePrevious, spendWindow, unitPrice } from '@/lib/ledger';
+import { Pop, PressableScale, Rise } from '@/lib/motion';
+import { cardSurface, figure, leaf, radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Empty, Skeleton } from '@/lib/ui';
 import { dialog, FAILED } from '@/lib/dialog';
 
 /**
- * One entry, in full — drawn as a receipt is read: what it was and what it cost first, large, then
- * the rest on tabs rather than one long page (user asked). Details: the facts it records, each with
- * its icon, the note, and where it came from. Insights: what only the whole record can say — how
- * far and how long since the last one of its kind, what that fill did per 100, and how this bill
- * sits among the others, as bars that open the entry each one is. Files: what is filed against it.
- * The stack's own header carries the way back, share and delete, as the document screen's does.
+ * One entry, in full, on one page (user, 2026-12-02: no tabs). What it was and what it cost first,
+ * large; then each figure drawn as the thing it is read off: a fill as the pump's face, the odometer
+ * on its drums, the rest as pills; where it happened as a map with the place rising over its foot;
+ * the parts as a rail of cards; the note as a quote; how it compares with the last of its kind; and
+ * what is filed against it. The stack's own header carries the way back, share and delete.
  */
 
 const DISC = 64;
@@ -78,8 +92,6 @@ const NOUN: Partial<Record<EventType, string>> = {
 };
 const noun = (kind: EventType) => NOUN[kind] ?? `${humanise(kind).toLowerCase()} entry`;
 
-type Tab = 'details' | 'insights' | 'files';
-
 /**
  * The row that opened this screen is already on the phone, in one of the logbook's pages: drawn
  * from there at once, then settled by the entry's own fetch — no blank screen between a tap and
@@ -104,7 +116,6 @@ export default function EventScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const scroller = useRef<ScrollViewInstance>(null);
-  const [tab, setTab] = useState<Tab>('details');
 
   const event = useQuery({
     ...eventQuery(api, vehicleId, id),
@@ -129,23 +140,19 @@ export default function EventScreen() {
     (document) => document.eventId === id,
   );
 
-  const kindName = data ? humanise(data.eventType) : '';
+  const kindName = data ? kindWord(data.eventType) : '';
   const titled =
     data !== undefined &&
     data.title.trim() !== '' &&
-    data.title.trim().toLowerCase() !== kindName.toLowerCase();
+    // "Fuel" as a title is the kind's raw name, as untitled as "Fill-up".
+    ![kindName, humanise(data.eventType)].some(
+      (word) => word.toLowerCase() === data.title.trim().toLowerCase(),
+    );
   const title = data ? (titled ? data.title : kindName) : '';
   const hue = kind ? kindHue(kind) : undefined;
   const tint = hue ? theme[hue] : null;
   const delta = data ? (odometerDeltas(logbook.data?.done.data ?? []).get(data.id) ?? null) : null;
   const same = sameKind.data?.done.data ?? [];
-  // Insights only when the record can say something: a last one of its kind, or bills to compare.
-  const insightful =
-    data !== undefined &&
-    Boolean(sincePrevious(data, same) || (data.cost && spendWindow(data, same)));
-  const fileCount = attachedPhotos.length + attachedDocuments.length;
-  // A tab the entry turned to cannot show falls back to its details.
-  const shown: Tab = tab === 'insights' && !insightful ? 'details' : tab;
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.event(vehicleId, id) });
@@ -263,54 +270,24 @@ export default function EventScreen() {
           {data ? (
             // Keyed, so turning to another entry plays its arrival again.
             <View key={data.id} style={styles.content}>
-              <Hero event={data} title={title} glow={tint ?? theme.primary} />
-              <Rise index={3}>
-                <Segmented
-                  small
-                  value={shown}
-                  options={[
-                    { value: 'details', label: 'Details' },
-                    ...(insightful ? [{ value: 'insights' as const, label: 'Insights' }] : []),
-                    {
-                      value: 'files',
-                      label: fileCount > 0 ? `Files · ${fileCount}` : 'Files',
-                      said: `Files, ${fileCount}`,
-                    },
-                  ]}
-                  onChange={setTab}
-                />
-              </Rise>
-              {/* Keyed by the tab too, so each one arrives as the page did. */}
-              <View key={shown} style={styles.content}>
-                {shown === 'details' ? (
-                  <>
-                    <Facts event={data} delta={delta} />
-                    <Whereabouts event={data} />
-                    <Note event={data} tint={tint ?? theme.borderStrong} />
-                    <EntryParts
-                      vehicleId={vehicleId}
-                      eventId={data.id}
-                      index={5}
-                      label={<Label icon="construct-outline">Parts & fluids</Label>}
-                    />
-                    <Record event={data} vehicleName={vehicle.data?.displayName} />
-                  </>
-                ) : shown === 'insights' ? (
-                  <Context
-                    event={data}
-                    sameKind={same}
-                    tint={tint ?? theme.foreground}
-                    onOpen={open}
-                  />
-                ) : (
-                  <Attachments
-                    photos={attachedPhotos}
-                    documents={attachedDocuments}
-                    vehicleId={vehicleId}
-                    onAdd={addPhoto}
-                  />
-                )}
-              </View>
+              <Hero event={data} title={title} titled={titled} glow={tint ?? theme.primary} />
+              <Readout event={data} delta={delta} tint={tint ?? theme.primary} />
+              <Whereabouts event={data} />
+              <EntryParts
+                vehicleId={vehicleId}
+                eventId={data.id}
+                index={5}
+                label={<Label icon="construct-outline">Parts & fluids</Label>}
+              />
+              <Note event={data} tint={tint ?? theme.primary} />
+              <Context event={data} sameKind={same} tint={tint ?? theme.foreground} onOpen={open} />
+              <Attachments
+                photos={attachedPhotos}
+                documents={attachedDocuments}
+                vehicleId={vehicleId}
+                onAdd={addPhoto}
+              />
+              <Record event={data} vehicleName={vehicle.data?.displayName} />
             </View>
           ) : (
             <Placeholder />
@@ -353,7 +330,18 @@ function Halo({ color }: { color: string }) {
  * Logs, grown — the name, the amount in the figures' mono with its cents quieter, then the kind
  * and the day.
  */
-function Hero({ event, title, glow }: { event: VehicleEvent; title: string; glow: string }) {
+function Hero({
+  event,
+  title,
+  titled,
+  glow,
+}: {
+  event: VehicleEvent;
+  title: string;
+  /** Whether the title is the entry's own: one that is only the kind's word needs no badge. */
+  titled: boolean;
+  glow: string;
+}) {
   const theme = useTheme();
   const [whole, cents] = event.cost ? splitCents(event.cost) : ['', ''];
   // Nothing paid: a trip's headline is how far it went.
@@ -394,180 +382,202 @@ function Hero({ event, title, glow }: { event: VehicleEvent; title: string; glow
         ) : null}
       </Rise>
       <Rise index={2} style={styles.heroMeta}>
-        <KindBadge eventType={event.eventType} />
+        {titled ? <KindBadge eventType={event.eventType} /> : null}
         <Icon name="calendar-outline" size={12} color={theme.mutedForeground} />
         <Text style={[figure, styles.heroDate, { color: theme.mutedForeground }]}>{day}</Text>
+        {event.provider ? (
+          <View style={styles.heroPlace}>
+            <Icon name="location-outline" size={12} color={theme.mutedForeground} />
+            <Text
+              numberOfLines={1}
+              style={[styles.heroDate, styles.heroPlaceText, { color: theme.mutedForeground }]}
+            >
+              {event.provider}
+            </Text>
+          </View>
+        ) : null}
       </Rise>
     </View>
   );
 }
 
-type Fact = {
-  key: string;
-  icon: IconName;
-  label: string;
-  /** What a screen reader says for the value. */
-  said: string;
-  value: ReactNode;
-  /** A small signed figure under the value: the odometer since the reading before. */
-  sub?: { text: string; color: string } | null;
-};
-
 /**
- * Everything else the entry records, as a spec sheet: two columns, hairlines between, its icon and
- * a small tracked label over each value — the odometer on its drums, what went in and what a litre
- * of it cost, where, the engine's hours, a trip's purpose and claim. Only what is there is drawn.
+ * The entry's figures, each drawn as the thing it is read off (user, 2026-12-02: "not a generic
+ * grid"): a fill as the pump's face, the odometer on its drums with how far since the reading
+ * before, and the rest (the place, the engine's hours, a trip's purpose and claim) as pills that
+ * wrap. Only what is there is drawn.
  */
-function Facts({ event, delta }: { event: VehicleEvent; delta: number | null }) {
+function Readout({
+  event,
+  delta,
+  tint,
+}: {
+  event: VehicleEvent;
+  delta: number | null;
+  tint: string;
+}) {
   const theme = useTheme();
   const { quantity } = fillQuantity(event.eventType, event.description);
-  const price = unitPrice(event.cost, quantity);
+  const fill = quantityParts(quantity);
   const unit = event.odometerUnit === 'MI' ? 'mi' : 'km';
-  const value = (text: string, mono = true) => (
-    <Text
-      numberOfLines={2}
-      style={[mono ? figure : null, styles.factValue, { color: theme.foreground }]}
-    >
-      {text}
-    </Text>
-  );
-  // Side by side, not nested, like the hero: the cents quieter than the amount.
-  const money = (amount: Parameters<typeof splitCents>[0]) => {
-    const [whole, cents] = splitCents(amount);
-    return (
-      <View style={styles.amount}>
-        <Text style={[figure, styles.factValue, { color: theme.foreground }]}>{whole}</Text>
-        {cents ? (
-          <Text style={[figure, styles.factCents, { color: theme.mutedForeground }]}>{cents}</Text>
-        ) : null}
-      </View>
-    );
-  };
 
-  const facts: Fact[] = [];
-  if (event.odometer !== null) {
-    facts.push({
-      key: 'odometer',
-      icon: 'speedometer-outline',
-      label: 'Odometer',
-      said: formatDistance(event.odometer, event.odometerUnit),
-      value: (
-        <View style={styles.reading}>
-          <Odometer value={event.odometer} size={15} />
-          <Text style={[typeScale.caption, styles.readingUnit, { color: theme.mutedForeground }]}>
-            {unit}
-          </Text>
-        </View>
-      ),
-      sub:
-        delta === null
-          ? null
-          : {
-              text: `${delta > 0 ? '+' : '−'}${formatDistance(Math.abs(delta), event.odometerUnit)}`,
-              color: delta > 0 ? theme.success : theme.destructive,
-            },
-    });
-  }
-  if (event.provider) {
-    facts.push({
-      key: 'where',
-      icon: 'location-outline',
-      label: 'Where',
-      said: event.provider,
-      value: value(event.provider, false),
-    });
-  }
-  if (quantity) {
-    facts.push({
-      key: 'quantity',
-      icon: event.eventType === 'CHARGE' ? 'flash-outline' : 'water-outline',
-      label: event.eventType === 'CHARGE' ? 'Charged' : 'Filled',
-      said: quantity,
-      value: value(quantity),
-    });
-  }
-  if (price) {
-    facts.push({
-      key: 'price',
-      icon: 'pricetag-outline',
-      label: `Per ${price.per}`,
-      said: `${formatMoney(price.price)} per ${price.per}`,
-      value: money(price.price),
-    });
-  }
+  const pills: { icon: IconName; label: string; value: string }[] = [];
   if (event.engineHours !== null) {
-    facts.push({
-      key: 'hours',
+    pills.push({
       icon: 'time-outline',
-      label: 'Engine hours',
-      said: `${event.engineHours.toLocaleString()} hours`,
-      value: value(`${event.engineHours.toLocaleString()} h`),
+      label: 'Engine',
+      value: `${event.engineHours.toLocaleString()} h`,
     });
   }
   if (event.trip) {
-    facts.push({
-      key: 'purpose',
+    pills.push({
       icon: 'briefcase-outline',
       label: 'Purpose',
-      said: humanise(event.trip.purpose),
-      value: value(humanise(event.trip.purpose), false),
+      value: humanise(event.trip.purpose),
     });
     // The hero already says the distance when nothing was paid.
     if (event.cost) {
-      const distance = formatDistance(event.trip.distance, event.odometerUnit);
-      facts.push({
-        key: 'distance',
+      pills.push({
         icon: 'navigate-outline',
         label: 'Distance',
-        said: distance,
-        value: value(distance),
+        value: formatDistance(event.trip.distance, event.odometerUnit),
       });
     }
     if (event.trip.deduction) {
-      facts.push({
-        key: 'deduction',
+      pills.push({
         icon: 'receipt-outline',
         label: 'Deduction',
-        said: formatMoney(event.trip.deduction),
-        value: money(event.trip.deduction),
-        sub: event.trip.rate
-          ? { text: `${formatMoney(event.trip.rate)}/${unit}`, color: theme.mutedForeground }
-          : null,
+        value: event.trip.rate
+          ? `${formatMoney(event.trip.deduction)} · ${formatMoney(event.trip.rate)}/${unit}`
+          : formatMoney(event.trip.deduction),
       });
     }
   }
-  if (facts.length === 0) return null;
+  if (!fill && event.odometer === null && pills.length === 0) return null;
 
   return (
-    <Rise index={4} style={[styles.card, cardSurface(theme)]}>
-      <View style={styles.grid}>
-        {facts.map((fact, place) => {
-          // An odd one out takes the whole last row.
-          const wide = facts.length % 2 === 1 && place === facts.length - 1;
-          return (
+    <Rise index={3} style={styles.readout}>
+      {fill || event.odometer !== null ? (
+        <View style={styles.tiles}>
+          {fill ? <Pump event={event} quantity={quantity} fill={fill} tint={tint} /> : null}
+          {event.odometer !== null ? (
+            <Reading odometer={event.odometer} unit={event.odometerUnit} delta={delta} />
+          ) : null}
+        </View>
+      ) : null}
+      {pills.length > 0 ? (
+        <View style={styles.pills}>
+          {pills.map((pill) => (
             <View
-              key={fact.key}
+              key={pill.label}
               accessible
-              accessibilityLabel={`${fact.label}, ${fact.said}${
-                fact.sub ? `, ${fact.sub.text}` : ''
-              }`}
-              style={[
-                styles.cell,
-                { width: wide ? '100%' : '50%', borderColor: theme.border },
-                place % 2 === 1 ? styles.cellRight : null,
-                place >= 2 ? styles.cellBelow : null,
-              ]}
+              accessibilityLabel={`${pill.label}, ${pill.value}`}
+              style={[styles.pill, { backgroundColor: theme.dark ? theme.card : theme.muted }]}
             >
-              <Label icon={fact.icon}>{fact.label}</Label>
-              {fact.value}
-              {fact.sub ? (
-                <Text style={[figure, styles.sub, { color: fact.sub.color }]}>{fact.sub.text}</Text>
-              ) : null}
+              <Icon name={pill.icon} size={14} color={theme.mutedForeground} />
+              <Text style={[styles.pillLabel, { color: theme.mutedForeground }]}>{pill.label}</Text>
+              <Text numberOfLines={1} style={[styles.pillValue, { color: theme.foreground }]}>
+                {pill.value}
+              </Text>
             </View>
-          );
-        })}
-      </View>
+          ))}
+        </View>
+      ) : null}
     </Rise>
+  );
+}
+
+/**
+ * A fill as the pump's face reads it: how much went in and what a unit of it cost, side by side in
+ * big figures on the kind's wash, a times sign between them. The hero above is what they come to.
+ */
+/**
+ * A fill as a tile on the kind's wash: how much went in, large, and what a unit of it cost under it.
+ */
+function Pump({
+  event,
+  quantity,
+  fill,
+  tint,
+}: {
+  event: VehicleEvent;
+  quantity: string | null;
+  fill: { amount: number; unit: string };
+  tint: string;
+}) {
+  const theme = useTheme();
+  const price = unitPrice(event.cost, quantity);
+  const charge = event.eventType === 'CHARGE';
+  const amount = new Intl.NumberFormat(DATE_LOCALE, { maximumFractionDigits: 2 }).format(
+    fill.amount,
+  );
+  return (
+    <View
+      accessible
+      accessibilityLabel={[
+        `${charge ? 'Charged' : 'Filled'} ${amount} ${fill.unit}`,
+        price ? `at ${formatMoney(price.price)} per ${price.per}` : null,
+      ]
+        .filter(Boolean)
+        .join(', ')}
+      style={[styles.tile, { backgroundColor: `${tint}14` }]}
+    >
+      <Text style={[styles.tileLabel, { color: tint }]}>{charge ? 'CHARGED' : 'FILLED'}</Text>
+      <View style={styles.tileLine}>
+        <Text numberOfLines={1} style={[figure, styles.tileFigure, { color: theme.foreground }]}>
+          {amount}
+        </Text>
+        <Text style={[styles.tileUnit, { color: theme.mutedForeground }]}>{fill.unit}</Text>
+      </View>
+      {price ? (
+        <Text numberOfLines={1} style={[figure, styles.tileFoot, { color: theme.mutedForeground }]}>
+          {formatMoney(price.price)} / {price.per}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** The odometer as a tile: the reading, large, and how far it moved since the one before. */
+function Reading({
+  odometer,
+  unit,
+  delta,
+}: {
+  odometer: number;
+  unit: VehicleEvent['odometerUnit'];
+  delta: number | null;
+}) {
+  const theme = useTheme();
+  const up = delta !== null && delta > 0;
+  const color = up ? theme.success : theme.destructive;
+  const moved = delta === null ? null : formatDistance(Math.abs(delta), unit);
+  return (
+    <View
+      accessible
+      accessibilityLabel={`Odometer, ${formatDistance(odometer, unit)}${
+        moved ? `, ${up ? 'up' : 'down'} ${moved} since the reading before` : ''
+      }`}
+      style={[styles.tile, cardSurface(theme)]}
+    >
+      <Text style={[styles.tileLabel, { color: theme.mutedForeground }]}>ODOMETER</Text>
+      <View style={styles.tileLine}>
+        <Text numberOfLines={1} style={[figure, styles.tileFigure, { color: theme.foreground }]}>
+          {odometer.toLocaleString()}
+        </Text>
+        <Text style={[styles.tileUnit, { color: theme.mutedForeground }]}>
+          {unit === 'MI' ? 'mi' : 'km'}
+        </Text>
+      </View>
+      {moved ? (
+        <View style={styles.tileLine}>
+          <Icon name={up ? 'arrow-up' : 'arrow-down'} size={11} color={color} />
+          <Text numberOfLines={1} style={[figure, styles.tileFoot, { color }]}>
+            {moved} since last
+          </Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -856,26 +866,28 @@ function Bars({
   );
 }
 
-/** The note, on a card of its own: a rule in the kind's colour and the words beside it. */
+/** The note on the kind's wash: a small label, then the words. */
 function Note({ event, tint }: { event: VehicleEvent; tint: string }) {
   const theme = useTheme();
-  // A fill's quantity is a fact above; the note is what is left of it.
+  // A fill's quantity is the pump's above; the note is what is left of it.
   const { rest } = fillQuantity(event.eventType, event.description);
   if (!rest) return null;
   return (
-    <Rise index={5} style={[styles.card, styles.note, cardSurface(theme)]}>
-      <View style={[styles.noteRule, { backgroundColor: tint }]} />
-      <View style={{ flex: 1, gap: 6 }}>
+    <Rise index={6} style={[styles.note, { backgroundColor: `${tint}12` }]}>
+      <View accessible accessibilityLabel={`Note, ${rest}`} style={{ gap: 6 }}>
         <Label icon="reader-outline">Note</Label>
-        <Text style={[typeScale.body, { color: theme.foreground }]}>{rest}</Text>
+        <Text selectable style={[styles.noteText, { color: theme.foreground }]}>
+          {rest}
+        </Text>
       </View>
     </Rise>
   );
 }
 
 /**
- * What is filed against the entry: photographs as a rail with the way to add one at its end, then
- * papers. With nothing filed, one line that asks for the receipt.
+ * What is filed against the entry, under its own heading: photographs as a rail of tall tiles out to
+ * the page's edges with the way to add one at its end, then papers. With nothing filed, one dashed
+ * line that asks for the receipt.
  */
 function Attachments({
   photos,
@@ -890,56 +902,55 @@ function Attachments({
 }) {
   const theme = useTheme();
   const count = photos.length + documents.length;
-
-  if (count === 0) {
-    return (
-      <Rise index={4}>
-        <PressableScale
-          onPress={onAdd}
-          accessibilityRole="button"
-          accessibilityLabel="Attach a receipt or photo"
-          scaleTo={0.98}
-          style={[styles.attach, { borderColor: theme.borderStrong }]}
-        >
-          <Icon name="camera-outline" size={18} color={theme.mutedForeground} />
-          <Text style={[typeScale.label, { flex: 1, color: theme.mutedForeground }]}>
-            Attach a receipt or photo
-          </Text>
-          <Icon name="add" size={18} color={theme.mutedForeground} />
-        </PressableScale>
-      </Rise>
-    );
-  }
-
+  const add = (
+    <PressableScale
+      onPress={onAdd}
+      accessibilityRole="button"
+      accessibilityLabel={count === 0 ? 'Attach a receipt or photo' : 'Add a photo'}
+      scaleTo={0.96}
+      style={[
+        styles.thumb,
+        styles.addThumb,
+        count === 0 ? styles.addWide : null,
+        { borderColor: theme.borderStrong },
+      ]}
+    >
+      <View style={[styles.addDisc, { backgroundColor: theme.muted }]}>
+        <Icon name="camera-outline" size={18} color={theme.foreground} />
+      </View>
+      <Text style={[styles.addText, { color: theme.mutedForeground }]}>
+        {count === 0 ? 'Attach a receipt or photo' : 'Add'}
+      </Text>
+    </PressableScale>
+  );
   return (
-    <Rise index={4} style={{ gap: spacing.md }}>
-      {/* The tab already says how many: the photos as a rail, the way to add one at its end. */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: spacing.sm }}
-      >
-        {photos.map((photo) => (
-          <View key={photo.id} style={[styles.thumb, { backgroundColor: theme.muted }]}>
-            <RemoteImage
-              uri={photo.thumbnailUrl}
-              cacheKey={photoKey(photo, 'thumb')}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              accessibilityIgnoresInvertColors
-            />
-          </View>
-        ))}
-        <PressableScale
-          onPress={onAdd}
-          accessibilityRole="button"
-          accessibilityLabel="Add a photo to this entry"
-          scaleTo={0.95}
-          style={[styles.thumb, styles.addThumb, { borderColor: theme.borderStrong }]}
+    <Rise index={7} style={styles.section}>
+      <Label icon="images-outline">
+        {count > 0 ? `Receipts & photos · ${count}` : 'Receipts & photos'}
+      </Label>
+      {count === 0 ? (
+        add
+      ) : photos.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.rail}
+          contentContainerStyle={styles.railInner}
         >
-          <Icon name="add" size={22} color={theme.mutedForeground} />
-        </PressableScale>
-      </ScrollView>
+          {photos.map((photo) => (
+            <View key={photo.id} style={[styles.thumb, { backgroundColor: theme.muted }]}>
+              <RemoteImage
+                uri={photo.thumbnailUrl}
+                cacheKey={photoKey(photo, 'thumb')}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                accessibilityIgnoresInvertColors
+              />
+            </View>
+          ))}
+          {add}
+        </ScrollView>
+      ) : null}
       {documents.length > 0 ? (
         <View style={[styles.card, cardSurface(theme)]}>
           {documents.map((document, place) => (
@@ -980,45 +991,23 @@ function DocumentLine({ document, vehicleId }: { document: VehicleDocument; vehi
 }
 
 /**
- * Where the entry belongs and came from, as rows: the vehicle, the day it was logged, and who
- * logged it when it was not typed in by hand. Delete is the header's.
+ * Where the entry belongs and came from, as one quiet line at the page's foot: the vehicle, and when
+ * it was logged (by GarajjAI, or imported, when it was not typed in by hand).
  */
 function Record({ event, vehicleName }: { event: VehicleEvent; vehicleName: string | undefined }) {
   const theme = useTheme();
-  const rows: { icon: IconName; label: string; value: string }[] = [
-    ...(vehicleName
-      ? [{ icon: 'car-outline' as const, label: 'Vehicle', value: vehicleName }]
-      : []),
-    {
-      icon: 'create-outline',
-      label: 'Logged',
-      value: SHORT_DATE.format(new Date(event.createdAt)),
-    },
-    ...(/^ai$/i.test(event.source)
-      ? [{ icon: 'sparkles-outline' as const, label: 'Added by', value: 'Assistant' }]
-      : event.source === 'IMPORT'
-        ? [{ icon: 'cloud-download-outline' as const, label: 'Source', value: 'Imported' }]
-        : []),
-  ];
+  const day = SHORT_DATE.format(new Date(event.createdAt));
+  const logged =
+    event.source === 'IMPORT'
+      ? `Imported ${day}`
+      : /^ai$/i.test(event.source)
+        ? `Logged ${day} by GarajjAI`
+        : `Logged ${day}`;
   return (
-    <Rise index={6} style={[styles.card, cardSurface(theme)]}>
-      {rows.map((row, place) => (
-        <Fragment key={row.label}>
-          {place > 0 ? <View style={[styles.rule, { backgroundColor: theme.border }]} /> : null}
-          <View accessible accessibilityLabel={`${row.label}, ${row.value}`} style={styles.line}>
-            <Icon name={row.icon} size={17} color={theme.mutedForeground} />
-            <Text style={[typeScale.label, styles.lineLabel, { color: theme.mutedForeground }]}>
-              {row.label}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={[typeScale.label, styles.lineValue, { color: theme.foreground }]}
-            >
-              {row.value}
-            </Text>
-          </View>
-        </Fragment>
-      ))}
+    <Rise index={8} style={styles.footer}>
+      <Text style={[styles.footerText, { color: theme.mutedForeground }]}>
+        {[vehicleName, logged].filter(Boolean).join(' · ')}
+      </Text>
     </Rise>
   );
 }
@@ -1037,8 +1026,9 @@ function Label({ icon, children }: { icon: IconName; children: string }) {
 }
 
 /**
- * Where it happened: the map (OpenFreeMap through mapcn-rn) with its place, or a trip's ends and
- * the road it took; under it, a trip's From and To.
+ * Where it happened, as a map with the place on it (user, 2026-12-02: "show map creatively"): the
+ * map fills its card edge to edge, and a tag rises over its foot (a trip's From and To with an arrow
+ * between, or the place's name) with a key that opens the spot in the phone's maps.
  */
 function Whereabouts({ event }: { event: VehicleEvent }) {
   const theme = useTheme();
@@ -1051,33 +1041,69 @@ function Whereabouts({ event }: { event: VehicleEvent }) {
     ...(to ? [markOf(to, 'end')] : []),
     ...(!from && !to && event.location ? [markOf(event.location, 'here')] : []),
   ];
-  const drawn = marks.length > 0 || path.length > 1;
-  if (!drawn && !from && !to) return null;
+  if (marks.length === 0 && path.length < 2) return null;
+  const spot = to ?? from ?? event.location ?? null;
+  const go = spot
+    ? () =>
+        void Linking.openURL(
+          `https://www.google.com/maps/search/?api=1&query=${spot.latitude},${spot.longitude}`,
+        ).catch(() => undefined)
+    : null;
   return (
-    <Rise index={4} style={[styles.card, styles.where, cardSurface(theme)]}>
-      {drawn ? <PlaceMap marks={marks} path={path} interactive /> : null}
-      {from || to ? (
-        <View style={styles.legs}>
-          <Leg label="From" name={from?.name} color={theme.primary} />
-          <Leg label="To" name={to?.name} color={theme.foreground} />
-        </View>
-      ) : null}
+    <Rise index={4} style={[styles.mapCard, cardSurface(theme)]}>
+      <PlaceMap marks={marks} path={path} interactive style={styles.map} />
+      <View style={styles.mapTag}>
+        {from || to ? (
+          <>
+            <End label="From" name={from?.name} color={theme.primary} />
+            <Icon name="arrow-forward" size={14} color={theme.mutedForeground} />
+            <End label="To" name={to?.name} color={theme.foreground} />
+          </>
+        ) : (
+          <>
+            <View style={[styles.pinDisc, { backgroundColor: `${theme.primary}1F` }]}>
+              <Icon name="location" size={16} color={theme.primary} />
+            </View>
+            <View style={styles.endText}>
+              <Text style={[styles.legLabel, { color: theme.mutedForeground }]}>
+                {event.provider ? 'At' : 'Pinned'}
+              </Text>
+              <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
+                {event.provider ??
+                  (spot ? `${spot.latitude.toFixed(4)}, ${spot.longitude.toFixed(4)}` : '')}
+              </Text>
+            </View>
+          </>
+        )}
+        {go ? (
+          <PressableScale
+            onPress={go}
+            accessibilityRole="button"
+            accessibilityLabel="Open in maps"
+            hitSlop={6}
+            scaleTo={0.9}
+            style={[styles.mapGo, { backgroundColor: theme.primary }]}
+          >
+            <Icon name="map" size={16} color={theme.primaryForeground} />
+          </PressableScale>
+        ) : null}
+      </View>
     </Rise>
   );
 }
 
-/** One end of a trip: its dot in the map's colour, the label, the place. */
-function Leg({ label, name, color }: { label: string; name: string | undefined; color: string }) {
+/** One end of a trip on the map's tag: its mark in the map's colour, the label, the place. */
+function End({ label, name, color }: { label: string; name: string | undefined; color: string }) {
   const theme = useTheme();
   return (
-    <View style={styles.leg} accessible accessibilityLabel={`${label}: ${name ?? 'not set'}`}>
-      <View style={[styles.legDot, { backgroundColor: color }]} />
-      <View style={{ flex: 1, minWidth: 0 }}>
+    <View style={styles.endText} accessible accessibilityLabel={`${label}: ${name ?? 'not set'}`}>
+      <View style={styles.endHead}>
+        <View style={[styles.endMark, { backgroundColor: color }]} />
         <Text style={[styles.legLabel, { color: theme.mutedForeground }]}>{label}</Text>
-        <Text numberOfLines={2} style={[typeScale.label, { color: theme.foreground }]}>
-          {name ?? '—'}
-        </Text>
       </View>
+      <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
+        {name ?? '-'}
+      </Text>
     </View>
   );
 }
@@ -1121,25 +1147,84 @@ const styles = StyleSheet.create({
   amount: { flexDirection: 'row', alignItems: 'baseline' },
   whole: { fontSize: 36, lineHeight: 44, fontWeight: '600', letterSpacing: -1.2 },
   cents: { fontSize: 20, lineHeight: 26, fontWeight: '600', letterSpacing: -0.4 },
-  heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  heroMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.lg,
+  },
+  heroPlace: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 6 },
+  heroPlaceText: { flexShrink: 1 },
   heroDate: { fontSize: 12, lineHeight: 16, fontWeight: '500', letterSpacing: -0.2 },
   card: leaf('md'),
-  where: { padding: 6, gap: spacing.sm },
-  legs: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: 10, paddingBottom: 8 },
-  leg: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  legDot: { width: 10, height: 10, borderRadius: 5, marginTop: 3 },
+  section: { gap: 10 },
+  readout: { gap: spacing.sm },
+  // Filled and odometer: two tiles in a row, one alone takes the whole row.
+  tiles: { flexDirection: 'row', gap: spacing.sm },
+  tile: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: radius.xl,
+    borderCurve: 'continuous',
+  },
+  tileLabel: { fontSize: 10, lineHeight: 13, fontWeight: '700', letterSpacing: 0.6 },
+  tileLine: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  tileFigure: {
+    flexShrink: 1,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+  },
+  tileUnit: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  tileFoot: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  pill: {
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+  },
+  pillLabel: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  pillValue: { flexShrink: 1, fontSize: 13, lineHeight: 17, fontWeight: '700' },
+  // The map edge to edge, the place's tag rising over its foot.
+  // The map inset in its card, the place's tag on the card under it (the map keeps its credit).
+  mapCard: { ...leaf('md'), padding: 6, gap: 6 },
+  map: { height: 200 },
+  mapTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 6,
+    paddingRight: 2,
+    paddingBottom: 2,
+  },
+  pinDisc: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  endText: { flex: 1, minWidth: 0, gap: 1 },
+  endHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  endMark: { width: 8, height: 8, borderRadius: 4 },
+  mapGo: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   legLabel: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { paddingHorizontal: 14, paddingVertical: 12, gap: 5 },
-  cellRight: { borderLeftWidth: StyleSheet.hairlineWidth },
-  cellBelow: { borderTopWidth: StyleSheet.hairlineWidth },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   label: { flexShrink: 1, fontSize: 9.5, lineHeight: 12, fontWeight: '700', letterSpacing: 0.7 },
-  factValue: { fontSize: 20, lineHeight: 23, fontWeight: '600', letterSpacing: -0.3 },
-  factCents: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
-  reading: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  readingUnit: { fontSize: 9, opacity: 0.75 },
-  sub: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
   half: { paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   halfBelow: { borderTopWidth: StyleSheet.hairlineWidth },
   halfHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -1172,25 +1257,42 @@ const styles = StyleSheet.create({
   },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
   axisText: { fontSize: 10, lineHeight: 13, fontWeight: '500' },
-  note: { flexDirection: 'row', gap: 12, padding: 14 },
-  noteRule: { width: 2, borderRadius: 1 },
-  attach: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 50,
-    paddingHorizontal: 14,
+  // The note on the kind's wash, under a small label.
+  note: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     borderRadius: radius.xl,
-    borderWidth: 1,
-    borderStyle: 'dashed',
+    borderCurve: 'continuous',
   },
-  thumb: { width: 84, height: 84, borderRadius: radius.lg, overflow: 'hidden' },
+  noteText: { fontSize: 15, lineHeight: 22, fontWeight: '500' },
+  // Out to the page's edges, so the tiles scroll under them.
+  rail: { marginHorizontal: -spacing.lg },
+  railInner: { gap: spacing.sm, paddingHorizontal: spacing.lg },
+  thumb: { width: 112, height: 140, borderRadius: radius.lg, overflow: 'hidden' },
   addThumb: {
     borderWidth: 1,
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
+  // With nothing filed, the add tile is the whole line.
+  addWide: {
+    width: 'auto',
+    height: 64,
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    gap: 12,
+    paddingHorizontal: 14,
+  },
+  addDisc: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addText: { fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
   rule: { height: StyleSheet.hairlineWidth, marginLeft: 42 },
   documentRow: {
     flexDirection: 'row',
@@ -1199,13 +1301,6 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 14,
   },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 46,
-    paddingHorizontal: 14,
-  },
-  lineLabel: { fontWeight: '500' },
-  lineValue: { flex: 1, textAlign: 'right' },
+  footer: { alignItems: 'center', paddingTop: spacing.xs },
+  footerText: { fontSize: 11.5, lineHeight: 15, fontWeight: '500', textAlign: 'center' },
 });

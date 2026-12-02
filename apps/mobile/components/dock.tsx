@@ -10,10 +10,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import type { EventType } from '@vehicle-os/domain';
 import { composite } from '@vehicle-os/ui';
 import { AddGlyph } from '@/components/add-sheet';
 import { useDockStyle } from '@/lib/dock-style';
 import { Glyph, Icon, type IconName } from '@/lib/instrument';
+import { hasArt, KindGlyph } from '@/lib/kind-art';
 import { ease, PressableScale, useReduceMotion } from '@/lib/motion';
 import { lift, radius, rimmed, spacing, typeScale, useTheme, type Theme } from '@/lib/theme';
 import { Key } from '@/lib/ui';
@@ -40,6 +42,8 @@ export type DockItem = {
 export type DockAction = {
   key: string;
   emoji: string;
+  /** A kind whose drawing stands in for the emoji. */
+  kind?: EventType;
   label: string;
   hint?: string;
   onPress: () => void;
@@ -866,8 +870,19 @@ function Fan({
               scaleTo={0.95}
               style={[styles.card, { backgroundColor: theme.popover }, rimmed(theme), lift(theme)]}
             >
-              <View style={[styles.coin, { backgroundColor: theme.muted }]}>
-                <Glyph size={24}>{action.emoji}</Glyph>
+              <View
+                style={[
+                  styles.coin,
+                  {
+                    backgroundColor: action.kind || hasArt(action.emoji) ? undefined : theme.muted,
+                  },
+                ]}
+              >
+                {action.kind ? (
+                  <KindGlyph type={action.kind} size={40} />
+                ) : (
+                  <Glyph size={hasArt(action.emoji) ? 40 : 24}>{action.emoji}</Glyph>
+                )}
               </View>
               {/* Its name alone (user, 2026-12-01): the hint is said, not shown. */}
               <Text
@@ -1004,7 +1019,6 @@ const styles = StyleSheet.create({
   cardCentre: { right: 0, alignItems: 'center' },
   card: {
     height: CARD,
-    minWidth: 196,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
