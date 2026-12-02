@@ -15,7 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import type { Dashboard, Garage, Vehicle } from '@vehicle-os/contracts';
-import type { DocumentType } from '@vehicle-os/domain';
+import { PLAN_NAMES, type DocumentType } from '@vehicle-os/domain';
 import { dashboardQuery, garagesQuery, vehiclesQuery } from '@vehicle-os/api-client/react';
 import { dueGauge, groupByMonth, spanOfDays } from '@vehicle-os/ui';
 import logoTextLight from '@/assets/logo-text-light.png';
@@ -47,6 +47,7 @@ import { ease, Gauge, PressableScale, Rise, useReduceMotion, useScrollY } from '
 import { figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Dropdown, type Anchor } from '@/lib/pickers';
 import { Button, Empty, Face, Skeleton } from '@/lib/ui';
+import { usePlan } from '@/lib/upgrade';
 import { useProfile } from '@/lib/vehicle-units';
 import { Glyph, Icon, type IconName } from '@/lib/instrument';
 
@@ -80,6 +81,7 @@ export default function GarageScreen() {
   const vehicles = useQuery(vehiclesQuery(api));
   const garages = useQuery(garagesQuery(api));
   const profile = useProfile();
+  const tier = usePlan().data?.plan;
 
   const data = dashboard.data;
   const vehicleList = vehicles.data?.data ?? [];
@@ -148,18 +150,50 @@ export default function GarageScreen() {
           >
             <Face user={profile.data} size={40} />
           </PressableScale>
-          <View
-            style={styles.hello}
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel="Garajj"
-          >
-            <Picture
-              source={theme.dark ? logoTextLight : logoText}
-              style={styles.mark}
-              resizeMode="contain"
-              accessibilityIgnoresInvertColors
-            />
+          {/* The mark with the plan beside it (user, 2026-12-02), the badge the way to the plan. */}
+          <View style={styles.hello}>
+            <View accessible accessibilityRole="header" accessibilityLabel="Garajj">
+              <Picture
+                source={theme.dark ? logoTextLight : logoText}
+                style={styles.mark}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+              />
+            </View>
+            {tier ? (
+              <PressableScale
+                onPress={() => router.push('/settings/plan')}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`${PLAN_NAMES[tier]} plan`}
+                accessibilityHint="Opens your plan"
+                scaleTo={0.9}
+              >
+                {/* A quiet tag, not the plan's full badge (user, 2026-12-02: "subtle"). */}
+                <View
+                  style={[
+                    styles.planTag,
+                    { backgroundColor: tier === 'PLUS' ? `${theme.primary}1A` : theme.muted },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.planTagText,
+                      {
+                        color:
+                          tier === 'PLUS'
+                            ? theme.primary
+                            : tier === 'BUSINESS'
+                              ? theme.foreground
+                              : theme.mutedForeground,
+                      },
+                    ]}
+                  >
+                    {PLAN_NAMES[tier].toUpperCase()}
+                  </Text>
+                </View>
+              </PressableScale>
+            ) : null}
           </View>
           <NotificationBell />
         </Rise>
@@ -1344,7 +1378,16 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginBottom: -spacing.sm,
   },
-  hello: { flex: 1, minWidth: 0, alignItems: 'center' },
+  hello: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  planTag: { height: 18, justifyContent: 'center', paddingHorizontal: 7, borderRadius: 9 },
+  planTagText: { fontSize: 9.5, lineHeight: 12, fontWeight: '700', letterSpacing: 0.6 },
   // The wordmark, at the height the greeting's line stood.
   mark: { width: 86, height: 24 },
   heroGap: { paddingTop: 2 },

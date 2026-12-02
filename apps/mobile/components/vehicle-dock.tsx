@@ -151,6 +151,7 @@ export function VehicleDock({
     {
       key: 'fuel',
       emoji: '⛽',
+      kind: 'FUEL',
       label: 'Fill-up',
       hint: 'Litres, cost, odometer',
       onPress: quick('fuel'),
@@ -159,6 +160,7 @@ export function VehicleDock({
     {
       key: 'trip',
       emoji: eventEmoji('TRIP'),
+      kind: 'TRIP',
       label: 'Trip',
       hint: 'From, to and how far',
       onPress: () => setSheet({ file: null, quick: null, request: { vehicleId, kind: 'TRIP' } }),
@@ -166,27 +168,28 @@ export function VehicleDock({
     {
       key: 'service',
       emoji: '🧰',
+      kind: 'MAINTENANCE',
       label: 'Service done',
       hint: 'What was done, and its cost',
       onPress: quick('service'),
     },
     {
       key: 'planned',
-      emoji: '🗓️',
+      emoji: 'menu:reminder',
       label: 'Reminder',
       hint: 'Once, or every so often',
       onPress: () => setSheet({ file: null, quick: null, mode: 'planned' }),
     },
     {
       key: 'receipt',
-      emoji: '🧾',
+      emoji: 'menu:scan',
       label: 'Photo a receipt',
       hint: 'Read into a log',
       onPress: () => void receipt(),
     },
     {
       key: 'more',
-      emoji: '✨',
+      emoji: 'menu:more',
       label: 'Everything else',
       hint: 'Expenses, documents, photos',
       onPress: () => setSheet({ file: null, quick: null }),

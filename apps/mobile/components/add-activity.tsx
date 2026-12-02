@@ -2,10 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type ViewInstance } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
 import type { AiAttachment, EntryDraft, MaintenancePlan, Vehicle } from '@vehicle-os/contracts';
 import {
-  EVENT_TYPES,
+  LOGGABLE_EVENT_TYPES,
   TRIP_PURPOSES,
   isKnownCurrency,
   minorUnitExponent,
@@ -41,7 +40,7 @@ import {
   stampForDay,
 } from '@vehicle-os/ui';
 import { newId } from '@vehicle-os/utils';
-import { readDue } from '@/components/activity-feed';
+import { DueRing, readDue } from '@/components/activity-feed';
 import { DateKey, Fact, PhotoKey, SelectCell, TwoWay } from '@/components/add-kit';
 import { BrandLogo } from '@/components/brand-logo';
 import { PartLinesField, toLine, useParts, type PartDraft } from '@/components/parts-kit';
@@ -53,7 +52,8 @@ import { vehicleIcon } from '@/components/vehicle-card';
 import { api } from '@/lib/api';
 import { DateField } from '@/lib/date-picker';
 import { useReportDirty } from '@/lib/discard';
-import { eventEmoji, jobEmoji } from '@/lib/emoji';
+import { jobEmoji } from '@/lib/emoji';
+import { KindGlyph } from '@/lib/kind-art';
 import { pickPhoto, readBase64, type PickedFile } from '@/lib/file-picker';
 import { formatMoney, humanise, toMinorUnits } from '@/lib/format';
 import { FigureInput, Glyph, Icon, Panel, PanelCell, type IconName } from '@/lib/instrument';
@@ -76,6 +76,8 @@ export const QUICK_ACTIONS: readonly {
   icon: IconName;
   /** Its tile on the + sheet, in the web's own artwork — the dock's hand deals the same. */
   emoji: string;
+  /** The kind whose drawing stands in for the emoji, where there is one. */
+  art?: EventType;
   label: string;
   hint: string;
   starts: { kind: EventType; line: string };
@@ -84,6 +86,7 @@ export const QUICK_ACTIONS: readonly {
     kind: 'fuel',
     icon: 'water-outline',
     emoji: '⛽',
+    art: 'FUEL',
     label: 'Fuel',
     hint: 'Litres and cost',
     starts: { kind: 'FUEL', line: '' },
@@ -101,6 +104,7 @@ export const QUICK_ACTIONS: readonly {
     kind: 'service',
     icon: 'construct-outline',
     emoji: '🧰',
+    art: 'MAINTENANCE',
     label: 'Service',
     hint: 'Work and parts',
     starts: { kind: 'MAINTENANCE', line: '' },
@@ -354,8 +358,8 @@ function DoneForm({
   );
   // Settled once the record arrives, so a refetch never reshuffles the chips under a thumb.
   const [ranked, setRanked] = useState<EventType[] | null>(null);
-  if (ranked === null && logged) setRanked(rankKinds(EVENT_TYPES, logged));
-  const kinds = ranked ?? rankKinds(EVENT_TYPES, []);
+  if (ranked === null && logged) setRanked(rankKinds(LOGGABLE_EVENT_TYPES, logged));
+  const kinds = ranked ?? rankKinds(LOGGABLE_EVENT_TYPES, []);
 
   // No line to type (user, 2026-12-01); one handed in — a quick action's — is still read.
   const line = initialLine;
@@ -854,7 +858,7 @@ function DoneForm({
             <View style={styles.heads}>
               <SelectCell
                 value={humanise(kind)}
-                lead={<Glyph size={16}>{eventEmoji(kind)}</Glyph>}
+                lead={<KindGlyph type={kind} size={20} />}
                 marked={auto.kind}
                 onPress={setKindAnchor}
                 accessibilityLabel={`Kind: ${humanise(kind)}`}
@@ -1079,7 +1083,7 @@ function DoneForm({
           anchor={kindAnchor}
           options={kinds.map((option) => ({
             label: humanise(option),
-            lead: <Glyph size={16}>{eventEmoji(option)}</Glyph>,
+            lead: <KindGlyph type={option} size={22} />,
             selected: option === kind,
             onPress: () => {
               setKind(option);
@@ -1142,65 +1146,6 @@ function Completing({
         </PressableScale>
       </View>
     </Rise>
-  );
-}
-
-/**
- * How far along a reminder is, as a thin ring round its glyph, the way the Due tab's gauges read:
- * copper while it is coming, amber when it is close, full and red once it is late. Drawn still —
- * a ring per chip, so no sweep on the JS thread while the sheet opens.
- */
-export function DueRing({
-  plan,
-  unit,
-  size,
-  glyph,
-}: {
-  plan: MaintenancePlan;
-  unit: Vehicle['odometerUnit'];
-  size: number;
-  /** The glyph's own size inside the ring. */
-  glyph: number;
-}) {
-  const theme = useTheme();
-  const { tone, gauge } = readDue(plan, unit);
-  const stroke = size > 32 ? 3 : 2.25;
-  const r = (size - stroke) / 2;
-  const round = 2 * Math.PI * r;
-  // No baseline yet: an empty track, unless the plan is already late.
-  const progress = Math.min(1, Math.max(0, gauge?.progress ?? (tone === 'destructive' ? 1 : 0)));
-  const color =
-    tone === 'destructive' ? theme.destructive : tone === 'warning' ? theme.warning : theme.primary;
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg
-        width={size}
-        height={size}
-        style={[StyleSheet.absoluteFill, { transform: [{ rotate: '-90deg' }] }]}
-      >
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={theme.border}
-          strokeWidth={stroke}
-          fill="none"
-        />
-        {progress > 0 ? (
-          <Circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            stroke={color}
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={`${round * progress} ${round}`}
-            fill="none"
-          />
-        ) : null}
-      </Svg>
-      <Glyph size={glyph}>{jobEmoji(plan.title)}</Glyph>
-    </View>
   );
 }
 

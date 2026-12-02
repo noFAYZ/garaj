@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Children, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -54,6 +54,30 @@ export function Face({
       transition={150}
       accessibilityIgnoresInvertColors
     />
+  );
+}
+
+/**
+ * Tiles two to a row, each row as tall as its taller tile (give the tile `flex: 1`); an odd last
+ * one keeps half the width rather than stretching across.
+ */
+export function Pairs({ children, gap = spacing.sm }: { children: ReactNode; gap?: number }) {
+  const cells = Children.toArray(children);
+  const rows: ReactNode[][] = [];
+  for (let at = 0; at < cells.length; at += 2) rows.push(cells.slice(at, at + 2));
+  return (
+    <View style={{ gap }}>
+      {rows.map((row, place) => (
+        <View key={place} style={{ flexDirection: 'row', gap }}>
+          {row.map((cell, side) => (
+            <View key={isValidElement(cell) ? cell.key : side} style={{ flex: 1 }}>
+              {cell}
+            </View>
+          ))}
+          {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
+        </View>
+      ))}
+    </View>
   );
 }
 

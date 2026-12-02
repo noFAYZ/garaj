@@ -79,7 +79,7 @@ export function sincePrevious<T extends Reading>(entry: T, sameKind: readonly T[
 const QUANTITY_PARTS = /^(\d+(?:[.,]\d+)?)\s?(l|kwh|gal)$/i;
 
 /** A fill's quantity as `fillQuantity` says it ("40 L"), as a number and its unit. */
-function quantityParts(quantity: string | null) {
+export function quantityParts(quantity: string | null) {
   const match = quantity ? QUANTITY_PARTS.exec(quantity.trim()) : null;
   const amount = match ? Number(match[1]!.replace(',', '.')) : 0;
   if (!match || !(amount > 0)) return null;

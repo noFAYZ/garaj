@@ -7,7 +7,8 @@ import {
 } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import type {
   MaintenancePlan,
   PlannedItem,
@@ -22,10 +23,18 @@ import {
   photosQuery,
   queryKeys,
 } from '@vehicle-os/api-client/react';
-import { daysUntil, dueGauge, groupByMonth, odometerDeltas, spanOfDays } from '@vehicle-os/ui';
+import {
+  daysUntil,
+  dueGauge,
+  groupByMonth,
+  odometerDeltas,
+  spanOfDays,
+  type DueGauge,
+} from '@vehicle-os/ui';
 import {
   lastFitted,
   PartChips,
+  PartIcon,
   positionLabel,
   useParts,
   type PartLike,
@@ -40,14 +49,15 @@ import {
   LedgerMonth,
   LedgerPlaceholder,
   LedgerRow,
+  useSurface,
 } from '@/components/timeline';
 import { openAdd } from '@/lib/add-request';
 import { api } from '@/lib/api';
 import { jobEmoji } from '@/lib/emoji';
 import { ledgerDate, unitPrice } from '@/lib/ledger';
-import { pad, DATE_LOCALE, formatDistance, formatMoney, humanise } from '@/lib/format';
-import { Glyph, StatusDot, ToneChip, type Tone, Icon } from '@/lib/instrument';
-import { Pop, PressableScale, Pulse, Rise } from '@/lib/motion';
+import { DATE_LOCALE, formatDistance, formatMoney, humanise } from '@/lib/format';
+import { Glyph, ToneChip, type Tone, Icon } from '@/lib/instrument';
+import { PressableScale, Pulse } from '@/lib/motion';
 import {
   discard,
   enqueue,
@@ -56,8 +66,8 @@ import {
   type PendingWrite,
   type SentWrite,
 } from '@/lib/offline';
-import { figure, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
-import { Button, Skeleton } from '@/lib/ui';
+import { CARD, leaf, spacing, typeScale, useTheme, type Theme } from '@/lib/theme';
+import { Button, Pairs, Skeleton } from '@/lib/ui';
 
 const DATE = new Intl.DateTimeFormat(DATE_LOCALE, {
   month: 'short',
@@ -132,12 +142,6 @@ function localEvents(
 }
 
 const isLocal = (event: VehicleEvent): event is LocalEvent => 'local' in event;
-
-/**
- * How many of the not-yet-urgent jobs are listed before the rest fold away. Three is a glance;
- * the record below them is what the screen is for.
- */
-const LATER_SHOWN = 3;
 
 /** Late, or due within the week — the web's line, so both apps split the list in the same place. */
 function needsYou(item: PlannedItem): boolean {
@@ -386,238 +390,121 @@ const SCHEDULE_TONE: Record<MaintenancePlan['status'], Tone> = {
   UNSCHEDULED: 'neutral',
 };
 
-interface GaugeReading {
-  /** The measure that arrives first — the one the headline and the cells follow. */
-  byDistance: boolean;
-  /** Share of that interval used, 0 upward — past 1 is overdue. */
-  progress: number;
-  /** Cells: the interval's months for time, tenths for distance. */
-  cells: number;
-  /** Last done and next due, in every measure the schedule has. */
-  from: string;
-  to: string;
-}
-
 /**
- * A schedule's due, in words, a tone and a gauge — the web's `readDue`, so "Overdue by 580 km"
- * is worded one way on both platforms and the gauge has the same cells.
+ * A schedule's due, in words and a tone, with how far along its interval it is — the web's
+ * `readDue`, so "Overdue by 580 km" is worded one way on both platforms.
  */
 export function readDue(
   plan: MaintenancePlan,
   unit: Vehicle['odometerUnit'],
-): { headline: string; tone: Tone; gauge: GaugeReading | null } {
+): { headline: string; tone: Tone; gauge: DueGauge | null } {
   const tone = SCHEDULE_TONE[plan.status];
-  const lead = dueGauge(plan);
-  if (!lead) return { headline: 'No baseline recorded yet', tone, gauge: null };
-  const amount = lead.byDistance
-    ? formatDistance(Math.abs(lead.remaining), unit)
-    : spanOfDays(Math.abs(lead.remaining));
+  const gauge = dueGauge(plan);
+  if (!gauge) return { headline: 'Not logged yet', tone, gauge: null };
+  const amount = gauge.byDistance
+    ? formatDistance(Math.abs(gauge.remaining), unit)
+    : spanOfDays(Math.abs(gauge.remaining));
   const headline =
-    lead.remaining < 0
+    gauge.remaining < 0
       ? `Overdue by ${amount}`
-      : lead.remaining === 0
-        ? lead.byDistance
+      : gauge.remaining === 0
+        ? gauge.byDistance
           ? 'Due now'
           : 'Due today'
         : `Due in ${amount}`;
-  const hasTime = plan.lastPerformedAt && plan.nextDueDate;
-  const hasDistance = plan.lastPerformedOdometer !== null && plan.nextDueOdometer !== null;
-  const ends = (date: string | null, odometer: number | null) =>
-    [
-      hasTime && date ? DATE.format(new Date(date)) : null,
-      hasDistance && odometer !== null ? formatDistance(odometer, unit) : null,
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  return {
-    headline,
-    tone,
-    gauge: {
-      byDistance: lead.byDistance,
-      progress: lead.progress,
-      // A month a cell reads as a calendar; past two years that is noise, so it tops out.
-      cells: lead.byDistance ? 10 : Math.min(24, Math.max(4, plan.intervalMonths ?? 12)),
-      from: ends(plan.lastPerformedAt, plan.lastPerformedOdometer),
-      to: ends(plan.nextDueDate, plan.nextDueOdometer),
-    },
-  };
+  return { headline, tone, gauge };
 }
 
-/**
- * The interval as one segmented gauge — the web's: a cell per month (or tenth of the distance),
- * filled up to today one cell after another, with last done and next due underneath. Past due,
- * every cell is full and the figure says by how much.
- */
-function SegmentGauge({ gauge, color }: { gauge: GaugeReading; color: string }) {
-  const theme = useTheme();
-  const percent = Math.round(gauge.progress * 100);
-  const used = gauge.progress * gauge.cells;
-  const [fill] = useState(() => new Animated.Value(1));
+/** What a reminder's road, ring and dot are drawn in: copper while it is coming. */
+const toneColor = (theme: Theme, tone: Tone) =>
+  tone === 'destructive' ? theme.destructive : tone === 'warning' ? theme.warning : theme.primary;
 
+/**
+ * How far along a reminder is, as a thin ring round its glyph: copper while it is coming, amber
+ * when it is close, full and red once it is late. Drawn still.
+ */
+export function DueRing({
+  plan,
+  unit,
+  size,
+  glyph,
+}: {
+  plan: MaintenancePlan;
+  unit: Vehicle['odometerUnit'];
+  size: number;
+  /** The glyph's own size inside the ring. */
+  glyph: number;
+}) {
+  const theme = useTheme();
+  const { tone, gauge } = readDue(plan, unit);
+  const stroke = size > 32 ? 3 : 2.25;
+  const r = (size - stroke) / 2;
+  const round = 2 * Math.PI * r;
+  // No baseline yet: an empty track, unless the plan is already late.
+  const progress = Math.min(1, Math.max(0, gauge?.progress ?? (tone === 'destructive' ? 1 : 0)));
   return (
-    <View
-      accessible
-      accessibilityLabel={`${percent}% of the interval used, last done ${gauge.from}, due ${gauge.to}`}
-      style={{ marginTop: spacing.sm }}
-    >
-      <View style={styles.gaugeRow}>
-        <Icon
-          name={gauge.byDistance ? 'speedometer-outline' : 'calendar-outline'}
-          size={11}
-          color={theme.mutedForeground}
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg
+        width={size}
+        height={size}
+        style={[StyleSheet.absoluteFill, { transform: [{ rotate: '-90deg' }] }]}
+      >
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={theme.border}
+          strokeWidth={stroke}
+          fill="none"
         />
-        <View style={styles.cells}>
-          {Array.from({ length: gauge.cells }, (_, index) => {
-            const share = Math.min(1, Math.max(0, used - index));
-            // Each cell lights in turn: its share of the sweep is its place along the bar.
-            const start = index / gauge.cells;
-            return (
-              <View key={index} style={[styles.cell, { backgroundColor: theme.muted }]}>
-                {share > 0 ? (
-                  <Animated.View
-                    style={{
-                      height: '100%',
-                      width: `${share * 100}%`,
-                      backgroundColor: color,
-                      transformOrigin: 'left',
-                      transform: [
-                        {
-                          scaleX: fill.interpolate({
-                            inputRange: [
-                              0,
-                              Math.max(0.001, start),
-                              Math.min(1, start + 1 / gauge.cells),
-                              1,
-                            ],
-                            outputRange: [0, 0, 1, 1],
-                          }),
-                        },
-                      ],
-                    }}
-                  />
-                ) : null}
-              </View>
-            );
-          })}
-        </View>
-        <Text style={[figure, styles.gaugePercent, { color }]}>
-          {percent > 100 ? `+${percent - 100}%` : `${percent}%`}
-        </Text>
-      </View>
-      <View style={styles.gaugeEnds}>
-        <Text numberOfLines={1} style={[figure, styles.gaugeEnd, { color: theme.mutedForeground }]}>
-          {gauge.from}
-        </Text>
-        <Text numberOfLines={1} style={[figure, styles.gaugeEnd, { color: theme.mutedForeground }]}>
-          {gauge.to}
-        </Text>
-      </View>
+        {progress > 0 ? (
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            stroke={toneColor(theme, tone)}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${round * progress} ${round}`}
+            fill="none"
+          />
+        ) : null}
+      </Svg>
+      <Glyph size={glyph}>{jobEmoji(plan.title)}</Glyph>
     </View>
   );
 }
 
-function PlannedRow({
-  item,
-  vehicle,
-  index,
-}: {
-  item: PlannedItem;
-  vehicle: Vehicle;
-  index: number;
-}) {
-  return (
-    <Rise index={index}>
-      {item.kind === 'SCHEDULE' ? (
-        <ScheduleRow plan={item.schedule} vehicle={vehicle} />
-      ) : (
-        <TaskRow task={item.task} vehicleId={vehicle.id} />
-      )}
-    </Rise>
-  );
-}
-
 /**
- * A repeating service, as the web's reminder row drawn compact: the job's glyph on a tile tinted by
- * how near it is; what it is with its interval beside it, and when in words; the way to log it —
- * copper once it is overdue, the one state where logging it is the thing to do next — and the
- * interval as a slim segmented gauge.
+ * The way from the last time to the next, as a road cut into the card: filled in the reminder's
+ * colour up to where the vehicle is now, a flag where it falls due. Late, the road runs on past
+ * the flag, the overrun to scale (capped at as long again), so how late reads at a glance.
  */
-function ScheduleRow({ plan, vehicle }: { plan: MaintenancePlan; vehicle: Vehicle }) {
+function DueRoad({ progress, color }: { progress: number; color: string }) {
   const theme = useTheme();
-  const { headline, tone, gauge } = readDue(plan, vehicle.odometerUnit);
-  // What the job put in last time — what to buy before doing it again.
-  const { current, positions } = useParts(vehicle);
-  const last = lastFitted(
-    current,
-    positionsForJob(plan.title).filter((position) => positions.includes(position)),
-  );
-  const overdue = plan.status === 'OVERDUE';
-  const color =
-    tone === 'destructive'
-      ? theme.destructive
-      : tone === 'warning'
-        ? theme.warning
-        : theme.foreground;
-
-  const every = [
-    plan.intervalDistance ? formatDistance(plan.intervalDistance, plan.intervalDistanceUnit) : null,
-    plan.intervalMonths ? `${plan.intervalMonths} mo` : null,
-  ]
-    .filter(Boolean)
-    .join(' or ');
-  // The interval and a schedule never yet done, said beside the title rather than as pills under it.
-  const aside = [every ? `every ${every}` : null, plan.lastPerformedAt ? null : 'never done']
-    .filter(Boolean)
-    .join(' · ');
-
+  const surface = useSurface();
+  const span = Math.min(2, Math.max(1, progress));
+  const due = 100 / span;
+  const now = Math.min(progress, 2) * due;
   return (
-    <View style={[styles.reminder, { backgroundColor: theme.card }, rimmed(theme)]}>
-      <View style={styles.reminderTop}>
-        <KindIcon
-          emoji={jobEmoji(plan.title)}
-          size={34}
-          tint={
-            tone === 'destructive'
-              ? theme.destructiveSoft
-              : tone === 'warning'
-                ? theme.warningSoft
-                : undefined
-          }
-        />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={[styles.reminderTitle, { color: theme.foreground }]}>
-            {plan.title}
-            {aside ? (
-              <Text style={[styles.reminderAside, { color: theme.mutedForeground }]}>
-                {' '}
-                · {aside}
-              </Text>
-            ) : null}
-          </Text>
-          <Text numberOfLines={1} style={[styles.reminderHeadline, { color }]}>
-            {headline}
-          </Text>
-          {last ? (
-            <Text
-              numberOfLines={1}
-              style={[styles.reminderAside, { color: theme.mutedForeground }]}
-            >
-              Last: {last}
-            </Text>
-          ) : null}
-        </View>
-        <Button
-          label="Log"
-          a11yLabel={`Log ${plan.title}`}
-          icon="checkmark"
-          size="xs"
-          variant={overdue ? 'primary' : 'secondary'}
-          // The reminder itself, so the form opens on completing it rather than on a list.
-          onPress={() => openAdd({ vehicleId: vehicle.id, kind: 'MAINTENANCE', planId: plan.id })}
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.road}
+    >
+      <View style={[styles.track, { backgroundColor: theme.background }]}>
+        <View style={[styles.trackFill, { width: `${now}%`, backgroundColor: color }]} />
+      </View>
+      <View style={[styles.flag, { left: `${due}%` }]}>
+        <Icon
+          name="flag"
+          size={14}
+          color={progress >= 1 ? theme.destructive : theme.mutedForeground}
         />
       </View>
-
-      {gauge ? <SegmentGauge gauge={gauge} color={color} /> : null}
+      <View
+        style={[styles.now, { left: `${now}%`, backgroundColor: color, borderColor: surface }]}
+      />
     </View>
   );
 }
@@ -636,12 +523,36 @@ function taskDue(task: Task): { headline: string; tone: Tone } | null {
   };
 }
 
-/** The most pressing planned job, as its row words it. */
+/** A planned job as every view words it: its name and glyph, its due in words and a tone. */
 export interface NextUp {
   title: string;
   headline: string;
   tone: Tone;
   emoji: string;
+}
+
+function readItem(
+  item: PlannedItem,
+  unit: Vehicle['odometerUnit'],
+): NextUp & { gauge: DueGauge | null } {
+  if (item.kind === 'SCHEDULE') {
+    const { headline, tone, gauge } = readDue(item.schedule, unit);
+    return {
+      title: item.schedule.title,
+      headline,
+      tone,
+      gauge,
+      emoji: jobEmoji(item.schedule.title),
+    };
+  }
+  const due = taskDue(item.task);
+  return {
+    title: item.task.title,
+    headline: due?.headline ?? 'No due date',
+    tone: due?.tone ?? 'neutral',
+    gauge: null,
+    emoji: '🗓️',
+  };
 }
 
 /**
@@ -653,33 +564,20 @@ export function nextUp(
   unit: Vehicle['odometerUnit'],
 ): NextUp | null {
   const rank = (tone: Tone) => (tone === 'destructive' ? 0 : tone === 'warning' ? 1 : 2);
-  const read = planned.map((item): NextUp => {
-    if (item.kind === 'SCHEDULE') {
-      const { headline, tone } = readDue(item.schedule, unit);
-      return { title: item.schedule.title, headline, tone, emoji: jobEmoji(item.schedule.title) };
-    }
-    const due = taskDue(item.task);
-    return {
-      title: item.task.title,
-      headline: due?.headline ?? 'No due date',
-      tone: due?.tone ?? 'neutral',
-      emoji: '🗓️',
-    };
-  });
   // A stable sort: within a tone, the server's order — nearest due first — stands.
-  return read.sort((a, b) => rank(a.tone) - rank(b.tone))[0] ?? null;
+  return (
+    planned.map((item) => readItem(item, unit)).sort((a, b) => rank(a.tone) - rank(b.tone))[0] ??
+    null
+  );
 }
 
-/** A one-off job, with the only control a row needs: done. Queued, so it works without signal. */
-function TaskRow({ task, vehicleId }: { task: Task; vehicleId: string }) {
-  const theme = useTheme();
+/** Ticking a one-off job off. Queued, so it works without signal; it dims at once. */
+function useTaskDone(task: Task | null, vehicleId: string) {
   const queryClient = useQueryClient();
-  const due = taskDue(task);
   const [ticked, setTicked] = useState(false);
-
   const complete = useMutation({
     mutationFn: async () => {
-      await enqueue({ kind: 'task-status', taskId: task.id, status: 'COMPLETED' });
+      await enqueue({ kind: 'task-status', taskId: task!.id, status: 'COMPLETED' });
       await flush();
     },
     onMutate: () => {
@@ -691,54 +589,173 @@ function TaskRow({ task, vehicleId }: { task: Task; vehicleId: string }) {
       void queryClient.invalidateQueries({ queryKey: ['tasks'] });
     },
   });
+  return { ticked, done: () => task && !ticked && complete.mutate() };
+}
 
+/**
+ * Saying it is done: Log for a service — the form opens on completing it — or ticking a one-off
+ * off. A worded copper pill on a lead card, filled once it is late; a round key on a tile.
+ */
+function DoneKey({
+  item,
+  vehicleId,
+  round = false,
+  strong = false,
+  ticked,
+  onDone,
+}: {
+  item: PlannedItem;
+  vehicleId: string;
+  round?: boolean;
+  strong?: boolean;
+  ticked: boolean;
+  onDone: () => void;
+}) {
+  const theme = useTheme();
+  const task = item.kind === 'TASK';
+  const filled = strong || ticked;
+  const fill = filled ? theme.primary : round ? theme.background : theme.primarySoft;
+  const ink = filled ? theme.primaryForeground : round ? theme.foreground : theme.primary;
+  const title = task ? item.task.title : item.schedule.title;
   return (
-    <View
-      style={[
-        styles.task,
-        { backgroundColor: theme.card, opacity: ticked ? 0.6 : 1 },
-        rimmed(theme),
-      ]}
+    <PressableScale
+      onPress={() => {
+        if (task) onDone();
+        // The reminder itself, so the form opens on completing it rather than on a list.
+        else openAdd({ vehicleId, kind: 'MAINTENANCE', planId: item.schedule.id });
+      }}
+      accessibilityRole={task ? 'checkbox' : 'button'}
+      accessibilityState={task ? { checked: ticked } : undefined}
+      accessibilityLabel={task ? `Complete ${title}` : `Log ${title}`}
+      hitSlop={8}
+      scaleTo={0.92}
+      style={[round ? styles.keyRound : styles.keyPill, { backgroundColor: fill }]}
     >
-      <PressableScale
-        onPress={() => !ticked && complete.mutate()}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: ticked, busy: complete.isPending }}
-        accessibilityLabel={`Complete ${task.title}`}
-        scaleTo={0.8}
-        style={styles.checkSlot}
-      >
-        <View
-          style={[
-            styles.check,
-            ticked
-              ? { backgroundColor: theme.primary, borderColor: theme.primary }
-              : { backgroundColor: 'transparent', borderColor: theme.borderStrong },
-          ]}
-        >
-          {ticked ? (
-            <Pop>
-              <Icon name="checkmark" size={13} color={theme.primaryForeground} />
-            </Pop>
-          ) : null}
+      <Icon name="checkmark" size={round ? 16 : 13} color={ink} />
+      {round ? null : <Text style={[styles.keyText, { color: ink }]}>{task ? 'Done' : 'Log'}</Text>}
+    </PressableScale>
+  );
+}
+
+/**
+ * What needs you, given the room: the job's glyph on a tile washed in how near it is, its name
+ * over its due, the way to say it is done, and the road from the last time to the next — then,
+ * when the parts record knows it, what went in last time, to buy before doing it again.
+ */
+function DueCard({ item, vehicle }: { item: PlannedItem; vehicle: Vehicle }) {
+  const theme = useTheme();
+  const surface = useSurface();
+  const { title, emoji, headline, tone, gauge } = readItem(item, vehicle.odometerUnit);
+  const { ticked, done } = useTaskDone(item.kind === 'TASK' ? item.task : null, vehicle.id);
+  const { current, positions } = useParts(vehicle);
+  const fits =
+    item.kind === 'SCHEDULE'
+      ? positionsForJob(item.schedule.title).filter((position) => positions.includes(position))
+      : [];
+  const last = lastFitted(current, fits);
+  const lastAt = fits.find((position) => current.has(position));
+  const color = toneColor(theme, tone);
+  return (
+    <View style={[styles.lead, { backgroundColor: surface, opacity: ticked ? 0.55 : 1 }]}>
+      <View style={styles.leadHead}>
+        <KindIcon
+          emoji={emoji}
+          size={44}
+          tint={
+            tone === 'destructive'
+              ? theme.destructiveSoft
+              : tone === 'warning'
+                ? theme.warningSoft
+                : theme.background
+          }
+        />
+        <View accessible style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.leadTitle,
+              { color: theme.foreground, textDecorationLine: ticked ? 'line-through' : 'none' },
+            ]}
+          >
+            {title}
+          </Text>
+          <View style={styles.status}>
+            {tone === 'destructive' ? (
+              <Pulse color={color} size={7} />
+            ) : (
+              <View style={[styles.dot, { backgroundColor: color }]} />
+            )}
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.leadDue,
+                { color: tone === 'neutral' ? theme.mutedForeground : color },
+              ]}
+            >
+              {headline}
+            </Text>
+          </View>
         </View>
-      </PressableScale>
-      <View style={{ flex: 1, gap: 2 }}>
+        <DoneKey
+          item={item}
+          vehicleId={vehicle.id}
+          strong={tone === 'destructive'}
+          ticked={ticked}
+          onDone={done}
+        />
+      </View>
+      {gauge ? <DueRoad progress={gauge.progress} color={color} /> : null}
+      {last && lastAt ? (
+        <View
+          accessible
+          accessibilityLabel={`Last time: ${last}`}
+          style={[styles.last, { backgroundColor: theme.background }]}
+        >
+          <PartIcon position={lastAt} size={13} bare />
+          <Text numberOfLines={1} style={[styles.lastText, { color: theme.mutedForeground }]}>
+            {last}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** A job further off, as a tile: its ring of the interval used, its name, its due, a round key. */
+function DueTile({ item, vehicle }: { item: PlannedItem; vehicle: Vehicle }) {
+  const theme = useTheme();
+  const surface = useSurface();
+  const { title, emoji, headline, tone } = readItem(item, vehicle.odometerUnit);
+  const { ticked, done } = useTaskDone(item.kind === 'TASK' ? item.task : null, vehicle.id);
+  return (
+    <View style={[styles.tile, { backgroundColor: surface, opacity: ticked ? 0.55 : 1 }]}>
+      <View style={styles.tileHead}>
+        {item.kind === 'SCHEDULE' ? (
+          <DueRing plan={item.schedule} unit={vehicle.odometerUnit} size={42} glyph={21} />
+        ) : (
+          <KindIcon emoji={emoji} size={42} tint={theme.background} />
+        )}
+        <DoneKey item={item} vehicleId={vehicle.id} round ticked={ticked} onDone={done} />
+      </View>
+      <View accessible style={styles.tileWords}>
         <Text
           numberOfLines={2}
           style={[
-            styles.reminderTitle,
+            styles.tileTitle,
             { color: theme.foreground, textDecorationLine: ticked ? 'line-through' : 'none' },
           ]}
         >
-          {task.title}
+          {title}
         </Text>
-        <View style={styles.taskMeta}>
-          {due ? <StatusDot tone={due.tone} label={due.headline} /> : null}
-          <Text style={[styles.reminderAside, { color: theme.mutedForeground }]}>
-            {humanise(task.priority)} priority
-          </Text>
-        </View>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.tileDue,
+            { color: tone === 'neutral' ? theme.mutedForeground : toneColor(theme, tone) },
+          ]}
+        >
+          {headline}
+        </Text>
       </View>
     </View>
   );
@@ -925,101 +942,83 @@ function SyncStrip({ count }: { count: number }) {
   );
 }
 
-function RowPlaceholders({ count }: { count: number }) {
-  const theme = useTheme();
+function DuePlaceholders() {
   return (
     <View
       accessibilityRole="progressbar"
       accessibilityLabel="Loading reminders"
       style={{ gap: spacing.sm }}
     >
-      {Array.from({ length: count }, (_, index) => (
-        <View key={index} style={[styles.reminder, { backgroundColor: theme.card }, rimmed(theme)]}>
-          <View style={styles.reminderTop}>
-            <Skeleton width={34} height={34} radius={12} />
-            <View style={{ flex: 1, gap: 6 }}>
-              <Skeleton width="55%" height={12} />
-              <Skeleton width="40%" height={15} />
-            </View>
-            <Skeleton width={56} height={30} radius={10} />
-          </View>
-          <Skeleton height={6} radius={2} style={{ marginTop: spacing.sm }} />
-        </View>
-      ))}
+      <Skeleton height={118} radius={CARD.md} />
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Skeleton height={124} radius={CARD.md} style={{ flex: 1 }} />
+        <Skeleton height={124} radius={CARD.md} style={{ flex: 1 }} />
+      </View>
     </View>
   );
 }
 
 /**
- * What the vehicle is going to need, on its own — the web's Reminders: what needs you first, the
- * rest after it, each with its full row.
+ * What the vehicle is going to need. Everything that needs you leads, each on its road; with
+ * nothing pressing, the nearest one does, so the tab always opens on what is next. The rest wait
+ * as tiles, two to a row, and the last tile adds one.
  */
 export function VehiclePlanned({ vehicle }: { vehicle: Vehicle }) {
   const theme = useTheme();
-  const [showAllLater, setShowAllLater] = useState(false);
-
+  const surface = useSurface();
   // The same query the feed and the dock read: one request, three readers.
   const activity = useQuery(activityQuery(api, vehicle.id));
   const planned = activity.data?.planned ?? [];
   const urgent = planned.filter(needsYou);
-  const later = planned.filter((item) => !needsYou(item));
-
+  const lead = urgent.length > 0 ? urgent : planned.slice(0, 1);
+  const rest = planned.filter((item) => !lead.includes(item));
   const addPlanned = () => openAdd({ vehicleId: vehicle.id, mode: 'planned' });
+
+  if (activity.isPending) return <DuePlaceholders />;
+  if (planned.length === 0) {
+    const failed = activity.isError;
+    return (
+      <View style={[styles.empty, { backgroundColor: surface }]}>
+        <Glyph size={30}>{failed ? '📡' : '🗓️'}</Glyph>
+        <Text style={[typeScale.headline, { color: theme.foreground }]}>
+          {failed ? 'Couldn’t load reminders' : 'Nothing coming up'}
+        </Text>
+        {failed ? (
+          <Button label="Try again" size="sm" onPress={() => void activity.refetch()} />
+        ) : (
+          <Button
+            label="Add a reminder"
+            icon="add"
+            size="sm"
+            variant="primary"
+            onPress={addPlanned}
+          />
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={{ gap: spacing.sm }}>
-      {activity.isPending ? (
-        <RowPlaceholders count={2} />
-      ) : planned.length === 0 ? (
-        <View
-          style={[
-            styles.empty,
-            styles.emptyCompact,
-            { backgroundColor: theme.card },
-            rimmed(theme),
-          ]}
+      {lead.map((item) => (
+        <DueCard key={plannedKey(item)} item={item} vehicle={vehicle} />
+      ))}
+      <Pairs>
+        {rest.map((item) => (
+          <DueTile key={plannedKey(item)} item={item} vehicle={vehicle} />
+        ))}
+        <PressableScale
+          key="add"
+          onPress={addPlanned}
+          accessibilityRole="button"
+          accessibilityLabel="Add a reminder"
+          scaleTo={0.97}
+          style={[styles.tile, styles.addTile, { borderColor: theme.borderStrong }]}
         >
-          <Glyph size={26}>🗓️</Glyph>
-          <Text style={[typeScale.headline, { color: theme.foreground }]}>Nothing coming up</Text>
-          <Text style={[typeScale.label, styles.emptyText, { color: theme.mutedForeground }]}>
-            A one-off job, or one that repeats — oil every year or 10,000 km.
-          </Text>
-          <Button label="Add a reminder" icon="add" variant="primary" onPress={addPlanned} />
-        </View>
-      ) : urgent.length > 0 && later.length > 0 ? (
-        <>
-          <Text style={[typeScale.overline, styles.group, { color: theme.mutedForeground }]}>
-            Needs you
-          </Text>
-          {urgent.map((item, index) => (
-            <PlannedRow key={plannedKey(item)} item={item} vehicle={vehicle} index={index} />
-          ))}
-          <Text style={[typeScale.overline, styles.group, { color: theme.mutedForeground }]}>
-            Later
-          </Text>
-          {/*
-           * Capped. "Needs you" is the part that is actually asking for something; a vehicle on a
-           * full service schedule can carry a dozen jobs behind it.
-           */}
-          {(showAllLater ? later : later.slice(0, LATER_SHOWN)).map((item, index) => (
-            <PlannedRow key={plannedKey(item)} item={item} vehicle={vehicle} index={index} />
-          ))}
-          {!showAllLater && later.length > LATER_SHOWN ? (
-            <Button
-              label={`${pad(later.length - LATER_SHOWN)} more later`}
-              size="sm"
-              icon="chevron-down"
-              onPress={() => {
-                setShowAllLater(true);
-              }}
-            />
-          ) : null}
-        </>
-      ) : (
-        planned.map((item, index) => (
-          <PlannedRow key={plannedKey(item)} item={item} vehicle={vehicle} index={index} />
-        ))
-      )}
+          <Icon name="add" size={22} color={theme.mutedForeground} />
+          <Text style={[styles.addText, { color: theme.mutedForeground }]}>New reminder</Text>
+        </PressableScale>
+      </Pairs>
     </View>
   );
 }
@@ -1036,49 +1035,66 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xxl,
   },
   emptyText: { fontWeight: '400', textAlign: 'center', marginBottom: spacing.sm },
-  group: { marginTop: spacing.xs },
-
-  emptyCompact: { paddingVertical: spacing.xl },
-
-  reminder: { ...leaf('md'), padding: 10 },
-  reminderTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  reminderTitle: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
-  reminderAside: { fontSize: 11, lineHeight: 15, fontWeight: '400' },
-  reminderHeadline: { fontSize: 15, lineHeight: 19, fontWeight: '700', letterSpacing: -0.2 },
-  // The icon and the percentage are fixed widths, so the ends sit under the cells.
-  gaugeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  cells: { flex: 1, height: 6, flexDirection: 'row', gap: 2 },
-  cell: { flex: 1, borderRadius: 2, overflow: 'hidden' },
-  gaugePercent: { width: 36, textAlign: 'right', fontSize: 10.5, fontWeight: '600' },
-  gaugeEnds: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    marginTop: 3,
-    paddingLeft: 11 + spacing.sm,
-    paddingRight: 36 + spacing.sm,
+  lead: { ...leaf('md'), padding: 14, gap: 12 },
+  leadHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  leadTitle: { fontSize: 16, lineHeight: 21, fontWeight: '600', letterSpacing: -0.3 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 3.5 },
+  leadDue: { flexShrink: 1, fontSize: 13, lineHeight: 17, fontWeight: '600' },
+  // The road: the flag stands on the track, the marker sits across it.
+  road: { height: 22, justifyContent: 'flex-end', marginHorizontal: 2 },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden', marginBottom: 4 },
+  trackFill: { height: '100%', borderRadius: 3 },
+  flag: { position: 'absolute', top: 0, marginLeft: -2 },
+  now: {
+    position: 'absolute',
+    bottom: 1,
+    width: 12,
+    height: 12,
+    marginLeft: -6,
+    borderRadius: 6,
+    borderWidth: 2.5,
   },
-  gaugeEnd: { flexShrink: 1, fontSize: 10, lineHeight: 13 },
-
-  task: {
+  last: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    ...leaf('sm'),
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-    paddingRight: 10,
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 13,
   },
-  taskMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
-  checkSlot: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  check: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
+  lastText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  keyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+  },
+  keyText: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
+  keyRound: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  tile: { flex: 1, ...leaf('md'), padding: 12, gap: 10, minHeight: 112 },
+  tileHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  tileWords: { flex: 1, justifyContent: 'flex-end', gap: 2 },
+  tileTitle: { fontSize: 14, lineHeight: 18, fontWeight: '600', letterSpacing: -0.2 },
+  tileDue: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  addTile: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+  },
+  addText: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
   syncStrip: {
     flexDirection: 'row',
     alignItems: 'center',

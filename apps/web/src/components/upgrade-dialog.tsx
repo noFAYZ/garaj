@@ -40,6 +40,7 @@ export const FEATURE_ICON: Record<Entitlement, IconName> = {
   'income.track': 'money',
   'mileage.report': 'odometer',
   'driver.assign': 'people',
+  'ai.assistant': 'star',
 };
 
 const LIMIT_ICON: Record<Limit, IconName> = {

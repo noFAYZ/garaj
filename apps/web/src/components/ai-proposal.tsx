@@ -14,7 +14,7 @@ import { uploadPhoto } from '@vehicle-os/api-client';
 import { garagesQuery, queryKeys } from '@vehicle-os/api-client/react';
 import type { AiAction, AiProposal, Garage, Vehicle } from '@vehicle-os/contracts';
 import {
-  EVENT_TYPES,
+  LOGGABLE_EVENT_TYPES,
   TRIP_PURPOSES,
   VEHICLE_TYPES,
   type EventType,
@@ -105,7 +105,7 @@ function useSave(run: () => Promise<Settled>, onSaved: (settled: Settled) => voi
 }
 
 const VEHICLE_OPTIONS = VEHICLE_TYPES.map((type) => ({ value: type, label: typeLabel(type) }));
-const KIND_OPTIONS = EVENT_TYPES.filter((kind) => kind !== 'PURCHASE').map((kind) => ({
+const KIND_OPTIONS = LOGGABLE_EVENT_TYPES.filter((kind) => kind !== 'PURCHASE').map((kind) => ({
   value: kind,
   label: humanise(kind),
   icon: <Emoji name={eventEmoji(kind)} size={16} />,

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
+  Image,
   StyleSheet,
   Text,
   TextInput,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 import { parse, SvgAst, type JsxAST } from 'react-native-svg';
 import { EMOJI_ART } from './emoji-art';
+import { GLYPH_ART } from './kind-art';
 import { ICON_ART, type IconName } from './icon-art';
 import { PressableScale, Pulse, spring, useReduceMotion } from './motion';
 import { Skeleton } from './ui';
@@ -700,6 +702,18 @@ export const Glyph = memo(function Glyph({
   size?: number;
 }) {
   const bare = children.replace(VARIATION, '');
+  const drawing = GLYPH_ART[bare];
+  if (drawing) {
+    return (
+      <Image
+        source={drawing}
+        style={{ width: size, height: size }}
+        resizeMode="contain"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
+    );
+  }
   const art = EMOJI_ART[children] ?? EMOJI_ART[bare];
   if (art) {
     return (

@@ -85,6 +85,7 @@ const FEATURE_MARK: Record<Entitlement, { icon: IconName; hue: Hue }> = {
   'income.track': { icon: 'cash', hue: 'chartIncome' },
   'mileage.report': { icon: 'speedometer', hue: 'chartService' },
   'driver.assign': { icon: 'people', hue: 'chartExpense' },
+  'ai.assistant': { icon: 'sparkles', hue: 'chartTrip' },
 };
 
 /** A way of paying, as its card names it. */

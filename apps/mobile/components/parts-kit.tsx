@@ -1,8 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputInstance,
+  type TextInputProps,
+} from 'react-native';
 import type {
+  MaintenancePlan,
   PartLine,
   VehicleDocument,
   PartProduct,
@@ -25,6 +36,7 @@ import {
   partProductKey,
   partSummary as domainSummary,
   partUnitWord,
+  positionsForJob,
   productsFor,
   toPartLine,
   type PartDraft,
@@ -33,28 +45,30 @@ import {
   type RecordedPart,
   type VehicleType,
 } from '@vehicle-os/domain';
-import { documentsQuery, partsQuery, queryKeys } from '@vehicle-os/api-client/react';
-import { amountOnly, digitsOnly, localDay, spanOfDays, stampForDay } from '@vehicle-os/ui';
+import { activityQuery, documentsQuery, partsQuery, queryKeys } from '@vehicle-os/api-client/react';
+import {
+  amountOnly,
+  digitsOnly,
+  dueGauge,
+  localDay,
+  spanOfDays,
+  stampForDay,
+} from '@vehicle-os/ui';
 import { newId } from '@vehicle-os/utils';
 import { Fact, Rail } from '@/components/add-kit';
 import { RemoteImage } from '@/components/remote-image';
+import { useSurface } from '@/components/timeline';
 import { api } from '@/lib/api';
 import { DateField } from '@/lib/date-picker';
 import { dialog, FAILED } from '@/lib/dialog';
 import { DATE_LOCALE, formatDistance, humanise } from '@/lib/format';
-import {
-  Eyebrow,
-  FigureInput,
-  Panel,
-  PanelCell,
-  Segmented,
-  Icon,
-  type IconName,
-} from '@/lib/instrument';
+import { Eyebrow, Icon, type IconName } from '@/lib/instrument';
+import { PART_ART } from '@/lib/kind-art';
+import { MenuSheet } from '@/lib/pickers';
 import { usePendingWrites, type PendingWrite, type SentWrite } from '@/lib/offline';
 import { PressableScale, Rise } from '@/lib/motion';
-import { cardSurface, figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
-import { Button, Skeleton } from '@/lib/ui';
+import { CARD, cardSurface, figure, leaf, radius, spacing, typeScale, useTheme } from '@/lib/theme';
+import { Button, Pairs, Skeleton } from '@/lib/ui';
 
 /*
  * Parts and fluids on the phone (PRD §17): what went into a vehicle, read off its lines. The add
@@ -104,6 +118,7 @@ function groupTint(theme: ReturnType<typeof useTheme>, position: string): string
     case 'ENGINE':
       return theme.chartRefuel;
     case 'DRIVETRAIN':
+    case 'SUSPENSION':
     case 'HULL':
       return theme.chartService;
     case 'BRAKES':
@@ -134,14 +149,19 @@ export function PartIcon({
 }) {
   const theme = useTheme();
   const tint = groupTint(theme, position);
-  const drawing = (
+  const image = PART_ART[position];
+  // A drawing fills its square with no tile behind it (user, 2026-12-02); a Solar glyph keeps its wash.
+  const drawn = bare || image ? size : Math.round(size * 0.56);
+  const drawing = image ? (
+    <Image source={image} style={{ width: drawn, height: drawn }} resizeMode="contain" />
+  ) : (
     <Icon
       name={PART_ICON[position] ?? 'part-other'}
-      size={bare ? size : Math.round(size * 0.56)}
+      size={drawn}
       color={tint ?? theme.mutedForeground}
     />
   );
-  if (bare) return drawing;
+  if (bare || image) return drawing;
   return (
     <View
       accessibilityElementsHidden
@@ -261,17 +281,24 @@ export const draftFor = (position: PartPosition, vehicle: Vehicle, last?: Record
 export const toLine = (draft: PartDraft): PartLine => toPartLine(draft);
 
 /**
- * One line's fields, in the form's own panel: the products this garage used here before, as
- * one-tap chips, then brand and product, grade and part number, and how much.
+ * One line's fields: the products this garage used here before as one-tap chips, then the product
+ * as its own label, how much went in — and for a fluid whether it was changed or topped up — then
+ * `when` (the dialog's fitted day and reading), and for a part how long its cover runs, as chips.
  */
 function PartEditor({
   draft,
   products,
   onChange,
+  from,
+  when,
 }: {
   draft: PartDraft;
   products: readonly PartProduct[];
   onChange: (draft: PartDraft) => void;
+  /** The day it went in, that a warranty's years count from; today when not known. */
+  from?: string;
+  /** Between how much and the warranty: when it went in. */
+  when?: ReactNode;
 }) {
   const spec = partPosition(draft.position)!;
   const offered = productsFor(products, draft.position).slice(0, 8);
@@ -279,9 +306,11 @@ function PartEditor({
   // Any change by hand is no longer "same as last time", nor the photo's word.
   const set = (patch: Partial<PartDraft>) =>
     onChange({ ...draft, ...patch, same: false, read: false });
+  const topped = draft.action === 'TOPPED_UP';
+  const start = from || localDay();
 
   return (
-    <View style={{ gap: spacing.sm }}>
+    <View style={styles.editorBody}>
       {offered.length > 0 ? (
         <ScrollView
           horizontal
@@ -292,7 +321,7 @@ function PartEditor({
           {offered.map((product) => (
             <Fact
               key={partProductKey(product)}
-              icon="refresh"
+              icon={partProductKey(product) === chosen ? undefined : 'refresh'}
               label={partName(product)!}
               selected={partProductKey(product) === chosen}
               onPress={() =>
@@ -310,94 +339,343 @@ function PartEditor({
           ))}
         </ScrollView>
       ) : null}
-      <Panel>
-        <View style={styles.pair}>
-          <WordCell label="Brand" value={draft.brand} onChange={(brand) => set({ brand })} />
-          <WordCell label="Product" value={draft.name} onChange={(name) => set({ name })} />
-        </View>
-        <View style={styles.pair}>
-          <WordCell
-            label={spec.liquid ? 'Grade' : 'Size or type'}
-            value={draft.spec}
-            placeholder={spec.specHint}
-            onChange={(value) => set({ spec: value })}
-          />
-          <WordCell
-            label="Part no."
-            value={draft.partNumber}
-            onChange={(partNumber) => set({ partNumber })}
-          />
-        </View>
-        <View style={styles.pair}>
-          <PanelCell label="Quantity">
-            <FigureInput
-              unit={partUnitWord(draft.unit === 'PIECE' ? null : draft.unit)}
-              value={draft.quantity}
-              onChangeText={(text) => set({ quantity: amountOnly(text) })}
-              placeholder={spec.liquid ? '0.0' : '1'}
-              keyboardType="decimal-pad"
-              accessibilityLabel={`${spec.label} quantity`}
-            />
-          </PanelCell>
-        </View>
-        {/* A row of its own: half a row cut both words short. */}
-        {spec.liquid ? (
-          <View style={styles.pair}>
-            <PanelCell label="This time">
-              <Segmented
-                small
-                value={draft.action}
-                options={[
-                  { value: 'REPLACED', label: 'Changed' },
-                  { value: 'TOPPED_UP', label: 'Topped up' },
-                ]}
-                onChange={(action) => set({ action })}
+      <ProductLabel draft={draft} liquid={spec.liquid === true} hint={spec.specHint} set={set} />
+      <Group
+        label={spec.liquid ? 'How much' : 'How many'}
+        aside={
+          spec.liquid ? (
+            // A fluid goes in two ways.
+            <View style={styles.wrap}>
+              <Fact
+                label="Changed"
+                selected={!topped}
+                onPress={() => set({ action: 'REPLACED' })}
               />
-            </PanelCell>
-          </View>
-        ) : (
-          // A part carries cover — a battery's years, a tyre's road hazard — a fluid does not.
-          <View style={styles.pair}>
-            <PanelCell label="Warranty until" note="Reminded before it ends">
-              <DateField
-                value={draft.warrantyUntil}
-                onChange={(warrantyUntil) => set({ warrantyUntil })}
-                label="Warranty until"
-                placeholder="None"
+              <Fact
+                label="Topped up"
+                selected={topped}
+                onPress={() => set({ action: 'TOPPED_UP' })}
               />
-            </PanelCell>
-          </View>
-        )}
-      </Panel>
+            </View>
+          ) : null
+        }
+      >
+        <Amount
+          value={draft.quantity}
+          unit={draft.unit && draft.unit !== 'PIECE' ? partUnitWord(draft.unit) : undefined}
+          step={spec.liquid ? 0.5 : 1}
+          said={`${spec.label} quantity`}
+          onChange={(quantity) => set({ quantity })}
+        />
+      </Group>
+      {when}
+      {spec.liquid ? null : (
+        // A part carries cover — a battery's years, a tyre's road hazard — a fluid does not.
+        <Group label="Warranty">
+          <DayChips
+            value={draft.warrantyUntil}
+            onChange={(warrantyUntil) => set({ warrantyUntil })}
+            days={[1, 2, 3].map((years) => ({
+              label: `${years} yr`,
+              day: yearsOn(start, years),
+            }))}
+            min={start}
+            label="Warranty until"
+          />
+        </Group>
+      )}
     </View>
   );
 }
 
-function WordCell({
+/** A day as `localDay` writes it, some whole years on; the 29th of February lands on the 28th. */
+function yearsOn(day: string, years: number): string {
+  const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
+  return localDay(
+    { months: years * 12 },
+    new Date(year, month - 1, month === 2 && date === 29 ? 28 : date),
+  );
+}
+
+const SHORT_DAY = new Intl.DateTimeFormat(DATE_LOCALE, { month: 'short', day: 'numeric' });
+
+/** A day as a chip says it: "Nov 30", with its year only when that is not this one. */
+const shortDay = (day: string) => {
+  const date = new Date(`${day}T12:00:00`);
+  return date.getFullYear() === new Date().getFullYear()
+    ? SHORT_DAY.format(date)
+    : DATE.format(date);
+};
+
+/** A small sentence-case heading over a group, with room at its right for a control. */
+function Group({
   label,
-  value,
-  placeholder = '—',
-  onChange,
+  aside,
+  children,
 }: {
   label: string;
-  value: string;
-  placeholder?: string;
-  onChange: (value: string) => void;
+  aside?: ReactNode;
+  children: ReactNode;
 }) {
   const theme = useTheme();
   return (
-    <PanelCell label={label}>
+    <View style={styles.group}>
+      <View style={styles.groupHead}>
+        <Text numberOfLines={1} style={[styles.groupLabel, { color: theme.mutedForeground }]}>
+          {label}
+        </Text>
+        {aside}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/**
+ * The product as the label on its box: the brand small over the name, and under a tear line the
+ * grade (or size) and the part number as pills. One card; a copper edge while any of it is typed in.
+ */
+function ProductLabel({
+  draft,
+  liquid,
+  hint,
+  set,
+}: {
+  draft: PartDraft;
+  liquid: boolean;
+  hint?: string;
+  set: (patch: Partial<PartDraft>) => void;
+}) {
+  const theme = useTheme();
+  const name = useRef<TextInputInstance>(null);
+  const [focused, setFocused] = useState(false);
+  const focus = { onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
+  const words = {
+    placeholderTextColor: theme.placeholder,
+    autoCorrect: false,
+    autoCapitalize: 'words' as const,
+    returnKeyType: 'done' as const,
+    ...focus,
+  };
+  return (
+    <Pressable
+      onPress={() => name.current?.focus()}
+      accessible={false}
+      style={[
+        styles.label,
+        { backgroundColor: theme.muted, borderColor: focused ? theme.primary : 'transparent' },
+      ]}
+    >
       <TextInput
+        value={draft.brand}
+        onChangeText={(brand) => set({ brand })}
+        placeholder="Brand"
+        accessibilityLabel="Brand"
+        maxLength={80}
+        {...words}
+        style={[styles.labelInput, styles.labelBrand, { color: theme.primary }]}
+      />
+      <TextInput
+        ref={name}
+        value={draft.name}
+        onChangeText={(value) => set({ name: value })}
+        placeholder="Product"
+        accessibilityLabel="Product"
+        maxLength={120}
+        {...words}
+        style={[styles.labelInput, styles.labelName, { color: theme.foreground }]}
+      />
+      <View style={styles.tear}>
+        <View style={[styles.tearLine, { borderColor: theme.borderStrong }]} />
+      </View>
+      <View style={styles.wrap}>
+        <PillInput
+          icon={liquid ? 'beaker-outline' : 'resize-outline'}
+          value={draft.spec}
+          onChange={(value) => set({ spec: value })}
+          placeholder={hint ? `e.g. ${hint}` : liquid ? 'Grade' : 'Size'}
+          said={liquid ? 'Grade' : 'Size or type'}
+          fill={theme.cardRaised}
+          {...focus}
+        />
+        <PillInput
+          icon="barcode-outline"
+          value={draft.partNumber}
+          onChange={(partNumber) => set({ partNumber })}
+          placeholder="Part no."
+          said="Part number"
+          autoCapitalize="characters"
+          fill={theme.cardRaised}
+          {...focus}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
+/** A short field as a pill: its icon, what is typed, its unit. */
+function PillInput({
+  icon,
+  value,
+  onChange,
+  placeholder,
+  said,
+  unit,
+  fill,
+  keyboardType,
+  autoCapitalize = 'words',
+  onFocus,
+  onBlur,
+}: {
+  icon: IconName;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  said: string;
+  unit?: string;
+  fill: string;
+  keyboardType?: TextInputProps['keyboardType'];
+  autoCapitalize?: TextInputProps['autoCapitalize'];
+  onFocus?: () => void;
+  onBlur?: () => void;
+}) {
+  const theme = useTheme();
+  const field = useRef<TextInputInstance>(null);
+  return (
+    <Pressable
+      onPress={() => field.current?.focus()}
+      accessible={false}
+      style={[styles.pill, { backgroundColor: fill }]}
+    >
+      <Icon name={icon} size={14} color={theme.mutedForeground} />
+      <TextInput
+        ref={field}
         value={value}
         onChangeText={onChange}
+        onFocus={onFocus}
+        onBlur={onBlur}
         placeholder={placeholder}
         placeholderTextColor={theme.placeholder}
-        accessibilityLabel={label}
-        maxLength={label === 'Product' ? 120 : 80}
-        autoCapitalize="words"
-        style={[typeScale.headline, styles.word, { color: theme.foreground }]}
+        accessibilityLabel={said}
+        keyboardType={keyboardType}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={false}
+        maxLength={80}
+        returnKeyType="done"
+        style={[styles.pillInput, keyboardType ? figure : null, { color: theme.foreground }]}
       />
-    </PanelCell>
+      {unit ? (
+        <Text style={[styles.pillUnit, { color: theme.mutedForeground }]}>{unit}</Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/**
+ * How much, as a figure between − and +: a whole piece a press, or half a litre or quart; anything
+ * finer is typed.
+ */
+function Amount({
+  value,
+  unit,
+  step,
+  said,
+  onChange,
+}: {
+  value: string;
+  unit?: string;
+  step: number;
+  said: string;
+  onChange: (value: string) => void;
+}) {
+  const theme = useTheme();
+  const amount = Number(value) || 0;
+  const nudge = (by: number) => onChange(String(Math.max(0, Math.round((amount + by) * 10) / 10)));
+  const key = (icon: IconName, label: string, by: number) => (
+    <PressableScale
+      onPress={() => {
+        nudge(by);
+      }}
+      disabled={by < 0 && amount <= 0}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      scaleTo={0.88}
+      style={[styles.stepKey, { backgroundColor: theme.cardRaised }]}
+    >
+      <Icon name={icon} size={18} color={theme.foreground} />
+    </PressableScale>
+  );
+  return (
+    <View style={[styles.amount, { backgroundColor: theme.muted }]}>
+      {key('remove', `Less, ${said}`, -step)}
+      <View style={styles.amountMiddle}>
+        <TextInput
+          value={value}
+          onChangeText={(text) => onChange(amountOnly(text))}
+          placeholder={step < 1 ? '0' : '1'}
+          placeholderTextColor={theme.placeholder}
+          keyboardType="decimal-pad"
+          accessibilityLabel={said}
+          returnKeyType="done"
+          style={[figure, styles.amountFigure, { color: theme.foreground }]}
+        />
+        {unit ? (
+          <Text style={[styles.amountUnit, { color: theme.mutedForeground }]}>{unit}</Text>
+        ) : null}
+      </View>
+      {key('add', `More, ${said}`, step)}
+    </View>
+  );
+}
+
+/**
+ * A day chosen with chips: the days people mean most and a calendar chip for any other — which,
+ * once a day is picked there, wears it. A press on the chosen one lets it go: no day.
+ */
+function DayChips({
+  value,
+  onChange,
+  days,
+  min,
+  max,
+  label,
+}: {
+  value: string;
+  onChange: (day: string) => void;
+  days: readonly { label: string; day: string }[];
+  min?: string;
+  max?: string;
+  /** What the calendar is for, as a screen reader says it. */
+  label: string;
+}) {
+  const other = value !== '' && !days.some((option) => option.day === value);
+  return (
+    <View style={styles.wrap}>
+      {days.map((option) => (
+        <Fact
+          key={option.label}
+          label={option.label}
+          selected={option.day === value}
+          onPress={() => onChange(option.day === value ? '' : option.day)}
+        />
+      ))}
+      <DateField
+        value={value}
+        onChange={onChange}
+        min={min}
+        max={max}
+        label={label}
+        trigger={(_said, open) => (
+          <Fact
+            icon={other ? undefined : 'calendar-outline'}
+            label={other ? shortDay(value) : 'Pick'}
+            selected={other}
+            onPress={open}
+            onRemove={other ? () => onChange('') : undefined}
+          />
+        )}
+      />
+    </View>
   );
 }
 
@@ -575,6 +853,12 @@ function wear(
   };
 }
 
+/** A reading's figure and its unit: "3,460 mi" → ["3,460", "mi"]; "Today" → ["Today", ""]. */
+const splitUnit = (text: string): [string, string] => {
+  const at = text.lastIndexOf(' ');
+  return at > 0 ? [text.slice(0, at), text.slice(at + 1)] : [text, ''];
+};
+
 /** "Warranty until 3 Mar 2028", or that it has ended; nothing without one. */
 function warrantyText(
   until: string | null,
@@ -658,138 +942,248 @@ function useLineActions(vehicleId: string) {
   return { edit, remove, hold, attach, open };
 }
 
+/** How far through its service a position is: the most worn reminder whose job covers it. */
+type Life = { progress: number; status: MaintenancePlan['status'] };
+
+function useLives(vehicleId: string): ReadonlyMap<string, Life> {
+  // The Due tab's own read, so the cache, not another request.
+  const activity = useQuery(activityQuery(api, vehicleId));
+  return useMemo(() => {
+    const lives = new Map<string, Life>();
+    for (const item of activity.data?.planned ?? []) {
+      if (item.kind !== 'SCHEDULE') continue;
+      const gauge = dueGauge(item.schedule);
+      if (!gauge) continue;
+      for (const position of positionsForJob(item.schedule.title)) {
+        if (gauge.progress > (lives.get(position)?.progress ?? -1)) {
+          lives.set(position, { progress: gauge.progress, status: item.schedule.status });
+        }
+      }
+    }
+    return lives;
+  }, [activity.data]);
+}
+
 /**
- * A position with something fitted: its glyph, its name over what is there, since when and its
- * cover; flush right, how far it has gone and how long it has been in, in the ledger's mono.
- * Pressed, it opens every line it has had, newest first, and what can be done: fit a new one,
- * correct this one, or remove it.
+ * A position with something fitted, as a tile: its drawing, its name over what is there, a bar of
+ * its service used when a reminder covers it, and how far and how long it has been in. Its cover,
+ * its papers and a line still on this phone are marks in the corner, not words.
  */
-function FittedRow({
+function PartTile({
+  part,
+  vehicle,
+  life,
+  papers,
+  onPress,
+}: {
+  part: PartLike;
+  vehicle: Vehicle;
+  life: Life | undefined;
+  papers: number;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const surface = useSurface();
+  const label = positionLabel(part.position);
+  const warranty = warrantyText(part.warrantyUntil);
+  const covered = warranty && !warranty.ended;
+  const { driven, age, since } = wear(part, vehicle);
+  // "3,460 mi" → the figure and its unit, drawn apart.
+  const lead = splitUnit(driven ?? age ?? '—');
+  const tone =
+    life?.status === 'OVERDUE'
+      ? theme.destructive
+      : life?.status === 'DUE_SOON'
+        ? theme.warning
+        : theme.primary;
+  return (
+    <PressableScale
+      onPress={() => {
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={[
+        `${label}: ${partSummary(part)}`,
+        since ? `fitted ${since}` : 'date not recorded',
+        driven ? `${driven} since` : null,
+        life ? `${Math.round(life.progress * 100)}% of its service used` : null,
+        covered ? warranty.text : null,
+        papers > 0 ? `${papers} ${papers === 1 ? 'attachment' : 'attachments'}` : null,
+        part.local ? 'waiting to sync' : null,
+      ]
+        .filter(Boolean)
+        .join(', ')}
+      accessibilityHint="Shows its history and what can be done."
+      scaleTo={0.97}
+      style={[styles.partTile, { backgroundColor: surface }]}
+    >
+      <View style={styles.partTop}>
+        <PartIcon position={part.position} size={36} />
+        {/* The wear as a tag in ink, black by day and white at night: the figure big, its unit small. */}
+        <View style={[styles.partWear, { backgroundColor: theme.foreground }]}>
+          <View style={styles.wearLine}>
+            <Text
+              numberOfLines={1}
+              style={[figure, styles.wearFigure, { color: theme.background }]}
+            >
+              {lead[0]}
+            </Text>
+            {lead[1] ? (
+              // Quieter by opacity, not by colour: high-contrast text would redraw a faint colour solid.
+              <Text style={[styles.wearUnit, { color: theme.background }]}>{lead[1]}</Text>
+            ) : null}
+          </View>
+          {driven && age ? (
+            <Text numberOfLines={1} style={[styles.wearAge, { color: theme.background }]}>
+              {age}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      <View>
+        <View style={styles.partHead}>
+          <Text numberOfLines={1} style={[styles.partName, { color: theme.foreground }]}>
+            {label}
+          </Text>
+          {part.local ? <Icon name="cloud-upload-outline" size={13} color={theme.warning} /> : null}
+          {covered ? (
+            <Icon
+              name="shield-checkmark"
+              size={13}
+              color={warranty.soon ? theme.warning : theme.success}
+            />
+          ) : null}
+          {papers > 0 ? <Icon name="attach" size={13} color={theme.mutedForeground} /> : null}
+        </View>
+        <Text numberOfLines={1} style={[styles.partProduct, { color: theme.mutedForeground }]}>
+          {partSummary(part)}
+          {part.action === 'TOPPED_UP' ? ' · top-up' : ''}
+        </Text>
+      </View>
+      {life ? (
+        <View style={[styles.life, { backgroundColor: theme.background }]}>
+          <View
+            style={[
+              styles.lifeFill,
+              { width: `${Math.min(1, life.progress) * 100}%`, backgroundColor: tone },
+            ]}
+          />
+        </View>
+      ) : null}
+    </PressableScale>
+  );
+}
+
+/** One of a part's quick actions in its sheet: a drawing over a word. */
+function SheetAction({
+  icon,
+  label,
+  destructive = false,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  destructive?: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const ink = destructive ? theme.destructive : theme.foreground;
+  return (
+    <PressableScale
+      onPress={() => {
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      scaleTo={0.95}
+      style={[
+        styles.sheetAction,
+        { backgroundColor: destructive ? theme.destructiveSoft : theme.muted },
+      ]}
+    >
+      <Icon name={icon} size={20} color={ink} />
+      <Text numberOfLines={1} style={[styles.sheetActionText, { color: ink }]}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
+}
+
+/**
+ * A part, opened: what is there now as a few facts — when, how far since, its cover — then what
+ * was there before, its papers, and what can be done: fit a new one, attach, edit, remove. Every
+ * action closes the sheet first, so a confirm draws over the page rather than behind the sheet.
+ */
+function PartSheet({
   part,
   history,
   vehicle,
-  open,
-  onToggle,
+  papers,
   actions,
   onReplace,
-  papers,
+  onClose,
 }: {
   part: PartLike;
   history: readonly PartLike[];
   vehicle: Vehicle;
-  open: boolean;
-  onToggle: () => void;
+  papers: readonly VehicleDocument[];
   actions: ReturnType<typeof useLineActions>;
   onReplace: () => void;
-  /** What is filed against this line: its receipt, its warranty card, photos. */
-  papers: readonly VehicleDocument[];
+  onClose: () => void;
 }) {
   const theme = useTheme();
-  const label = positionLabel(part.position);
-  const earlier = history.length - 1;
   const warranty = warrantyText(part.warrantyUntil);
-  const { driven, age, since } = wear(part, vehicle);
+  const { driven, since } = wear(part, vehicle);
+  const earlier = history.filter((line) => line.id !== part.id);
+  const then = (act: () => void) => () => {
+    onClose();
+    act();
+  };
+  const facts = [
+    { icon: 'calendar-outline' as const, text: since ?? 'Date not recorded', color: undefined },
+    driven ? { icon: 'speedometer-outline' as const, text: driven, color: undefined } : null,
+    warranty
+      ? {
+          icon: 'shield-checkmark' as const,
+          // The shield already says warranty.
+          text: `${warranty.ended ? 'Ended' : 'Until'} ${DATE.format(new Date(`${part.warrantyUntil}T00:00:00`))}`,
+          color: warranty.ended
+            ? theme.mutedForeground
+            : warranty.soon
+              ? theme.warning
+              : theme.success,
+        }
+      : null,
+  ].filter((fact) => fact !== null);
   return (
-    <View>
-      <PressableScale
-        onPress={() => {
-          onToggle();
-        }}
-        onLongPress={() => actions.hold(part)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={[
-          `${label}: ${partSummary(part)}`,
-          since ? `fitted ${since}` : 'date not recorded',
-          driven ? `${driven} since` : null,
-          warranty?.text,
-          earlier > 0 ? `${earlier} earlier` : null,
-          papers.length > 0
-            ? `${papers.length} ${papers.length === 1 ? 'attachment' : 'attachments'}`
-            : null,
-          part.local ? 'waiting to sync' : null,
-        ]
-          .filter(Boolean)
-          .join(', ')}
-        accessibilityHint="Shows its history and what can be done."
-        scaleTo={0.99}
-        style={styles.line}
-      >
-        <PartIcon position={part.position} size={40} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text numberOfLines={1} style={[styles.rowTitle, { color: theme.foreground }]}>
-            {label}
-          </Text>
-          <Text numberOfLines={1} style={[styles.rowProduct, { color: theme.mutedForeground }]}>
-            {partSummary(part)}
-            {part.action === 'TOPPED_UP' ? ' · top-up' : ''}
-          </Text>
-          {part.local || (warranty && !warranty.ended) || papers.length > 0 ? (
-            <View style={styles.flags}>
-              {papers.length > 0 ? (
-                <View style={styles.flag}>
-                  <Icon name="attach" size={13} color={theme.mutedForeground} />
-                  <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
-                    {papers.length}
-                  </Text>
-                </View>
-              ) : null}
-              {part.local ? (
-                <View style={styles.flag}>
-                  <Icon name="cloud-upload-outline" size={12} color={theme.warning} />
-                  <Text style={[typeScale.caption, { color: theme.warning }]}>Waiting to sync</Text>
-                </View>
-              ) : null}
-              {warranty && !warranty.ended ? (
-                <View style={styles.flag}>
-                  <Icon
-                    name="shield-checkmark"
-                    size={11}
-                    color={warranty.soon ? theme.warning : theme.success}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      typeScale.caption,
-                      { color: warranty.soon ? theme.warning : theme.mutedForeground },
-                    ]}
-                  >
-                    {warranty.soon ? warranty.text : 'Under warranty'}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-        {/* The wear, flush right: how far on it, over how long. */}
-        <View style={styles.wear}>
-          <Text style={[figure, styles.wearFigure, { color: theme.foreground }]}>
-            {driven ?? age ?? '—'}
-          </Text>
-          <Text style={[figure, styles.wearAge, { color: theme.mutedForeground }]}>
-            {driven ? age : since ? since : 'no date'}
-          </Text>
-        </View>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={15} color={theme.mutedForeground} />
-      </PressableScale>
-      {open ? (
+    <MenuSheet
+      title={positionLabel(part.position)}
+      message={`${partSummary(part)}${part.action === 'TOPPED_UP' ? ' · top-up' : ''}`}
+      onClose={onClose}
+    >
+      <View style={styles.facts}>
+        {facts.map((fact) => (
+          <View key={fact.icon} style={[styles.fact, { backgroundColor: theme.muted }]}>
+            <Icon name={fact.icon} size={13} color={fact.color ?? theme.mutedForeground} />
+            <Text numberOfLines={1} style={[figure, styles.factText, { color: theme.foreground }]}>
+              {fact.text}
+            </Text>
+          </View>
+        ))}
+      </View>
+      {earlier.length > 0 ? (
         <View style={styles.history}>
-          {history.map((line) => (
+          {earlier.map((line) => (
             <PressableScale
               key={line.id}
-              onLongPress={() => actions.hold(line)}
+              onLongPress={then(() => actions.hold(line))}
               accessibilityRole="text"
               accessibilityLabel={`${line.fittedAt ? DATE.format(new Date(line.fittedAt)) : 'Date not recorded'}, ${partSummary(line)}${line.action === 'TOPPED_UP' ? ', top-up' : ''}`}
               accessibilityHint="Hold to edit or remove."
               scaleTo={0.99}
               style={styles.past}
             >
-              <View
-                style={[
-                  styles.pastDot,
-                  { backgroundColor: line.id === part.id ? theme.primary : theme.borderStrong },
-                ]}
-              />
+              <View style={[styles.pastDot, { backgroundColor: theme.borderStrong }]} />
               <Text style={[figure, styles.pastDate, { color: theme.mutedForeground }]}>
                 {line.fittedAt ? DATE.format(new Date(line.fittedAt)) : '—'}
               </Text>
@@ -798,72 +1192,61 @@ function FittedRow({
                 style={[typeScale.caption, { flex: 1, color: theme.foreground }]}
               >
                 {partSummary(line)}
-                {line.action === 'TOPPED_UP' ? '  · top-up' : ''}
+                {line.action === 'TOPPED_UP' ? ' · top-up' : ''}
               </Text>
             </PressableScale>
           ))}
-          {papers.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.papers}
-            >
-              {papers.map((paper) => (
-                <PressableScale
-                  key={paper.id}
-                  onPress={() => {
-                    actions.open(paper);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${paper.title}`}
-                  scaleTo={0.94}
-                  style={[
-                    styles.paper,
-                    { backgroundColor: theme.muted, borderColor: theme.border },
-                  ]}
-                >
-                  <RemoteImage
-                    uri={paper.thumbnailUrl}
-                    cacheKey={`document:${paper.id}`}
-                    style={StyleSheet.absoluteFill}
-                    contentFit="cover"
-                    accessibilityIgnoresInvertColors
-                    fallback={
-                      <Icon
-                        name={
-                          paper.mimeType === 'application/pdf'
-                            ? 'document-text-outline'
-                            : 'document-outline'
-                        }
-                        size={20}
-                        color={theme.mutedForeground}
-                      />
-                    }
-                  />
-                </PressableScale>
-              ))}
-            </ScrollView>
-          ) : null}
-          <View style={styles.actions}>
-            <Button size="xs" icon="add" label="Fit new" onPress={onReplace} />
-            <Button size="xs" icon="attach" label="Attach" onPress={() => actions.attach(part)} />
-            <Button
-              size="xs"
-              icon="create-outline"
-              label="Edit"
-              onPress={() => actions.edit(part)}
-            />
-            <Button
-              size="xs"
-              variant="ghost"
-              icon="trash-outline"
-              label="Remove"
-              onPress={() => actions.remove(part)}
-            />
-          </View>
         </View>
       ) : null}
-    </View>
+      {papers.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.papers}
+        >
+          {papers.map((paper) => (
+            <PressableScale
+              key={paper.id}
+              onPress={then(() => actions.open(paper))}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${paper.title}`}
+              scaleTo={0.94}
+              style={[styles.paper, { backgroundColor: theme.muted, borderColor: theme.border }]}
+            >
+              <RemoteImage
+                uri={paper.thumbnailUrl}
+                cacheKey={`document:${paper.id}`}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                accessibilityIgnoresInvertColors
+                fallback={
+                  <Icon
+                    name={
+                      paper.mimeType === 'application/pdf'
+                        ? 'document-text-outline'
+                        : 'document-outline'
+                    }
+                    size={20}
+                    color={theme.mutedForeground}
+                  />
+                }
+              />
+            </PressableScale>
+          ))}
+        </ScrollView>
+      ) : null}
+      <View style={styles.sheetActions}>
+        <SheetAction icon="add" label="Fit new" onPress={then(onReplace)} />
+        <SheetAction icon="attach" label="Attach" onPress={then(() => actions.attach(part))} />
+        <SheetAction icon="create-outline" label="Edit" onPress={then(() => actions.edit(part))} />
+        <SheetAction
+          icon="trash-outline"
+          label="Remove"
+          destructive
+          onPress={then(() => actions.remove(part))}
+        />
+      </View>
+    </MenuSheet>
   );
 }
 
@@ -875,9 +1258,10 @@ const dayOf = (iso: string) => {
 };
 
 /**
- * Recording what is fitted now without an entry — or correcting a line already recorded. The
- * line's fields and, for a line of its own, when it went in and at what reading; a line on an
- * entry keeps the entry's. Sent at once, not queued: a record of the past, typed at leisure.
+ * Recording what is fitted now without an entry — or correcting a line already recorded — as the
+ * body of the add-part dialog: the line's fields and, for a line of its own, when it went in and
+ * at what reading; a line on an entry keeps the entry's. Sent at once, not queued: a record of
+ * the past, typed at leisure.
  */
 export function PartForm({
   vehicle,
@@ -886,7 +1270,6 @@ export function PartForm({
   last,
   products,
   onDone,
-  onCancel = onDone,
 }: {
   vehicle: Vehicle;
   position: PartPosition;
@@ -897,8 +1280,6 @@ export function PartForm({
   products: readonly PartProduct[];
   /** Saved. */
   onDone: () => void;
-  /** The ×: by default the same as done. */
-  onCancel?: () => void;
 }) {
   const theme = useTheme();
   const queryClient = useQueryClient();
@@ -911,6 +1292,8 @@ export function PartForm({
     part?.odometer != null && !onEntry ? String(part.odometer) : '',
   );
   const unit = vehicle.odometerUnit === 'MI' ? 'mi' : 'km';
+  const today = localDay();
+  const reading = vehicle.currentOdometer;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -944,160 +1327,143 @@ export function PartForm({
   });
 
   return (
-    <Rise style={[styles.card, styles.recording, cardSurface(theme)]}>
-      <View style={styles.lineHead}>
-        <PartIcon position={position} size={32} />
-        <Text style={[typeScale.headline, { flex: 1, color: theme.foreground }]}>
-          {positionLabel(position)}
-        </Text>
-        <PressableScale
-          onPress={onCancel}
-          accessibilityRole="button"
-          accessibilityLabel="Cancel"
-          hitSlop={8}
-          scaleTo={0.85}
-        >
-          <Icon name="close" size={18} color={theme.mutedForeground} />
-        </PressableScale>
-      </View>
-      <PartEditor draft={draft} products={products} onChange={setDraft} />
-      {onEntry ? (
-        <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
-          Fitted with its entry on {DATE.format(new Date(part!.fittedAt!))} — the entry’s date is
-          the line’s.
-        </Text>
-      ) : (
-        <Panel>
-          <View style={styles.pair}>
-            <PanelCell label="Fitted" note="If you know">
-              <DateField
-                value={day}
-                onChange={setDay}
-                max={localDay()}
-                label="Fitted"
-                placeholder="Not sure"
-              />
-            </PanelCell>
-            <PanelCell label="At" note="Optional">
-              <FigureInput
-                unit={unit}
-                value={odometer ? Number(odometer).toLocaleString() : ''}
-                onChangeText={(text) => setOdometer(digitsOnly(text, 9))}
-                placeholder="0"
-                keyboardType="number-pad"
-                accessibilityLabel={`Odometer when fitted, in ${unit}`}
-              />
-            </PanelCell>
-          </View>
-        </Panel>
-      )}
+    <>
+      <ScrollView
+        style={styles.formBody}
+        contentContainerStyle={{ gap: spacing.sm }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <PartEditor
+          draft={draft}
+          products={products}
+          onChange={setDraft}
+          from={onEntry && part?.fittedAt ? dayOf(part.fittedAt) : day}
+          when={
+            onEntry ? (
+              <View style={[styles.onEntry, { backgroundColor: theme.muted }]}>
+                <Icon name="link-outline" size={14} color={theme.mutedForeground} />
+                <Text
+                  numberOfLines={1}
+                  style={[styles.onEntryText, { color: theme.mutedForeground }]}
+                >
+                  Fitted with its entry · {DATE.format(new Date(part!.fittedAt!))}
+                </Text>
+              </View>
+            ) : (
+              <Group label="Fitted">
+                <DayChips
+                  value={day}
+                  onChange={setDay}
+                  days={[
+                    { label: 'Today', day: today },
+                    { label: 'Yesterday', day: localDay({ days: -1 }) },
+                  ]}
+                  max={today}
+                  label="Fitted"
+                />
+                <View style={styles.reading}>
+                  <PillInput
+                    icon="speedometer-outline"
+                    value={odometer ? Number(odometer).toLocaleString() : ''}
+                    onChange={(text) => setOdometer(digitsOnly(text, 9))}
+                    placeholder="Odometer"
+                    said={`Odometer when fitted, in ${unit}`}
+                    unit={unit}
+                    keyboardType="number-pad"
+                    fill={theme.muted}
+                  />
+                  {reading !== null ? (
+                    // The reading now, for a part fitted today.
+                    <Fact
+                      label={`Now ${reading.toLocaleString()}`}
+                      selected={odometer === String(reading)}
+                      onPress={() =>
+                        setOdometer(odometer === String(reading) ? '' : String(reading))
+                      }
+                    />
+                  ) : null}
+                </View>
+              </Group>
+            )
+          }
+        />
+      </ScrollView>
       {save.isError ? (
         <Text accessibilityRole="alert" style={[typeScale.caption, { color: theme.destructive }]}>
           {(save.error as Error).message}
         </Text>
       ) : null}
       <Button
-        label={part ? 'Save the change' : 'Save what’s fitted'}
+        label={part ? 'Save changes' : `Save ${positionLabel(position).toLowerCase()}`}
         icon="checkmark"
         variant="primary"
+        size="lg"
+        pill
         loading={save.isPending}
         onPress={() => save.mutate()}
       />
-    </Rise>
+    </>
   );
 }
 
-const GROUP_LABEL: Record<(typeof PART_GROUPS)[number], string> = {
-  ENGINE: 'Engine',
-  DRIVETRAIN: 'Drivetrain',
-  BRAKES: 'Brakes',
-  TYRES: 'Tyres',
-  ELECTRICAL: 'Electrical',
-  BODY: 'Body',
-  HULL: 'Hull',
-  OTHER: 'Other parts',
-};
-
-const NO_PAPERS: readonly VehicleDocument[] = [];
-
-/** Tiles to a row in the position grid. */
-const GRID = 3;
-const GRID_GAP = 8;
-
 /**
- * Positions as a grid of tiles, grouped as a workshop would — engine, brakes, tyres — each its
- * glyph over its name; one already fitted wears a green dot. A press picks it.
+ * Which position, when the dialog opens without one: a chip each, in the workshop's order — the
+ * drawing and the name, a green dot on one already fitted.
  */
-export function PositionGrid({
+export function PositionPicker({
   positions,
   current,
   onPick,
 }: {
   positions: readonly PartPosition[];
-  /** What is fitted where, to mark those tiles. */
-  current?: ReadonlyMap<string, PartLike>;
+  current: ReadonlyMap<string, PartLike>;
   onPick: (position: PartPosition) => void;
 }) {
   const theme = useTheme();
-  const [width, setWidth] = useState(0);
-  const tile = width > 0 ? (width - GRID_GAP * (GRID - 1)) / GRID : 0;
-  const groups = PART_GROUPS.map((group) => ({
-    group,
-    positions: positions.filter((position) => (partPosition(position)?.group ?? 'OTHER') === group),
-  })).filter((entry) => entry.positions.length > 0);
+  const ordered = PART_GROUPS.flatMap((group) =>
+    positions.filter((position) => (partPosition(position)?.group ?? 'OTHER') === group),
+  );
   return (
-    <View
-      style={{ gap: spacing.md }}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-    >
-      {tile > 0
-        ? groups.map(({ group, positions: inGroup }) => (
-            <View key={group} style={{ gap: spacing.sm }}>
-              <Eyebrow>{GROUP_LABEL[group]}</Eyebrow>
-              <View style={styles.grid}>
-                {inGroup.map((position) => {
-                  const fitted = current?.get(position);
-                  return (
-                    <PressableScale
-                      key={position}
-                      onPress={() => {
-                        onPick(position);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${positionLabel(position)}${fitted ? `, fitted: ${partSummary(fitted)}` : ''}`}
-                      scaleTo={0.95}
-                      style={[styles.tile, { width: tile, backgroundColor: theme.muted }]}
-                    >
-                      <PartIcon position={position} size={40} />
-                      <Text
-                        numberOfLines={2}
-                        style={[styles.tileLabel, { color: theme.foreground }]}
-                      >
-                        {positionLabel(position)}
-                      </Text>
-                      {fitted ? (
-                        <View style={[styles.tileDot, { backgroundColor: theme.success }]} />
-                      ) : null}
-                    </PressableScale>
-                  );
-                })}
-              </View>
-            </View>
-          ))
-        : null}
-    </View>
+    <ScrollView style={styles.formBody} contentContainerStyle={styles.picks}>
+      {ordered.map((position) => {
+        const fitted = current.get(position);
+        return (
+          <PressableScale
+            key={position}
+            onPress={() => {
+              onPick(position);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`${positionLabel(position)}${fitted ? `, fitted: ${partSummary(fitted)}` : ''}`}
+            scaleTo={0.95}
+            style={[styles.pick, { backgroundColor: theme.muted }]}
+          >
+            <PartIcon position={position} size={16} bare />
+            <Text numberOfLines={1} style={[styles.pickText, { color: theme.foreground }]}>
+              {positionLabel(position)}
+            </Text>
+            {fitted ? <View style={[styles.pickDot, { backgroundColor: theme.success }]} /> : null}
+          </PressableScale>
+        );
+      })}
+    </ScrollView>
   );
 }
 
+const NO_PAPERS: readonly VehicleDocument[] = [];
+
 /**
- * The vehicle's parts: what is fitted at each position, grouped as a workshop would, each with its
- * history and its actions a tap away; then the positions with nothing recorded and Other, a tile
- * each, one tap to record what is there now.
+ * The vehicle's parts: what is fitted, a tile each, two to a row in the workshop's order — engine,
+ * brakes, tyres — the drawing's colour saying which; a tile opens its sheet. Then every position
+ * with nothing recorded as an empty slot, one tap to record what is there now.
  */
 export function VehicleParts({ vehicle }: { vehicle: Vehicle }) {
   const theme = useTheme();
+  const surface = useSurface();
   const router = useRouter();
   const { query, history, current, positions } = useParts(vehicle);
+  const lives = useLives(vehicle.id);
   const [open, setOpen] = useState<string | null>(null);
   const actions = useLineActions(vehicle.id);
   // The Docs tab's own read, so this is the cache, not another request.
@@ -1118,110 +1484,107 @@ export function VehicleParts({ vehicle }: { vehicle: Vehicle }) {
 
   if (query.isPending) {
     return (
-      <View accessibilityRole="progressbar" accessibilityLabel="Loading parts" style={{ gap: 8 }}>
-        {[0, 1].map((index) => (
-          <Skeleton key={index} width="100%" height={72} radius={16} />
-        ))}
+      <View accessibilityRole="progressbar" accessibilityLabel="Loading parts">
+        <Pairs>
+          {[0, 1, 2, 3].map((index) => (
+            <Skeleton key={index} height={150} radius={CARD.md} />
+          ))}
+        </Pairs>
       </View>
     );
   }
   if (query.isError && !query.data) {
     return (
-      <View style={[styles.card, styles.empty, cardSurface(theme)]}>
+      <View style={[styles.empty, { backgroundColor: surface }]}>
         <Text style={[typeScale.caption, { color: theme.mutedForeground, textAlign: 'center' }]}>
           {(query.error as Error).message}
         </Text>
-        <Button label="Try again" onPress={() => void query.refetch()} />
+        <Button label="Try again" size="sm" onPress={() => void query.refetch()} />
       </View>
     );
   }
 
-  const others = history.filter((part) => part.position === 'OTHER');
-  const groups = PART_GROUPS.map((group) => ({
-    group,
-    positions: [...current.keys()].filter(
-      (position) => position !== 'OTHER' && (partPosition(position)?.group ?? 'OTHER') === group,
-    ),
-  })).filter((entry) => entry.positions.length > 0);
-  const unrecorded = positions.filter((position) => position !== 'OTHER' && !current.has(position));
   const fitted = [
-    ...groups.flatMap((entry) => entry.positions.map((position) => current.get(position)!)),
-    ...others,
+    ...PART_GROUPS.flatMap((group) =>
+      [...current.keys()]
+        .filter(
+          (position) =>
+            position !== 'OTHER' && (partPosition(position)?.group ?? 'OTHER') === group,
+        )
+        .map((position) => current.get(position)!),
+    ),
+    // Anything the list does not name is a line of its own, each its own tile.
+    ...history.filter((part) => part.position === 'OTHER'),
   ];
-
-  const row = (part: PartLike, lines: readonly PartLike[]) => (
-    <FittedRow
-      part={part}
-      history={lines}
-      vehicle={vehicle}
-      open={open === part.id}
-      onToggle={() => setOpen(open === part.id ? null : part.id)}
-      actions={actions}
-      onReplace={() => add(part.position)}
-      papers={papersByPart.get(part.id) ?? NO_PAPERS}
-    />
-  );
+  const slots = [
+    ...positions.filter((position) => position !== 'OTHER' && !current.has(position)),
+    ...(positions.includes('OTHER') ? (['OTHER'] as const) : []),
+  ];
+  const opened = fitted.find((part) => part.id === open);
+  const linesOf = (part: PartLike) =>
+    part.position === 'OTHER' ? [part] : history.filter((line) => line.position === part.position);
 
   return (
     <View style={{ gap: spacing.lg }}>
       {fitted.length === 0 ? (
-        <View style={[styles.card, styles.empty, cardSurface(theme)]}>
-          <Icon name="construct-outline" size={26} color={theme.mutedForeground} />
+        <View style={[styles.empty, { backgroundColor: surface }]}>
+          <Icon name="parts" size={30} color={theme.mutedForeground} />
           <Text style={[typeScale.headline, { color: theme.foreground }]}>
-            What’s in it, and since when
-          </Text>
-          <Text style={[typeScale.label, styles.emptyText, { color: theme.mutedForeground }]}>
-            Record the oil, tyres and battery fitted now. Every service you log fills it in, and
-            next time is one tap: same as last time.
+            Nothing recorded yet
           </Text>
         </View>
-      ) : null}
+      ) : (
+        <Pairs>
+          {fitted.map((part) => (
+            <PartTile
+              key={part.id}
+              part={part}
+              vehicle={vehicle}
+              life={part.position === 'OTHER' ? undefined : lives.get(part.position)}
+              papers={papersByPart.get(part.id)?.length ?? 0}
+              onPress={() => setOpen(part.id)}
+            />
+          ))}
+        </Pairs>
+      )}
 
-      {groups.map(({ group, positions: inGroup }, index) => (
-        <Rise key={group} index={index + 1} style={{ gap: spacing.sm }}>
-          <Eyebrow>{GROUP_LABEL[group]}</Eyebrow>
-          <View style={[styles.card, cardSurface(theme)]}>
-            {inGroup.map((position, place) => (
-              <Fragment key={position}>
-                {place > 0 ? (
-                  <View style={[styles.rule, { backgroundColor: theme.border }]} />
-                ) : null}
-                {row(
-                  current.get(position)!,
-                  history.filter((part) => part.position === position),
-                )}
-              </Fragment>
-            ))}
-          </View>
-        </Rise>
-      ))}
-
-      {others.length > 0 ? (
-        <View style={{ gap: spacing.sm }}>
-          <Eyebrow>{GROUP_LABEL.OTHER}</Eyebrow>
-          <View style={[styles.card, cardSurface(theme)]}>
-            {others.map((part, place) => (
-              <Fragment key={part.id}>
-                {place > 0 ? (
-                  <View style={[styles.rule, { backgroundColor: theme.border }]} />
-                ) : null}
-                {row(part, [part])}
-              </Fragment>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {/* What is not recorded yet, a tile each — and Other, for anything the list does not name. */}
+      {/* What is not recorded yet, an empty slot each — and Other, for anything the list does not name. */}
       <View style={{ gap: spacing.sm }}>
-        <Text style={[typeScale.headline, { color: theme.foreground }]}>
-          {unrecorded.length > 0 ? 'Not recorded yet' : 'Add a part'}
-        </Text>
-        <PositionGrid
-          positions={[...unrecorded, ...(positions.includes('OTHER') ? (['OTHER'] as const) : [])]}
-          onPick={(position) => add(position)}
-        />
+        <Text style={[styles.slotsHead, { color: theme.mutedForeground }]}>Add a part</Text>
+        <View style={styles.slots}>
+          {slots.map((position) => (
+            <PressableScale
+              key={position}
+              onPress={() => add(position)}
+              accessibilityRole="button"
+              accessibilityLabel={`Record ${positionLabel(position).toLowerCase()}`}
+              scaleTo={0.95}
+              style={[styles.slot, { borderColor: theme.borderStrong }]}
+            >
+              {position === 'OTHER' ? (
+                <Icon name="add" size={15} color={theme.mutedForeground} />
+              ) : (
+                <PartIcon position={position} size={15} bare />
+              )}
+              <Text numberOfLines={1} style={[styles.slotText, { color: theme.foreground }]}>
+                {position === 'OTHER' ? 'Other' : positionLabel(position)}
+              </Text>
+            </PressableScale>
+          ))}
+        </View>
       </View>
+
+      {opened ? (
+        <PartSheet
+          part={opened}
+          history={linesOf(opened)}
+          vehicle={vehicle}
+          papers={papersByPart.get(opened.id) ?? NO_PAPERS}
+          actions={actions}
+          onReplace={() => add(opened.position)}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1287,33 +1650,116 @@ export function EntryParts({
   const parts = useQuery(partsQuery(api, vehicleId));
   const lines = (parts.data?.data ?? []).filter((part) => part.eventId === eventId);
   if (lines.length === 0) return null;
+  /*
+   * A rail of part cards (user, 2026-12-02: "creative, not a generic grid"): each part's drawing
+   * large, what it is, the product, and how much went in on a chip in the part's own tint.
+   */
   return (
-    <Rise index={index} style={[styles.card, styles.entry, cardSurface(theme)]}>
+    <Rise index={index} style={styles.entry}>
       {label}
-      {lines.map((part) => (
-        <View
-          key={part.id}
-          accessible
-          accessibilityLabel={`${positionLabel(part.position)}: ${partSummary(part)}`}
-          style={styles.entryLine}
-        >
-          <PartIcon position={part.position} size={30} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={[styles.lineLabel, { color: theme.mutedForeground }]}>
-              {positionLabel(part.position)}
-              {part.action === 'TOPPED_UP' ? ' · top-up' : ''}
-            </Text>
-            <Text numberOfLines={1} style={[styles.product, { color: theme.foreground }]}>
-              {partSummary(part)}
-            </Text>
-          </View>
-        </View>
-      ))}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.entryRail}
+        contentContainerStyle={styles.entryRailInner}
+      >
+        {lines.map((part) => {
+          const tint = groupTint(theme, part.position) ?? theme.mutedForeground;
+          // One of a piece says nothing a chip should.
+          const single = part.quantity === 1 && (!part.unit || part.unit === 'PIECE');
+          const amount = single ? null : partAmount(part.quantity, part.unit);
+          return (
+            <View
+              key={part.id}
+              accessible
+              accessibilityLabel={`${positionLabel(part.position)}: ${partSummary(part)}`}
+              style={[styles.entryCard, cardSurface(theme)]}
+            >
+              <View style={styles.entryTop}>
+                <PartIcon position={part.position} size={44} />
+                {amount ? (
+                  <View style={[styles.entryChip, { backgroundColor: `${tint}1F` }]}>
+                    <Text numberOfLines={1} style={[figure, styles.entryChipText, { color: tint }]}>
+                      {amount}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text numberOfLines={1} style={[styles.lineLabel, { color: theme.mutedForeground }]}>
+                {positionLabel(part.position)}
+                {part.action === 'TOPPED_UP' ? ' · top-up' : ''}
+              </Text>
+              <Text numberOfLines={2} style={[styles.entryName, { color: theme.foreground }]}>
+                {partName(part) ?? 'Product not recorded'}
+              </Text>
+            </View>
+          );
+        })}
+      </ScrollView>
     </Rise>
   );
 }
 
 const styles = StyleSheet.create({
+  partTile: { flex: 1, ...leaf('md'), padding: 12, gap: 10 },
+  partHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  partTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  partName: { flexShrink: 1, fontSize: 14, lineHeight: 18, fontWeight: '600', letterSpacing: -0.2 },
+  partProduct: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  life: { height: 4, borderRadius: 2, overflow: 'hidden' },
+  lifeFill: { height: '100%', borderRadius: 2 },
+  partWear: {
+    flexShrink: 1,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    marginLeft: 8,
+    minHeight: 36,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+  },
+  wearLine: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  fact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    maxWidth: '100%',
+  },
+  factText: { flexShrink: 1, fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
+  history: { gap: 2 },
+  past: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 30 },
+  pastDot: { width: 6, height: 6, borderRadius: 3 },
+  pastDate: { width: 92, fontSize: 12, lineHeight: 16 },
+  papers: { gap: 6 },
+  sheetActions: { flexDirection: 'row', gap: spacing.sm },
+  sheetAction: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 68,
+    borderRadius: 16,
+  },
+  sheetActionText: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  slotsHead: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
+  slots: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  slot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
+  slotText: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
+  empty: { ...leaf('md'), alignItems: 'center', gap: spacing.sm, padding: spacing.xl },
   card: { ...leaf('md'), overflow: 'hidden' },
   rule: { height: StyleSheet.hairlineWidth, marginLeft: 14 + 36 + spacing.md },
   line: {
@@ -1339,25 +1785,7 @@ const styles = StyleSheet.create({
   remove: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   editor: { paddingHorizontal: 14, paddingBottom: 14 },
   chips: { gap: 6 },
-  pair: { flexDirection: 'row', gap: StyleSheet.hairlineWidth },
-  word: { paddingVertical: 2 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  count: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    height: 20,
-    paddingHorizontal: 7,
-    borderRadius: 999,
-  },
-  countText: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
-  history: { paddingHorizontal: 14, paddingBottom: 12, paddingLeft: 14 + 36 + spacing.md, gap: 2 },
-  past: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 28 },
-  pastDot: { width: 6, height: 6, borderRadius: 3 },
-  flags: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, marginTop: 2 },
-  flag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pastDate: { width: 84, fontSize: 11, lineHeight: 16 },
-  papers: { gap: 6, paddingTop: 8 },
   paper: {
     width: 48,
     height: 48,
@@ -1367,29 +1795,131 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowTitle: { fontSize: 14.5, lineHeight: 19, fontWeight: '600', letterSpacing: -0.2 },
-  rowProduct: { fontSize: 12.5, lineHeight: 16, fontWeight: '500' },
-  wear: { alignItems: 'flex-end', gap: 1, flexShrink: 0 },
-  wearFigure: { fontSize: 13, lineHeight: 17, fontWeight: '600', letterSpacing: -0.3 },
-  wearAge: { fontSize: 10.5, lineHeight: 14, fontWeight: '500' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP },
-  tile: {
+  wearFigure: {
+    flexShrink: 1,
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  wearUnit: { fontSize: 10.5, lineHeight: 13, fontWeight: '600', opacity: 0.6 },
+  wearAge: { fontSize: 10.5, lineHeight: 13, fontWeight: '500', opacity: 0.6 },
+  // The add-part dialog: separate muted field cards, Add vehicle's look.
+  formBody: { flexShrink: 1 },
+  editorBody: { gap: spacing.md },
+  group: { gap: 8 },
+  groupHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  groupLabel: { flexShrink: 1, fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
+  // The product's label: brand over name, a tear line, then the spec pills.
+  label: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderRadius: radius.xl,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+  },
+  labelInput: { paddingVertical: 0, paddingHorizontal: 0, margin: 0 },
+  labelBrand: { fontSize: 13, lineHeight: 18, fontWeight: '700', letterSpacing: 0.1 },
+  labelName: { fontSize: 21, lineHeight: 27, fontWeight: '700', letterSpacing: -0.5 },
+  // A dashed rule: Android draws a dash only round a whole box, so a box cut to its top edge.
+  tear: { height: 1, overflow: 'hidden', marginTop: 10, marginBottom: 12 },
+  tearLine: { height: 2, borderWidth: 1, borderStyle: 'dashed', borderRadius: 1 },
+  pill: {
+    flexGrow: 1,
+    flexBasis: 100,
+    minWidth: 0,
+    height: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+  },
+  pillInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13.5,
+    fontWeight: '600',
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    margin: 0,
+  },
+  pillUnit: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  amount: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    borderRadius: 28,
+  },
+  amountMiddle: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  amountFigure: {
+    minWidth: 30,
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+    textAlign: 'center',
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    margin: 0,
+  },
+  amountUnit: { fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  stepKey: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    minHeight: 78,
-    paddingHorizontal: 6,
-    paddingVertical: 10,
-    ...leaf('sm'),
   },
-  tileLabel: { fontSize: 11.5, lineHeight: 14, fontWeight: '600', textAlign: 'center' },
-  tileDot: { position: 'absolute', top: 8, right: 8, width: 6, height: 6, borderRadius: 3 },
-  recording: { padding: 14, gap: spacing.md, overflow: 'visible' },
-  empty: { alignItems: 'center', gap: spacing.sm, padding: spacing.xl },
-  emptyText: { fontWeight: '400', textAlign: 'center' },
-  entry: { padding: 14, gap: 10 },
-  entryLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  reading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  onEntry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+    alignSelf: 'flex-start',
+  },
+  onEntryText: { fontSize: 12.5, lineHeight: 16, fontWeight: '600' },
+  picks: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  pick: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    height: 38,
+    paddingLeft: 11,
+    paddingRight: 13,
+    borderRadius: 19,
+  },
+  pickText: { fontSize: 13.5, lineHeight: 18, fontWeight: '600' },
+  pickDot: { width: 6, height: 6, borderRadius: 3, marginLeft: -1 },
+  entry: { gap: 10 },
+  // Out to the page's edges, so the cards scroll under them rather than stopping short.
+  entryRail: { marginHorizontal: -spacing.lg },
+  entryRailInner: { gap: 10, paddingHorizontal: spacing.lg },
+  entryCard: { width: 150, ...leaf('md'), padding: 12, gap: 4 },
+  entryTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  entryChip: { height: 22, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 11 },
+  entryChipText: { fontSize: 11.5, lineHeight: 15, fontWeight: '700' },
+  entryName: { fontSize: 14, lineHeight: 19, fontWeight: '600', letterSpacing: -0.2 },
   partChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   partChip: {
     flexDirection: 'row',

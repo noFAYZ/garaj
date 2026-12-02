@@ -31,6 +31,8 @@ describe('entitlements', () => {
   it('gives a free account nothing paid, and never refuses its own records', () => {
     expect(entitlementsFor('FREE')).toEqual([]);
     expect(hasEntitlement('FREE', 'passport.share')).toBe(false);
+    expect(hasEntitlement('FREE', 'ai.assistant')).toBe(false);
+    expect(hasEntitlement('PLUS', 'ai.assistant')).toBe(true);
   });
 
   it('includes every lower tier', () => {

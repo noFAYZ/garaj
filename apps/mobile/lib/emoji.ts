@@ -1,4 +1,5 @@
-import type { EventType, NotificationType } from '@vehicle-os/domain';
+import { positionsForJob, type EventType, type NotificationType } from '@vehicle-os/domain';
+import { PART_ART } from './kind-art';
 
 /**
  * The glyph for each kind of entry, as system emoji.
@@ -43,6 +44,9 @@ const JOBS: readonly [readonly string[], string][] = [
 ];
 
 export function jobEmoji(title: string): string {
+  // The part the job replaces, drawn as itself ("Gear oil change" → the gearbox oil's can).
+  const part = positionsForJob(title).find((position) => PART_ART[position]);
+  if (part) return `part:${part}`;
   const words = new Set(title.toLowerCase().split(/[^a-z]+/));
   return JOBS.find(([keywords]) => keywords.some((word) => words.has(word)))?.[1] ?? '🧰';
 }

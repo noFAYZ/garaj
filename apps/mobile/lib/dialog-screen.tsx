@@ -16,11 +16,14 @@ import { Icon } from './instrument';
 export function DialogScreen({
   title,
   subtitle,
+  lead,
   action,
   children,
 }: {
   title: string;
   subtitle?: ReactNode;
+  /** Ahead of the title: what the dialog is about, as a picture. */
+  lead?: ReactNode;
   /** Beside the ×: a control that belongs to the whole dialog. */
   action?: ReactNode;
   children: ReactNode;
@@ -48,6 +51,7 @@ export function DialogScreen({
         style={[styles.card, { backgroundColor: theme.popover }, rimmed(theme), lift(theme)]}
       >
         <View style={styles.head}>
+          {lead}
           <View style={styles.heading}>
             <Text
               accessibilityRole="header"

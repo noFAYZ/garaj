@@ -1,22 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text } from 'react-native';
 import type { Vehicle } from '@vehicle-os/contracts';
 import type { PartPosition } from '@vehicle-os/domain';
 import { vehicleQuery } from '@vehicle-os/api-client/react';
-import { RoundKey } from '@/components/onboarding-kit';
-import { PartForm, PositionGrid, useParts } from '@/components/parts-kit';
+import {
+  PartForm,
+  PartIcon,
+  PositionPicker,
+  positionLabel,
+  useParts,
+} from '@/components/parts-kit';
 import { api } from '@/lib/api';
-import { Rise } from '@/lib/motion';
-import { spacing, typeScale, useTheme } from '@/lib/theme';
-import { Empty, Skeleton } from '@/lib/ui';
+import { DialogScreen } from '@/lib/dialog-screen';
+import { typeScale, useTheme } from '@/lib/theme';
+import { Skeleton } from '@/lib/ui';
 
 /**
- * A part or fluid recorded on its own, without an entry: which position, as a grid of tiles —
- * one already fitted wears a dot, and picking it fits a new one there, its last product offered
- * as "same as last time" — then the line's fields. With `partId`, the line is corrected instead.
+ * A part or fluid recorded on its own, without an entry, as a dialog over the vehicle: its
+ * position's drawing and name at the head, the vehicle under it, then the line's fields — the last
+ * product there offered as "same as last time". With `partId`, the line is corrected instead.
+ * Opened without a position, it first asks which.
  */
 export default function AddPartScreen() {
   const params = useLocalSearchParams<{ vehicleId: string; position?: string; partId?: string }>();
@@ -24,13 +29,13 @@ export default function AddPartScreen() {
   return vehicle.data ? (
     <AddPart vehicle={vehicle.data} start={params.position} partId={params.partId} />
   ) : (
-    <Page title="Add a part or fluid">
+    <DialogScreen title="Add a part or fluid">
       {vehicle.isError ? (
-        <Empty title="The vehicle did not load" description={(vehicle.error as Error).message} />
+        <Quiet>{(vehicle.error as Error).message}</Quiet>
       ) : (
         <Skeleton width="100%" height={240} radius={20} />
       )}
-    </Page>
+    </DialogScreen>
   );
 }
 
@@ -48,22 +53,21 @@ function AddPart({
   const part = partId ? history.find((line) => line.id === partId) : undefined;
   const [picked, setPicked] = useState<PartPosition | null>((start as PartPosition) ?? null);
   const position = (part?.position as PartPosition | undefined) ?? picked;
-
-  if (partId && !part) {
-    return (
-      <Page title="Edit part">
-        {query.isPending ? (
-          <Skeleton width="100%" height={240} radius={20} />
-        ) : (
-          <Empty title="Not found" description="It may have been removed." />
-        )}
-      </Page>
-    );
-  }
+  const label = position ? positionLabel(position) : null;
 
   return (
-    <Page title={part ? 'Edit part' : 'Add a part or fluid'}>
-      {position ? (
+    <DialogScreen
+      title={label ? (part ? `Edit ${label.toLowerCase()}` : label) : 'Add a part or fluid'}
+      subtitle={<Quiet>{vehicle.displayName}</Quiet>}
+      lead={position ? <PartIcon position={position} size={40} /> : undefined}
+    >
+      {partId && !part ? (
+        query.isPending ? (
+          <Skeleton width="100%" height={240} radius={20} />
+        ) : (
+          <Quiet>Not found. It may have been removed.</Quiet>
+        )
+      ) : position ? (
         <PartForm
           key={part?.id ?? position}
           vehicle={vehicle}
@@ -72,57 +76,26 @@ function AddPart({
           last={part ? undefined : current.get(position)}
           products={products}
           onDone={() => router.back()}
-          // Opened on a position or a line, × leaves; picked here, it goes back to the grid.
-          onCancel={part || start ? () => router.back() : () => setPicked(null)}
         />
       ) : (
-        <Rise>
-          <PositionGrid positions={positions} current={current} onPick={setPicked} />
-        </Rise>
+        <PositionPicker positions={positions} current={current} onPick={setPicked} />
       )}
-    </Page>
+    </DialogScreen>
   );
 }
 
-/** The screen's own top, as Add a vehicle draws it: close and the title, scrolling with the page. */
-function Page({ title, children }: { title: string; children: React.ReactNode }) {
+function Quiet({ children }: { children: string }) {
   const theme = useTheme();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: 'transparent' }}
+    <Text
+      numberOfLines={2}
+      style={[typeScale.caption, styles.quiet, { color: theme.mutedForeground }]}
     >
-      <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView
-        contentContainerStyle={[
-          styles.page,
-          { paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.xl },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.top}>
-          <RoundKey icon="close" label="Close" onPress={() => router.back()} />
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.foreground }]}>
-            {title}
-          </Text>
-        </View>
-        {children}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      {children}
+    </Text>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: spacing.lg, gap: spacing.lg },
-  top: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  title: {
-    ...typeScale.headline,
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
+  quiet: { fontSize: 13, lineHeight: 17, fontWeight: '500' },
 });

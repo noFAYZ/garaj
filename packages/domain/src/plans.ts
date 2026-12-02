@@ -36,6 +36,8 @@ export const ENTITLEMENTS = [
   'mileage.report',
   /** Name which member drove a trip, and report per driver. */
   'driver.assign',
+  /** Ask GarajjAI about your vehicles and log by chat: every question is a paid model turn. */
+  'ai.assistant',
 ] as const;
 
 export type Entitlement = (typeof ENTITLEMENTS)[number];
@@ -61,6 +63,10 @@ export const ENTITLEMENT_COPY: Readonly<Record<Entitlement, { name: string; does
     'driver.assign': {
       name: 'Driver earnings',
       does: 'Assign trips to drivers and see what each one earned.',
+    },
+    'ai.assistant': {
+      name: 'GarajjAI',
+      does: 'Ask about your vehicles and log entries by chat.',
     },
   });
 
@@ -88,7 +94,7 @@ export function formatPlanPrice(
 /** What each tier includes. A tier includes everything the tier below it does. */
 const TIER_GRANTS: Readonly<Record<PlanTier, readonly Entitlement[]>> = Object.freeze({
   FREE: [],
-  PLUS: ['passport.share'],
+  PLUS: ['passport.share', 'ai.assistant'],
   BUSINESS: ['income.track', 'mileage.report', 'driver.assign'],
 });
 

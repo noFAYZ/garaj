@@ -52,6 +52,22 @@ export const EVENT_TYPES = [
 export type EventType = (typeof EVENT_TYPES)[number];
 
 /**
+ * Kinds that repeat another, kept so old entries still read but never offered for a new one: a
+ * part fitted or taken off is a Maintenance, Repair or Modification with its parts; a document
+ * lives in Docs; a condition check is an Inspection.
+ */
+const RETIRED_EVENT_TYPES: readonly EventType[] = [
+  'PART_INSTALLED',
+  'PART_REMOVED',
+  'DOCUMENT_ADDED',
+  'CONDITION_CHECK',
+];
+/** The kinds a person (or the assistant) picks from when logging. */
+export const LOGGABLE_EVENT_TYPES = EVENT_TYPES.filter(
+  (type) => !RETIRED_EVENT_TYPES.includes(type),
+);
+
+/**
  * Why a trip was taken, for mileage claims (GAPS §6).
  *
  * Commute is its own member because most tax regimes treat it as neither business nor

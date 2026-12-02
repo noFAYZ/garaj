@@ -521,6 +521,7 @@ const GROUP_LABEL: Record<(typeof PART_GROUPS)[number], string> = {
   DRIVETRAIN: 'Drivetrain',
   BRAKES: 'Brakes',
   TYRES: 'Tyres',
+  SUSPENSION: 'Suspension & steering',
   ELECTRICAL: 'Electrical',
   BODY: 'Body',
   HULL: 'Hull',
