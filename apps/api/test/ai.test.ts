@@ -3,7 +3,6 @@ import {
   as,
   createTestContext,
   seedGarageWithVehicle,
-  setPlan,
   signUp,
   type SignedUpUser,
   type TestContext,
@@ -52,9 +51,6 @@ describe('ai', () => {
     context = await createTestContext({ ai: ai.provider });
     alice = await signUp(context, 'Alice');
     bob = await signUp(context, 'Bob');
-    // GarajjAI is a paid feature: both ask on Plus, and a free account is refused below.
-    await setPlan(context, alice.userId, 'PLUS');
-    await setPlan(context, bob.userId, 'PLUS');
 
     vehicleId = (await seedGarageWithVehicle(context, alice, 'Alice Garage')).vehicleId;
     bobVehicleId = (await seedGarageWithVehicle(context, bob, 'Bob Garage')).vehicleId;
@@ -239,7 +235,7 @@ describe('ai', () => {
   });
 
   it('is refused on the free plan', async () => {
-    const carol = await signUp(context, 'Carol');
+    const carol = await signUp(context, 'Carol', 'FREE');
     expect(
       (await as(context, carol).post('/api/v1/ai/ask', { question: 'What do I own?' })).status,
     ).toBe(402);
