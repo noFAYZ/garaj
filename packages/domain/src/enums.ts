@@ -8,6 +8,8 @@
 
 export const VEHICLE_TYPES = [
   'CAR',
+  'SUV',
+  'TRUCK',
   'MOTORCYCLE',
   'SCOOTER',
   'BICYCLE',

@@ -47,6 +47,9 @@ export const VEHICLE_TYPE_CAPABILITIES: Readonly<
   Record<VehicleType, readonly VehicleCapability[]>
 > = Object.freeze({
   CAR,
+  SUV: CAR,
+  // A pickup or a rig: a car's systems, and it tows.
+  TRUCK: [...CAR, 'trailer'],
   VAN: CAR,
   RV: [...CAR, 'trailer'],
   MOTORCYCLE: [

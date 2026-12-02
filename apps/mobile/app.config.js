@@ -1,4 +1,4 @@
-const { withAndroidManifest, withMainActivity } = require('expo/config-plugins');
+const { withAndroidManifest } = require('expo/config-plugins');
 
 /**
  * The API a build talks to: `API_URL` from its EAS build profile (eas.json), else app.json's own
@@ -10,31 +10,18 @@ const withApiUrl = (config) => ({
 });
 
 /**
- * Portrait on phones only. Play flags a manifest `screenOrientation` lock (Android 16 ignores it on
- * tablets/foldables anyway), so the manifest stays unlocked and MainActivity locks portrait at
- * runtime when the smallest width is under 600dp — the same line Android 16 draws. iOS keeps
- * app.json's `orientation: portrait`.
- * ponytail: checked once in onCreate (smallestScreenSize is in configChanges), so a pre-16 foldable
- * keeps whichever state it launched in until restarted; add onConfigurationChanged if that matters.
+ * No orientation lock on Android (Play, 2026-12: "remove resizability and orientation restrictions";
+ * Android 16 ignores them on large screens). A manifest `screenOrientation` and a runtime
+ * `setRequestedOrientation` in MainActivity were both flagged, so the activity is left free to
+ * rotate. iOS keeps app.json's `orientation: portrait`.
  */
-const withPhonePortrait = (config) => {
-  config = withAndroidManifest(config, (c) => {
+const withFreeOrientation = (config) =>
+  withAndroidManifest(config, (c) => {
     for (const a of c.modResults.manifest.application?.[0]?.activity ?? []) {
       delete a.$['android:screenOrientation'];
+      delete a.$['android:resizeableActivity'];
     }
     return c;
   });
-  return withMainActivity(config, (c) => {
-    const lock =
-      'if (resources.configuration.smallestScreenWidthDp < 600) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT';
-    if (!c.modResults.contents.includes(lock)) {
-      c.modResults.contents = c.modResults.contents.replace(
-        /super\.onCreate\([^)]*\)/,
-        (m) => `${m}\n    ${lock}`,
-      );
-    }
-    return c;
-  });
-};
 
-module.exports = ({ config }) => withPhonePortrait(withApiUrl(config));
+module.exports = ({ config }) => withFreeOrientation(withApiUrl(config));

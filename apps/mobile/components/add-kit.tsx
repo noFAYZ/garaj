@@ -413,6 +413,7 @@ export function PhotoKey({
   read,
   onPress,
   onLongPress,
+  spark = true,
 }: {
   photo: PickedFile | null;
   /** What the photo is: a receipt, an invoice, the dashboard, the vehicle. */
@@ -421,6 +422,8 @@ export function PhotoKey({
   read: boolean;
   onPress: () => void;
   onLongPress?: () => void;
+  /** The reader's spark on the empty key; Add vehicle goes without (no ✦ there, user 2026-11-27). */
+  spark?: boolean;
 }) {
   const theme = useTheme();
   const reduce = useReduceMotion();
@@ -502,11 +505,13 @@ export function PhotoKey({
         <>
           <Icon name="camera-outline" size={21} color={theme.foreground} />
           {/* It reads what it sees: the spark says so before anyone finds out. */}
-          <View
-            style={[styles.spark, { backgroundColor: theme.primary, borderColor: theme.popover }]}
-          >
-            <Icon name="sparkles" size={9} color={theme.primaryForeground} />
-          </View>
+          {spark ? (
+            <View
+              style={[styles.spark, { backgroundColor: theme.primary, borderColor: theme.popover }]}
+            >
+              <Icon name="sparkles" size={9} color={theme.primaryForeground} />
+            </View>
+          ) : null}
         </>
       )}
     </PressableScale>

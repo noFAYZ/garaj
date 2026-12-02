@@ -33,4 +33,5 @@ export function vehicleName(vehicle: VehicleRow): string {
 export const resourceLabel = (type: string) => humanise(type).replace(/^Api\b/, 'API');
 
 /** `ATV`, `RV` stay capitals; the rest read as words. */
-export const vehicleType = (type: string) => (['ATV', 'RV'].includes(type) ? type : humanise(type));
+export const vehicleType = (type: string) =>
+  ['ATV', 'RV', 'SUV'].includes(type) ? type : humanise(type);

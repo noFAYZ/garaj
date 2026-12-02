@@ -2,6 +2,8 @@ import { minorUnitExponent } from '@vehicle-os/domain';
 
 /** `PLUGIN_HYBRID` -> `Plugin hybrid`. The same rule the web uses, four lines of it. */
 export function humanise(value: string): string {
+  // The kinds of vehicle that are read as letters.
+  if (value === 'ATV' || value === 'RV' || value === 'SUV') return value;
   const lower = value.toLowerCase().replace(/_/g, ' ');
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }

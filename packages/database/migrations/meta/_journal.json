@@ -204,6 +204,13 @@
       "when": 1796073606768,
       "tag": "0028_event_places",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796246732958,
+      "tag": "0029_vehicle_suv_truck",
+      "breakpoints": true
     }
   ]
 }

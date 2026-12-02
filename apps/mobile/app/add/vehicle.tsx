@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
   type TextInputInstance,
+  type ViewInstance,
   type TextInputProps,
 } from 'react-native';
 import {
@@ -44,6 +45,7 @@ import {
   type VehicleExtras,
 } from '@vehicle-os/ui';
 import { newId } from '@vehicle-os/utils';
+import { PhotoKey } from '@/components/add-kit';
 import { BrandLogo } from '@/components/brand-logo';
 import { api } from '@/lib/api';
 import { useDiscardGuard } from '@/lib/discard';
@@ -57,30 +59,17 @@ import {
 } from '@/lib/file-picker';
 import { humanise, toMinorUnits } from '@/lib/format';
 import { DialogScreen } from '@/lib/dialog-screen';
-import { DuoTick, Glyph, Icon, type IconName } from '@/lib/instrument';
-import { ease, Pop, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
-import { MenuSheet } from '@/lib/pickers';
+import { Icon, Panel, formLabel, type IconName } from '@/lib/instrument';
+import { VehicleArt } from '@/lib/kind-art';
+import { ease, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
+import { Dropdown, MenuSheet, type Anchor } from '@/lib/pickers';
 import { figure, radius, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button } from '@/lib/ui';
 import { useOwnPlanGoverns, usePlan } from '@/lib/upgrade';
 import { useProfile } from '@/lib/vehicle-units';
 
-const TYPE_GLYPH: Record<VehicleType, string> = {
-  CAR: '🚗',
-  MOTORCYCLE: '🏍️',
-  SCOOTER: '🛵',
-  BICYCLE: '🚲',
-  BOAT: '🚤',
-  ATV: '🏁',
-  // A hitch, not 🛻: that one is a pickup truck, and a pickup is a car.
-  TRAILER: '🔗',
-  VAN: '🚐',
-  RV: '🚌',
-  OTHER: '🔧',
-};
-
-/** `humanise` turns every enum into a word, which prints the acronyms as "Atv" and "Rv". */
-const typeLabel = (type: VehicleType) => (type === 'ATV' || type === 'RV' ? type : humanise(type));
+/** A kind as it reads: `humanise` keeps ATV, RV and SUV in capitals. */
+const typeLabel = (type: VehicleType) => humanise(type);
 
 /** A chosen spec as it reads: the short codes (AWD, CVT, 4WD) as they are, the rest as words. */
 const optionWord = (value: string) => (/^[A-Z0-9]{2,4}$/.test(value) ? value : humanise(value));
@@ -173,7 +162,9 @@ export default function AddVehicleScreen() {
   const params = useLocalSearchParams<FileParams & { garageId?: string; then?: string }>();
   const [arrived] = useState(() => fromParams(params));
   const [photos, setPhotos] = useState<PickedFile[]>(() => (arrived ? [arrived] : []));
-  const [sheet, setSheet] = useState<'photos' | 'garage' | 'type' | null>(null);
+  const [sheet, setSheet] = useState<'photos' | 'garage' | null>(null);
+  const typePill = useRef<ViewInstance>(null);
+  const [typeAnchor, setTypeAnchor] = useState<Anchor | null>(null);
   const [photoBusy, setPhotoBusy] = useState<'camera' | 'library' | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const cover = photos[0] ?? null;
@@ -523,9 +514,8 @@ export default function AddVehicleScreen() {
   const action = `Add ${
     vehicleType === 'OTHER'
       ? 'vehicle'
-      : vehicleType === 'ATV' || vehicleType === 'RV'
-        ? vehicleType
-        : humanise(vehicleType).toLowerCase()
+      : // "Add car", but "Add SUV": letters stay letters.
+        typeLabel(vehicleType).replace(/^[A-Z][a-z]/, (word) => word.toLowerCase())
   }${model ? ` · ${model}` : ''}`;
 
   /*
@@ -600,22 +590,26 @@ export default function AddVehicleScreen() {
     </>
   );
 
-  // What it is, at the dialog's head beside its ×: a pill that opens the kinds.
+  // What it is, pinned to the stage's corner: a pill that drops the kinds, as Log's kind does.
   const typePick = (
     <PressableScale
-      onPress={() => {
-        setSheet('type');
-      }}
+      ref={typePill}
+      onPress={() =>
+        typePill.current?.measureInWindow((x, y, width, height) =>
+          setTypeAnchor({ x, y, width, height }),
+        )
+      }
       accessibilityRole="button"
       accessibilityLabel={`What it is: ${typeLabel(vehicleType)}${
         marked.has('type') ? ', filled for you' : ''
       }. Change`}
+      accessibilityHint="Opens the list to choose from"
       hitSlop={6}
       scaleTo={0.95}
-      style={[styles.typePick, { backgroundColor: theme.muted, borderColor: 'transparent' }]}
+      style={[styles.typePick, { backgroundColor: theme.cardRaised }]}
     >
-      <Glyph size={18}>{TYPE_GLYPH[vehicleType]}</Glyph>
-      <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
+      <VehicleArt type={vehicleType} size={30} height={20} />
+      <Text numberOfLines={1} style={[styles.typeWord, { color: theme.foreground }]}>
         {typeLabel(vehicleType)}
       </Text>
       {marked.has('type') ? <AutoDot /> : null}
@@ -624,7 +618,7 @@ export default function AddVehicleScreen() {
   );
 
   return (
-    <DialogScreen title="Add vehicle" subtitle={garageLine} action={typePick}>
+    <DialogScreen title="Add vehicle" subtitle={garageLine}>
       <ScrollView
         style={styles.body}
         contentContainerStyle={styles.stage}
@@ -633,21 +627,24 @@ export default function AddVehicleScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/*
-         * Who it is: its face as an icon in the middle of the screen, the name under it. The face
-         * is whatever is known best (a photo, the maker's mark, what kind of vehicle) and changes
-         * as the answers come in; the name is the year, make and model until it is given one.
+         * Who it is: the vehicle parked in a little showroom — its cover photo once there is one,
+         * else the drawing of its kind on the floor, the maker's badge on the wall. The kind is
+         * chosen from the stage's corner; the name is under it, the year, make and model until
+         * it is given one.
          */}
-        <Rise style={styles.who}>
-          <Medallion
+        <View style={styles.who}>
+          <Showroom
             cover={cover}
             make={answers.make.trim()}
-            glyph={TYPE_GLYPH[vehicleType]}
+            type={vehicleType}
             busy={read.isPending || lookUp.isPending}
             count={photos.length}
             onPress={() => {
               setSheet('photos');
             }}
-          />
+          >
+            {typePick}
+          </Showroom>
           <Pressable
             onPress={() => nameField.current?.focus()}
             accessible={false}
@@ -676,53 +673,123 @@ export default function AddVehicleScreen() {
             </View>
             <Icon name="pencil" size={14} color={naming ? theme.primary : theme.mutedForeground} />
           </Pressable>
-        </Rise>
+        </View>
 
-        {/* The VIN on its own: decoding it can fill everything under it. */}
-        <Rise index={1} style={styles.vinBlock}>
-          <Cell
-            label="VIN"
-            focused={lineFocused}
-            onPress={() => lineField.current?.focus()}
-            trailing={
-              canRead ? (
-                <Button
-                  label={vin ? 'Decode' : 'Fill'}
-                  icon={vin ? 'barcode-outline' : 'color-wand-outline'}
-                  variant="primary"
-                  size="sm"
-                  pill
-                  loading={read.isPending}
-                  onPress={() => read.mutate()}
+        {/*
+         * The answers as Log's one panel: the VIN on its own row (decoding it can fill everything
+         * under it), then make, model and year, then the plate and the reading. A copper dot beside
+         * a label: filled for you, not yet touched.
+         */}
+        <View style={styles.fields}>
+          <Panel>
+            <View style={styles.row}>
+              <Cell
+                label="VIN or description"
+                focused={lineFocused}
+                onPress={() => lineField.current?.focus()}
+                trailing={
+                  canRead ? (
+                    <Button
+                      label={vin ? 'Decode' : 'Fill'}
+                      icon={vin ? 'barcode-outline' : 'color-wand-outline'}
+                      variant="primary"
+                      size="sm"
+                      pill
+                      loading={read.isPending}
+                      onPress={() => read.mutate()}
+                    />
+                  ) : null
+                }
+              >
+                <TextInput
+                  ref={lineField}
+                  value={line}
+                  onChangeText={(text) => {
+                    setLine(text);
+                    if (read.isError) read.reset();
+                  }}
+                  onFocus={() => setLineFocused(true)}
+                  onBlur={() => setLineFocused(false)}
+                  placeholder="Paste it, or describe the vehicle"
+                  placeholderTextColor={theme.placeholder}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={200}
+                  returnKeyType={vin ? 'search' : 'done'}
+                  onSubmitEditing={() => canRead && !read.isPending && read.mutate()}
+                  accessibilityLabel="VIN, or a description of the vehicle"
+                  style={[
+                    typeScale.headline,
+                    vin ? figure : null,
+                    styles.cellInput,
+                    { color: theme.foreground },
+                  ]}
                 />
-              ) : null
-            }
-          >
-            <TextInput
-              ref={lineField}
-              value={line}
-              onChangeText={(text) => {
-                setLine(text);
-                if (read.isError) read.reset();
-              }}
-              onFocus={() => setLineFocused(true)}
-              onBlur={() => setLineFocused(false)}
-              placeholder="Paste it, or describe the vehicle"
-              placeholderTextColor={theme.placeholder}
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={200}
-              returnKeyType={vin ? 'search' : 'done'}
-              onSubmitEditing={() => canRead && !read.isPending && read.mutate()}
-              accessibilityLabel="VIN, or a description of the vehicle"
-              style={[
-                typeScale.headline,
-                vin ? figure : null,
-                styles.cellInput,
-                { color: theme.foreground },
-              ]}
-            />
-          </Cell>
+              </Cell>
+            </View>
+            <View style={styles.row}>
+              <TextCell
+                label="Make"
+                auto={marked.has('make')}
+                grow={1.3}
+                lead={
+                  domainForMake(answers.make.trim()) ? (
+                    <View style={styles.makeMark}>
+                      <BrandLogo make={answers.make.trim()} size={18} />
+                    </View>
+                  ) : null
+                }
+                value={answers.make}
+                onChangeText={(text) => set('make', text)}
+                onFocus={() => setMakeFocused(true)}
+                onBlur={() => setMakeFocused(false)}
+                placeholder="Mazda"
+                autoCapitalize="words"
+              />
+              <TextCell
+                label="Model"
+                auto={marked.has('model')}
+                grow={1.15}
+                value={answers.model}
+                onChangeText={(text) => set('model', text)}
+                placeholder="MX-5"
+              />
+              <TextCell
+                label="Year"
+                auto={marked.has('year')}
+                grow={0.85}
+                invalid={yearOff}
+                value={answers.year}
+                onChangeText={(text) => set('year', digitsOnly(text, 4))}
+                placeholder={String(NEXT_YEAR - 1)}
+                keyboardType="number-pad"
+                mono={answers.year !== ''}
+              />
+            </View>
+            <View style={styles.row}>
+              <TextCell
+                label="Plate"
+                auto={marked.has('plate')}
+                grow={1}
+                value={answers.plate}
+                onChangeText={(text) => set('plate', text.toUpperCase())}
+                placeholder="AB12 CDE"
+                autoCapitalize="characters"
+                maxLength={12}
+                mono={answers.plate !== ''}
+                plate
+              />
+              <OdometerCell
+                label="Odometer"
+                auto={marked.has('odometer')}
+                value={answers.odometer}
+                onChange={(text) => set('odometer', text)}
+                invalid={Boolean(odometerError)}
+                unit={unit}
+                onUnit={setChosenUnit}
+              />
+            </View>
+          </Panel>
           {status ? (
             <Text
               accessibilityLiveRegion="polite"
@@ -736,91 +803,20 @@ export default function AddVehicleScreen() {
               {status}
             </Text>
           ) : null}
-        </Rise>
-
-        {/*
-         * The answers, each a field of its own: make, model and year, then the plate and the reading.
-         * A copper dot beside a label: filled for you, not yet touched.
-         */}
-        <Rise index={2} style={styles.fields}>
-          <View style={styles.row}>
-            <TextCell
-              label="Make"
-              auto={marked.has('make')}
-              grow={1.3}
-              lead={
-                domainForMake(answers.make.trim()) ? (
-                  <View style={styles.makeMark}>
-                    <BrandLogo make={answers.make.trim()} size={18} />
-                  </View>
-                ) : null
-              }
-              value={answers.make}
-              onChangeText={(text) => set('make', text)}
-              onFocus={() => setMakeFocused(true)}
-              onBlur={() => setMakeFocused(false)}
-              placeholder="Mazda"
-              autoCapitalize="words"
-            />
-            <TextCell
-              label="Model"
-              auto={marked.has('model')}
-              grow={1.15}
-              value={answers.model}
-              onChangeText={(text) => set('model', text)}
-              placeholder="MX-5"
-            />
-            <TextCell
-              label="Year"
-              auto={marked.has('year')}
-              grow={0.85}
-              invalid={yearOff}
-              value={answers.year}
-              onChangeText={(text) => set('year', digitsOnly(text, 4))}
-              placeholder={String(NEXT_YEAR - 1)}
-              keyboardType="number-pad"
-              mono={answers.year !== ''}
-            />
-          </View>
-          <View style={styles.row}>
-            <TextCell
-              label="Plate"
-              auto={marked.has('plate')}
-              grow={1}
-              value={answers.plate}
-              onChangeText={(text) => set('plate', text.toUpperCase())}
-              placeholder="AB12 CDE"
-              autoCapitalize="characters"
-              maxLength={12}
-              mono={answers.plate !== ''}
-              plate
-            />
-            <OdometerCell
-              label="Odometer"
-              auto={marked.has('odometer')}
-              value={answers.odometer}
-              onChange={(text) => set('odometer', text)}
-              invalid={Boolean(odometerError)}
-              unit={unit}
-              onUnit={setChosenUnit}
-            />
-          </View>
-        </Rise>
+        </View>
 
         {found.length ? (
-          <Rise index={3}>
-            <FoundFacts
-              title={filled?.from === 'vin' ? 'Decoded from the VIN' : 'Found for you'}
-              icon={filled?.from === 'vin' ? 'barcode-outline' : 'document-text-outline'}
-              facts={found}
-              onClear={() => setExtras({})}
-            />
-          </Rise>
+          <FoundFacts
+            title={filled?.from === 'vin' ? 'Decoded from the VIN' : 'Found for you'}
+            icon={filled?.from === 'vin' ? 'barcode-outline' : 'document-text-outline'}
+            facts={found}
+            onClear={() => setExtras({})}
+          />
         ) : null}
       </ScrollView>
 
       {/* Pinned: the one way forward is always on screen, keyboard or not. */}
-      <View style={styles.footer}>
+      <View style={styles.footerStack}>
         {/* The makes that start with what is typed, over the keyboard where the thumb is. */}
         {suggestions.length ? (
           <ScrollView
@@ -859,18 +855,30 @@ export default function AddVehicleScreen() {
             {problem}
           </Text>
         ) : null}
-        {/* The button reads back what is being added: the type, and the model once there is one. */}
-        <Button
-          label={action}
-          icon="add"
-          variant="primary"
-          size="lg"
-          pill
-          loading={create.isPending}
-          busyLabel={checking ? 'Checking your plan…' : 'Adding…'}
-          disabled={!chosenGarage || yearOff || Boolean(odometerError)}
-          onPress={() => create.mutate()}
-        />
+        {/* Log's foot: the photo's key, then the action reading back what is being added. */}
+        <View style={styles.footer}>
+          <PhotoKey
+            photo={cover}
+            name="vehicle"
+            spark={false}
+            reading={read.isPending && !vin && cover !== null}
+            read={false}
+            onPress={cover ? () => setSheet('photos') : () => void addPhotos('camera')}
+            onLongPress={() => void addPhotos('library')}
+          />
+          <View style={{ flex: 1 }}>
+            <Button
+              label={action}
+              icon="add"
+              variant="primary"
+              pill
+              loading={create.isPending}
+              busyLabel={checking ? 'Checking your plan…' : 'Adding…'}
+              disabled={!chosenGarage || yearOff || Boolean(odometerError)}
+              onPress={() => create.mutate()}
+            />
+          </View>
+        </View>
       </View>
 
       {sheet === 'photos' ? (
@@ -977,170 +985,147 @@ export default function AddVehicleScreen() {
         />
       ) : null}
 
-      {sheet === 'type' ? (
-        <MenuSheet title="What is it" onClose={() => setSheet(null)}>
-          <View style={styles.typeGrid}>
-            {VEHICLE_TYPES.map((type) => {
-              const on = type === vehicleType;
-              return (
-                <PressableScale
-                  key={type}
-                  onPress={() => {
-                    chooseType(type);
-                    setSheet(null);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={typeLabel(type)}
-                  scaleTo={0.95}
-                  style={[styles.typeTile, { backgroundColor: theme.muted }]}
-                >
-                  {on ? (
-                    <View style={styles.typeTick}>
-                      <DuoTick />
-                    </View>
-                  ) : null}
-                  <Glyph size={26}>{TYPE_GLYPH[type]}</Glyph>
-                  <Text numberOfLines={1} style={[typeScale.label, { color: theme.foreground }]}>
-                    {typeLabel(type)}
-                  </Text>
-                </PressableScale>
-              );
-            })}
-          </View>
-        </MenuSheet>
+      {typeAnchor ? (
+        // Every kind in its drawing, the chosen one ticked: Log's kind list.
+        <Dropdown
+          anchor={typeAnchor}
+          options={VEHICLE_TYPES.map((type) => ({
+            label: typeLabel(type),
+            lead: <VehicleArt type={type} size={34} height={24} />,
+            bareLead: true,
+            selected: type === vehicleType,
+            onPress: () => {
+              chooseType(type);
+              setTypeAnchor(null);
+            },
+          }))}
+          onClose={() => setTypeAnchor(null)}
+        />
       ) : null}
     </DialogScreen>
   );
 }
 
-/** The face's size, and the rings it sits in. */
-const FACE = 72;
-const RING_IN = 94;
-const RING_OUT = 116;
+/** The showroom's height, and where its floor starts. */
+const STAGE = 150;
+const FLOOR = 46;
 
 /**
- * The vehicle's face, as an app icon in the middle of the head: its cover photo, else the maker's
- * mark filling the tile, else what kind of vehicle it is. It sits in two quiet rings, and while a
- * VIN or a description is being read a copper ring breathes out of it: the one moment the screen
- * is working for the person. Its key is the camera; pressed, the photos.
+ * The vehicle in a little showroom, the head of the dialog: a wall and a lighter floor, the drawing
+ * of its kind parked on it over a soft shadow (it changes as the kind does), or its cover photo
+ * filling the room once there is one. The kind's pill sits in the top-left corner (`children`), the
+ * maker's badge on the wall at the right; a press anywhere opens the photos. While a VIN or a description is read, a copper line sweeps across it: the one moment
+ * the dialog is working for the person.
  */
-function Medallion({
+function Showroom({
   cover,
   make,
-  glyph,
+  type,
   busy,
   count,
   onPress,
+  children,
 }: {
   cover: PickedFile | null;
   make: string;
-  glyph: string;
+  type: VehicleType;
   busy: boolean;
   count: number;
   onPress: () => void;
+  children: ReactNode;
 }) {
   const theme = useTheme();
   const reduce = useReduceMotion();
-  const [pulse] = useState(() => new Animated.Value(0));
+  const [sweep] = useState(() => new Animated.Value(0));
+  const [width, setWidth] = useState(320);
   useEffect(() => {
     if (!busy || reduce) {
-      pulse.setValue(0);
+      sweep.setValue(0);
       return;
     }
     const loop = Animated.loop(
-      Animated.timing(pulse, {
+      Animated.timing(sweep, {
         toValue: 1,
-        duration: 1300,
-        easing: ease.out,
+        duration: 1100,
+        easing: ease.inOut,
         useNativeDriver: true,
       }),
     );
     loop.start();
     return () => loop.stop();
-  }, [busy, reduce, pulse]);
+  }, [busy, reduce, sweep]);
   const branded = !cover && domainForMake(make) !== null;
-  const ring = (size: number) => ({
-    width: size,
-    height: size,
-    top: (FACE - size) / 2,
-    left: (FACE - size) / 2,
-    borderRadius: size * 0.3,
-  });
 
   return (
-    <View style={styles.face}>
-      <View
-        pointerEvents="none"
-        style={[styles.ring, ring(RING_OUT), { borderColor: theme.hairline }]}
-      />
-      <View
-        pointerEvents="none"
-        style={[styles.ring, ring(RING_IN), { borderColor: theme.borderStrong, opacity: 0.45 }]}
-      />
-      {busy && !reduce ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.ring,
-            ring(RING_IN),
-            {
-              borderWidth: 2,
-              borderColor: theme.primary,
-              opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
-              transform: [
-                { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.35] }) },
-              ],
-            },
-          ]}
-        />
-      ) : null}
+    <View
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      style={[styles.showroom, { backgroundColor: theme.muted }]}
+    >
       <PressableScale
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={
           count ? `${count} ${count === 1 ? 'photo' : 'photos'}, change` : 'Add photos'
         }
-        scaleTo={0.94}
-        style={[
-          styles.faceTile,
-          { backgroundColor: branded || cover ? '#ffffff' : theme.cardRaised },
-          rimmed(theme),
-        ]}
+        scaleTo={0.985}
+        style={StyleSheet.absoluteFill}
       >
-        {/* Keyed by what it shows, so a change of face pops in rather than swapping. */}
-        <Pop
-          key={cover ? cover.uri : branded ? `make:${make.toLowerCase()}` : glyph}
-          style={styles.faceClip}
-        >
-          {cover ? (
-            <Image
-              source={{ uri: cover.uri }}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              accessibilityIgnoresInvertColors
+        {cover ? (
+          <Image
+            source={{ uri: cover.uri }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={150}
+            accessibilityIgnoresInvertColors
+          />
+        ) : (
+          <>
+            {/* The floor, a shade lighter than the wall, and the shadow the vehicle stands in. */}
+            <View
+              style={[
+                styles.floor,
+                {
+                  backgroundColor: theme.cardRaised,
+                  opacity: theme.dark ? 0.05 : 0.6,
+                  borderTopColor: theme.hairline,
+                },
+              ]}
             />
-          ) : branded ? (
-            <BrandLogo make={make} size={FACE} />
-          ) : (
-            <Glyph size={34}>{glyph}</Glyph>
-          )}
-        </Pop>
-        {/* Inside the tile: Android draws an elevated tile over a sibling that comes after it. */}
-        <View
-          pointerEvents="none"
-          style={[
-            styles.faceKey,
-            { backgroundColor: theme.foreground, borderColor: theme.background },
-          ]}
-        >
-          {count > 1 ? (
-            <Text style={[figure, styles.faceCount, { color: theme.background }]}>{count}</Text>
-          ) : (
-            <Icon name="camera" size={13} color={theme.background} />
-          )}
-        </View>
+            <View style={[styles.floorShadow, { backgroundColor: theme.foreground }]} />
+            {/* Keyed by its kind, so a change of kind redraws rather than morphs. */}
+            <View key={type} style={styles.parked}>
+              <VehicleArt type={type} size={Math.min(220, width * 0.62)} height={76} />
+            </View>
+          </>
+        )}
+        {busy && !reduce ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.scan,
+              {
+                backgroundColor: theme.primary,
+                shadowColor: theme.primary,
+                transform: [
+                  {
+                    translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: [-8, width] }),
+                  },
+                ],
+              },
+            ]}
+          />
+        ) : null}
       </PressableScale>
+
+      {/* The corners: what it is at the left, the maker's badge at the right. */}
+      <View pointerEvents="box-none" style={styles.stageTop}>
+        {children}
+        {branded ? (
+          <View style={[styles.badge, { backgroundColor: '#ffffff' }, rimmed(theme)]}>
+            <BrandLogo make={make} size={38} />
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -1152,9 +1137,8 @@ function AutoDot() {
 }
 
 /**
- * A field of its own: a white card with a hairline, a small label over what is typed, a copper edge
- * while it is typed in (red while what it holds cannot be saved), and a copper dot beside the label
- * when it was filled for you. A press anywhere on it is a press on its field; `trailing` sits beside
+ * One cell of the panel, as Log's are: a small label over what is typed, copper while it is typed
+ * in (red while what it holds cannot be saved), and a copper dot beside it when it was filled for you. A press anywhere on it is a press on its field; `trailing` sits beside
  * the words, the field's full height.
  */
 function Cell({
@@ -1182,21 +1166,15 @@ function Cell({
     <Pressable
       onPress={onPress}
       accessible={false}
-      style={[
-        styles.cell,
-        grow === undefined ? null : { flex: grow },
-        {
-          backgroundColor: theme.muted,
-          borderColor: invalid ? theme.destructive : focused ? theme.primary : 'transparent',
-        },
-      ]}
+      style={[styles.cell, { flex: grow ?? 1, backgroundColor: theme.cardRaised }]}
     >
       <View style={styles.cellBody}>
         <View style={styles.cellLabel}>
           <Text
             numberOfLines={1}
             style={[
-              styles.label,
+              typeScale.overline,
+              formLabel,
               {
                 color: invalid
                   ? theme.destructive
@@ -1476,49 +1454,61 @@ function FoundFacts({
 
 const styles = StyleSheet.create({
   parks: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
+  // On the showroom's wall: Log's kind pill, white so it stands off the stage.
   typePick: {
-    height: 38,
+    height: 36,
+    maxWidth: '62%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 10,
+    paddingLeft: 8,
+    paddingRight: 10,
     borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
   },
+  typeWord: { flexShrink: 1, fontSize: 14, lineHeight: 18, fontWeight: '700' },
   // The dialog's body: it scrolls when the card is out of room (a short phone, the keyboard up).
   body: { flexShrink: 1 },
   stage: { paddingTop: spacing.sm, paddingBottom: spacing.xs, gap: spacing.md + 2 },
   who: { alignItems: 'center', gap: spacing.sm + 2 },
-  // Room for the rings, which are drawn outside it.
-  face: { width: FACE, height: FACE, marginVertical: (RING_OUT - FACE) / 2 - 6 },
-  ring: { position: 'absolute', borderWidth: 1, borderCurve: 'continuous' },
-  faceTile: {
-    width: FACE,
-    height: FACE,
-    borderRadius: FACE * 0.3,
-    borderCurve: 'continuous',
-  },
-  faceClip: {
-    flex: 1,
-    borderRadius: FACE * 0.3,
-    borderCurve: 'continuous',
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  faceKey: {
+  showroom: { width: '100%', height: STAGE, ...leaf('md'), overflow: 'hidden' },
+  floor: {
     position: 'absolute',
-    right: -6,
-    bottom: -6,
-    minWidth: 28,
-    height: 28,
-    paddingHorizontal: 5,
-    borderRadius: 14,
-    borderWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: FLOOR,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  faceCount: { fontSize: 12, fontWeight: '700' },
+  floorShadow: {
+    position: 'absolute',
+    left: '31%',
+    right: '31%',
+    bottom: FLOOR - 24,
+    height: 7,
+    borderRadius: 999,
+    opacity: 0.09,
+  },
+  // The wheels a little way onto the floor, as if it were standing on it.
+  parked: { position: 'absolute', left: 0, right: 0, bottom: FLOOR - 20, alignItems: 'center' },
+  scan: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 2,
+    opacity: 0.85,
+    shadowOpacity: 0.9,
+    shadowRadius: 8,
+  },
+  stageTop: {
+    position: 'absolute',
+    top: spacing.sm + 2,
+    left: spacing.sm + 2,
+    right: spacing.sm + 2,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  badge: { width: 38, height: 38, borderRadius: 11, overflow: 'hidden' },
   naming: {
     maxWidth: '100%',
     flexDirection: 'row',
@@ -1547,27 +1537,22 @@ const styles = StyleSheet.create({
     textAlignVertical: 'center',
   },
   centred: { textAlign: 'center' },
-  vinBlock: { gap: 6 },
   note: { paddingHorizontal: 6 },
-  fields: { gap: spacing.sm },
-  row: { flexDirection: 'row', gap: spacing.sm },
+  fields: { gap: 6 },
+  // A panel's row: its cells side by side, the panel's ground showing as hairlines between them.
+  row: { flexDirection: 'row', gap: StyleSheet.hairlineWidth },
   cell: {
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingLeft: 13,
+    paddingLeft: 12,
     paddingRight: 10,
-    paddingTop: 9,
-    paddingBottom: 8,
-    borderRadius: radius.xl,
-    borderCurve: 'continuous',
-    borderWidth: 1,
+    paddingTop: 10,
+    paddingBottom: 9,
   },
   cellBody: { flex: 1, minWidth: 0, gap: 2 },
   cellLabel: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  // Small and barely tracked: the field reads as its value, not its caption.
-  label: { fontSize: 10.5, lineHeight: 13, fontWeight: '600', letterSpacing: 0 },
   cellLine: { minHeight: 26, flexDirection: 'row', alignItems: 'center', gap: 7 },
   cellInput: { flex: 1, minWidth: 0, paddingVertical: 2, paddingHorizontal: 0, margin: 0 },
   autoDot: { width: 5, height: 5, borderRadius: 2.5 },
@@ -1606,7 +1591,9 @@ const styles = StyleSheet.create({
   factValue: { fontSize: 14, lineHeight: 19, fontWeight: '600', letterSpacing: -0.2 },
   leaveOut: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start' },
   leaveOutWord: { fontWeight: '600' },
-  footer: { gap: spacing.sm },
+  footerStack: { gap: spacing.sm },
+  // Log's foot: the photo's key, then the action.
+  footer: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   suggestions: { gap: 6, paddingHorizontal: spacing.lg },
   suggestion: {
     height: 36,
@@ -1644,14 +1631,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  typeTile: {
-    width: '31.5%',
-    height: 80,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: radius.lg,
-  },
-  typeTick: { position: 'absolute', top: 6, right: 6 },
 });

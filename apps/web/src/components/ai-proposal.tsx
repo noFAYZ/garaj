@@ -64,7 +64,7 @@ const decimal = (value: string) => {
 };
 const optional = (value: string | undefined) => value?.trim() || undefined;
 const today = () => new Date().toLocaleDateString('en-CA');
-const typeLabel = (type: string) => (type === 'ATV' || type === 'RV' ? type : humanise(type));
+const typeLabel = (type: string) => humanise(type);
 
 function useValues(initial: Record<string, unknown>) {
   const [values, setValues] = useState<Values>(() =>
