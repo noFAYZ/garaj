@@ -42,18 +42,16 @@ import {
 import { newId } from '@vehicle-os/utils';
 import { DueRing, readDue } from '@/components/activity-feed';
 import { DateKey, Fact, PhotoKey, SelectCell, TwoWay } from '@/components/add-kit';
-import { BrandLogo } from '@/components/brand-logo';
 import { PartLinesField, toLine, useParts, type PartDraft } from '@/components/parts-kit';
 import { markOf, type MapMark } from '@/components/place-map';
 import { PlacePicker, type PickedPlace } from '@/components/place-picker';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { RouteCard } from '@/components/route-card';
-import { vehicleIcon } from '@/components/vehicle-card';
 import { api } from '@/lib/api';
 import { DateField } from '@/lib/date-picker';
 import { useReportDirty } from '@/lib/discard';
 import { jobEmoji } from '@/lib/emoji';
-import { KindGlyph } from '@/lib/kind-art';
+import { KindGlyph, VehicleArt } from '@/lib/kind-art';
 import { pickPhoto, readBase64, type PickedFile } from '@/lib/file-picker';
 import { formatMoney, humanise, toMinorUnits } from '@/lib/format';
 import { FigureInput, Glyph, Icon, Panel, PanelCell, type IconName } from '@/lib/instrument';
@@ -1664,7 +1662,6 @@ function OdometerField({
 }
 
 export function VehicleThumb({ vehicle, logo = 24 }: { vehicle: Vehicle; logo?: number }) {
-  const theme = useTheme();
   const photo = vehicle.primaryPhoto?.thumbnailUrl ? vehicle.primaryPhoto : null;
   return photo ? (
     <RemoteImage
@@ -1674,10 +1671,8 @@ export function VehicleThumb({ vehicle, logo = 24 }: { vehicle: Vehicle; logo?: 
       contentFit={photo.isCutout ? 'contain' : 'cover'}
       accessible={false}
     />
-  ) : vehicle.make ? (
-    <BrandLogo make={vehicle.make} size={logo} />
   ) : (
-    <Icon name={vehicleIcon(vehicle.vehicleType)} size={17} color={theme.mutedForeground} />
+    <VehicleArt type={vehicle.vehicleType} size={logo} />
   );
 }
 

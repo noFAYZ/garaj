@@ -443,6 +443,8 @@ export interface DropdownOption {
   readonly icon?: IconName;
   /** A small picture ahead of the label: a vehicle's thumb, a kind's emoji. */
   readonly lead?: ReactNode;
+  /** The lead as drawn, not clipped to a circle: a vehicle's drawing is wider than it is tall. */
+  readonly bareLead?: boolean;
   readonly onPress: () => void;
 }
 
@@ -550,7 +552,11 @@ export function Dropdown({
               {option.icon ? (
                 <Icon name={option.icon} size={17} color={theme.mutedForeground} />
               ) : option.lead ? (
-                <View style={dropdownStyles.dropdownLead}>{option.lead}</View>
+                <View
+                  style={option.bareLead ? dropdownStyles.bareLead : dropdownStyles.dropdownLead}
+                >
+                  {option.lead}
+                </View>
               ) : null}
               <Text
                 numberOfLines={1}
@@ -591,6 +597,7 @@ const dropdownStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  bareLead: { minWidth: 28, alignItems: 'center', justifyContent: 'center' },
   dropdownRow: {
     height: DROP_ROW,
     flexDirection: 'row',

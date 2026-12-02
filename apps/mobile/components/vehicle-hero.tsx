@@ -18,7 +18,6 @@ import { costTrendsQuery } from '@vehicle-os/api-client/react';
 import { efficiencyInWindow, healthBand, vinTail } from '@vehicle-os/ui';
 import type { NextUp } from '@/components/activity-feed';
 import { BayStage } from '@/components/bay-stage';
-import { BrandLogo } from '@/components/brand-logo';
 import {
   DashCard,
   DashCell,
@@ -36,6 +35,7 @@ import {
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { api } from '@/lib/api';
 import { Glyph, Icon, type IconName } from '@/lib/instrument';
+import { VehicleArt } from '@/lib/kind-art';
 import { pad, DATE_LOCALE, formatMoney, humanise, spentFigure } from '@/lib/format';
 import { Gauge, PressableScale, useIgnition } from '@/lib/motion';
 import { figure, rimmed, spacing, typeScale, useTheme, petal } from '@/lib/theme';
@@ -789,10 +789,9 @@ export function VehicleHeaderTitle({
             accessibilityElementsHidden
           />
         </View>
-      ) : !bare && vehicle?.make ? (
-        <View style={[styles.headerBadge, { backgroundColor: theme.muted }]}>
-          <BrandLogo make={vehicle.make} size={32} />
-        </View>
+      ) : !bare && vehicle ? (
+        // No photo: the kind's drawing, untiled.
+        <VehicleArt type={vehicle.vehicleType} size={44} height={32} />
       ) : null}
       <View style={{ flexShrink: 1 }}>
         <Text

@@ -13,11 +13,10 @@ import {
 import type { Garage, GarageMember, Vehicle } from '@vehicle-os/contracts';
 import type { CostReportingMode } from '@vehicle-os/domain';
 import { capabilitiesFor, GARAGE_ROLES, type GarageRole } from '@vehicle-os/domain';
-import { BrandLogo } from '@/components/brand-logo';
 import { RoundKey } from '@/components/onboarding-kit';
 import { Group } from '@/components/settings-kit';
 import { photoKey, RemoteImage } from '@/components/remote-image';
-import { vehicleIcon } from '@/components/vehicle-card';
+import { VehicleArt } from '@/lib/kind-art';
 import { api } from '@/lib/api';
 import { pad, humanise } from '@/lib/format';
 import { Chip, Eyebrow, Icon, Segmented, ToneChip } from '@/lib/instrument';
@@ -574,19 +573,8 @@ function VehicleBadge({ vehicle, size }: { vehicle: Vehicle; size: number }) {
       />
     );
   }
-  return (
-    <View style={[box, styles.badge, { backgroundColor: theme.muted }]}>
-      {vehicle.make ? (
-        <BrandLogo make={vehicle.make} size={size * 0.8} />
-      ) : (
-        <Icon
-          name={vehicleIcon(vehicle.vehicleType)}
-          size={size * 0.45}
-          color={theme.mutedForeground}
-        />
-      )}
-    </View>
-  );
+  // No photo: the kind's drawing, as it is.
+  return <VehicleArt type={vehicle.vehicleType} size={size} />;
 }
 
 /** A person: face, name, role, and the keys they hold as the vehicles' own badges. */
@@ -1254,7 +1242,6 @@ const styles = StyleSheet.create({
   addTag: { flex: 1, minHeight: 176, justifyContent: 'center', borderWidth: 1.5 },
   noKeys: { paddingTop: spacing.xl },
   more: { borderRadius: 999, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  badge: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   // A row of the people card: the card is the surface, the rows only lay out.
   person: {
     flexDirection: 'row',

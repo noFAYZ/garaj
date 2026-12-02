@@ -18,6 +18,8 @@ import { vinTail } from '@vehicle-os/ui';
  */
 const TYPE_ICONS: Partial<Record<VehicleType, IconName>> = {
   CAR: 'car',
+  SUV: 'car',
+  TRUCK: 'car',
   VAN: 'car',
   RV: 'car',
   MOTORCYCLE: 'motorcycle',

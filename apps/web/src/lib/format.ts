@@ -107,6 +107,8 @@ export function formatRelative(iso: string, locale = 'en-US'): string {
 
 /** `MAINTENANCE` -> `Maintenance`, `PLUGIN_HYBRID` -> `Plugin hybrid`. */
 export function humanise(value: string): string {
+  // The kinds of vehicle that are read as letters.
+  if (value === 'ATV' || value === 'RV' || value === 'SUV') return value;
   const lower = value.toLowerCase().replace(/_/g, ' ');
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }

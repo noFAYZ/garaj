@@ -25,13 +25,13 @@ import type { VehiclePhoto } from '@vehicle-os/contracts';
 import type { VehicleType } from '@vehicle-os/domain';
 import { BrandLogo } from '@/components/brand-logo';
 import { photoKey, RemoteImage } from '@/components/remote-image';
-import { vehicleIcon } from '@/components/vehicle-card';
 import { toggleFavourite, useFavourite } from '@/lib/favourites';
 import { PressableScale } from '@/lib/motion';
 import { rimmed, figure, radius, useTheme, CARD, type Theme } from '@/lib/theme';
 import { pad } from '@/lib/format';
 import { Skeleton } from '@/lib/ui';
 import { Icon } from '@/lib/instrument';
+import { VehicleArt } from '@/lib/kind-art';
 
 /** Where the back wall meets the floor, down the stage. */
 export const HORIZON = 0.6;
@@ -53,7 +53,7 @@ const lampColor = (theme: Theme) => (theme.dark ? '#FFF2E2' : '#FFFFFF');
  *
  * A back wall and a floor in perspective with its painted lines and number, under a strip light
  * that throws a cone onto the floor. A cutout stands on that floor with its contact shadow and its
- * reflection; a photo fills the bay; with neither, the make's badge stands there on a tile.
+ * reflection; a photo fills the bay; with neither, the drawing of its kind is parked there.
  *
  * The motion is the caller's: `drive` slides whatever stands in the bay sideways (a cutout driving
  * in on a swipe), `drift` a photo behind its frame, `scene` the whole room inside the frame (a
@@ -62,7 +62,6 @@ const lampColor = (theme: Theme) => (theme.dark ? '#FFF2E2' : '#FFFFFF');
 export function BayStage({
   id,
   photo,
-  make,
   vehicleType,
   width,
   height,
@@ -115,26 +114,13 @@ export function BayStage({
   const travel = drive ? { transform: [{ translateX: drive }] } : null;
   // The room's own height: the floor, the light and the vehicle are laid out in it.
   const room = height - inset;
-  const tile = Math.round(Math.min(96, room * 0.36));
-  const badge = (
-    <View
-      style={[
-        styles.badge,
-        { width: tile, height: tile, borderRadius: Math.round(tile * 0.3) },
-        { backgroundColor: theme.popover },
-        rimmed(theme),
-      ]}
-    >
-      {make ? (
-        <BrandLogo make={make} size={tile} />
-      ) : (
-        <Icon
-          name={vehicleIcon(vehicleType)}
-          size={Math.round(tile * 0.42)}
-          color={theme.mutedForeground}
-        />
-      )}
-    </View>
+  // No photo (or it will not load): the kind's drawing, parked on the floor.
+  const drawing = (
+    <VehicleArt
+      type={vehicleType}
+      size={Math.round(width * 0.6)}
+      height={Math.round(room * 0.46)}
+    />
   );
 
   return (
@@ -214,7 +200,9 @@ export function BayStage({
                   contentPosition="bottom"
                   transition={260}
                   accessible={false}
-                  fallback={<View style={[StyleSheet.absoluteFill, styles.fallback]}>{badge}</View>}
+                  fallback={
+                    <View style={[StyleSheet.absoluteFill, styles.fallback]}>{drawing}</View>
+                  }
                 />
               </Animated.View>
             ) : (
@@ -222,7 +210,7 @@ export function BayStage({
                 style={[styles.subject, styles.fallback, { top: 0, height: room * GROUND }, travel]}
               >
                 <Shadow id={id} width={width} y={room * GROUND} />
-                {badge}
+                {drawing}
               </Animated.View>
             )}
           </View>
@@ -753,7 +741,6 @@ const styles = StyleSheet.create({
   subject: { position: 'absolute', left: '8%', right: '8%' },
   reflection: { opacity: 0.16, transform: [{ scaleY: -1 }] },
   fallback: { alignItems: 'center', justifyContent: 'flex-end' },
-  badge: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   shadow: { position: 'absolute' },
   painted: { position: 'absolute', left: 0, right: 0, alignItems: 'center', overflow: 'hidden' },
   paintedText: {

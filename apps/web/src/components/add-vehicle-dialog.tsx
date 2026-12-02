@@ -52,8 +52,8 @@ const MAX_ODOMETER = 100_000_000;
 // Next year's models are on sale from the autumn; 1885 is the contract's floor.
 const NEXT_YEAR = new Date().getFullYear() + 1;
 
-/** `humanise` turns every enum into a word, which prints the acronyms as "Atv" and "Rv". */
-const typeLabel = (type: VehicleType) => (type === 'ATV' || type === 'RV' ? type : humanise(type));
+/** A kind as it reads: `humanise` keeps ATV, RV and SUV in capitals. */
+const typeLabel = (type: VehicleType) => humanise(type);
 
 const TYPE_OPTIONS = VEHICLE_TYPES.map((type) => ({
   value: type,
@@ -660,7 +660,10 @@ export function AddVehicleDialog({
             disabled={!ready}
             className="max-sm:w-full"
           >
-            Add {vehicleType === 'OTHER' ? 'vehicle' : typeLabel(vehicleType).toLowerCase()}
+            Add{' '}
+            {vehicleType === 'OTHER'
+              ? 'vehicle'
+              : typeLabel(vehicleType).replace(/^[A-Z][a-z]/, (word) => word.toLowerCase())}
             <kbd
               aria-hidden="true"
               className="hidden rounded-md bg-primary-foreground/15 px-1.5 font-mono text-xs sm:inline"

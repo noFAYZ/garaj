@@ -1,4 +1,5 @@
-import type { EventType } from '@vehicle-os/domain';
+import type { EventType, VehicleType } from '@vehicle-os/domain';
+import { Image as Picture } from 'expo-image';
 import { memo } from 'react';
 import { Image, type ImageSourcePropType } from 'react-native';
 import accident from '@/assets/kinds/accident.png';
@@ -50,6 +51,18 @@ import partSpareTyre from '@/assets/parts/spare-tyre.png';
 import partStarterMotor from '@/assets/parts/starter-motor.png';
 import partTailLight from '@/assets/parts/tail-light.png';
 import partTurbo from '@/assets/parts/turbo.png';
+import vehicleAtv from '@/assets/vehicles/atv.png';
+import vehicleBicycle from '@/assets/vehicles/bicycle.png';
+import vehicleBoat from '@/assets/vehicles/boat.png';
+import vehicleCar from '@/assets/vehicles/car.png';
+import vehicleLawnmower from '@/assets/vehicles/lawnmower.png';
+import vehicleMotorcycle from '@/assets/vehicles/motorcycle.png';
+import vehicleRv from '@/assets/vehicles/rv.png';
+import vehicleScooter from '@/assets/vehicles/scooter.png';
+import vehicleSuv from '@/assets/vehicles/suv.png';
+import vehicleTrailer from '@/assets/vehicles/trailer.png';
+import vehicleTruck from '@/assets/vehicles/truck.png';
+import vehicleVan from '@/assets/vehicles/van.png';
 
 /**
  * Each kind of entry's drawing, from apps/web/src/public/categories, rasterised (some of those
@@ -171,6 +184,51 @@ export const KindGlyph = memo(function KindGlyph({
       resizeMode="contain"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
+    />
+  );
+});
+
+/**
+ * Each kind of vehicle's drawing, from apps/web/src/public/vehicles rasterised and trimmed to the
+ * vehicle (a side view, so most are wider than tall). Other wears the mower: what is left once
+ * cars, bikes, boats and rigs are counted is mostly kit with a small engine.
+ */
+export const VEHICLE_ART: Record<VehicleType, ImageSourcePropType> = {
+  CAR: vehicleCar,
+  SUV: vehicleSuv,
+  TRUCK: vehicleTruck,
+  MOTORCYCLE: vehicleMotorcycle,
+  SCOOTER: vehicleScooter,
+  BICYCLE: vehicleBicycle,
+  BOAT: vehicleBoat,
+  ATV: vehicleAtv,
+  TRAILER: vehicleTrailer,
+  VAN: vehicleVan,
+  RV: vehicleRv,
+  OTHER: vehicleLawnmower,
+};
+
+/**
+ * A kind of vehicle's drawing, fitted inside `size` × `height` (square by default) and standing on
+ * the box's floor — a wide car in a tall box parks at the bottom rather than floating. Decorative.
+ */
+export const VehicleArt = memo(function VehicleArt({
+  type,
+  size = 22,
+  height = size,
+}: {
+  type: VehicleType;
+  size?: number;
+  height?: number;
+}) {
+  return (
+    <Picture
+      // A bundled asset is a number at runtime; RN's wider type names arrays expo-image refuses.
+      source={(VEHICLE_ART[type] ?? vehicleCar) as number}
+      style={{ width: size, height }}
+      contentFit="contain"
+      contentPosition="bottom"
+      accessible={false}
     />
   );
 });

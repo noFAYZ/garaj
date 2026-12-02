@@ -20,7 +20,6 @@ import { dashboardQuery, garagesQuery, vehiclesQuery } from '@vehicle-os/api-cli
 import { dueGauge, groupByMonth, spanOfDays } from '@vehicle-os/ui';
 import logoTextLight from '@/assets/logo-text-light.png';
 import logoText from '@/assets/logo-text.png';
-import { BrandLogo } from '@/components/brand-logo';
 import { useDockSpace } from '@/components/dock';
 import { NotificationBell } from '@/components/notification-bell';
 import { NotchCard } from '@/components/bay-stage';
@@ -28,7 +27,8 @@ import { usePumpFoot } from '@/components/pump-prices';
 import { photoKey, RemoteImage } from '@/components/remote-image';
 import { bayCard, EmptyBay, Showroom, ShowroomSkeleton, type BayFlag } from '@/components/showroom';
 import { entryTitle, LedgerMonth, LedgerRow } from '@/components/timeline';
-import { useSpent, vehicleIcon } from '@/components/vehicle-card';
+import { useSpent } from '@/components/vehicle-card';
+import { VehicleArt } from '@/lib/kind-art';
 import { openAdd, type AddRequest } from '@/lib/add-request';
 import { markSetupOffered, wasSetupOffered } from '@/lib/onboarding';
 import { api } from '@/lib/api';
@@ -1210,7 +1210,6 @@ function GarageCard({
  * without one, the make's badge, then the kind of vehicle.
  */
 function Parked({ vehicle }: { vehicle: Vehicle }) {
-  const theme = useTheme();
   const photo = vehicle.primaryPhoto;
   if (photo?.thumbnailUrl) {
     return (
@@ -1225,15 +1224,8 @@ function Parked({ vehicle }: { vehicle: Vehicle }) {
       />
     );
   }
-  return (
-    <View style={[styles.parkedBadge, { backgroundColor: theme.cardRaised }]}>
-      {vehicle.make ? (
-        <BrandLogo make={vehicle.make} size={32} />
-      ) : (
-        <Icon name={vehicleIcon(vehicle.vehicleType)} size={16} color={theme.mutedForeground} />
-      )}
-    </View>
-  );
+  // No photo: the kind's drawing, as it is.
+  return <VehicleArt type={vehicle.vehicleType} size={44} height={32} />;
 }
 
 /** Room for another: an outline, so it never reads as a garage of its own. */
@@ -1529,15 +1521,6 @@ const styles = StyleSheet.create({
   },
   parkedCutout: { width: '100%', height: '100%' },
   parkedPhoto: { width: '100%', height: '100%', borderRadius: 8 },
-  parkedBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
   garageFoot: { gap: 1, paddingHorizontal: 6 },
   garageName: { fontSize: 15, lineHeight: 20, fontWeight: '700', letterSpacing: -0.25 },
   garageMeta: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
