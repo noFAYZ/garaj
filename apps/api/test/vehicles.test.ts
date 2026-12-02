@@ -1,3 +1,4 @@
+import { VEHICLE_TYPES } from '@vehicle-os/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { schema } from '@vehicle-os/database';
@@ -37,7 +38,7 @@ describe('vehicles', () => {
       const response = await context.app.inject({ method: 'GET', url: '/api/v1/vehicles/types' });
 
       expect(response.statusCode).toBe(200);
-      expect(response.json()).toHaveLength(10);
+      expect(response.json()).toHaveLength(VEHICLE_TYPES.length);
     });
 
     it('gives a bicycle no engine fields and a boat engine hours', async () => {
