@@ -4,24 +4,30 @@ import homeLight from '../assets/app/home-light.webp';
 import homeDark from '../assets/app/home-dark.webp';
 import vehicleLight from '../assets/app/vehicle-light.webp';
 import vehicleDark from '../assets/app/vehicle-dark.webp';
-import vehiclesLight from '../assets/app/vehicles-light.webp';
-import vehiclesDark from '../assets/app/vehicles-dark.webp';
-import statsLight from '../assets/app/stats-light.webp';
-import statsDark from '../assets/app/stats-dark.webp';
+import activityLight from '../assets/app/activity-light.webp';
+import activityDark from '../assets/app/activity-dark.webp';
 import dueLight from '../assets/app/due-light.webp';
 import dueDark from '../assets/app/due-dark.webp';
 import partsLight from '../assets/app/parts-light.webp';
 import partsDark from '../assets/app/parts-dark.webp';
+import statsLight from '../assets/app/stats-light.webp';
+import statsDark from '../assets/app/stats-dark.webp';
 import fillLight from '../assets/app/fill-light.webp';
 import fillDark from '../assets/app/fill-dark.webp';
-import activityLight from '../assets/app/activity-light.webp';
-import activityDark from '../assets/app/activity-dark.webp';
+import aiLight from '../assets/app/ai-light.webp';
+import aiDark from '../assets/app/ai-dark.webp';
+import tripLight from '../assets/app/trip-light.webp';
+import tripDark from '../assets/app/trip-dark.webp';
+import addLight from '../assets/app/add-light.webp';
+import addDark from '../assets/app/add-dark.webp';
+import addVehicleLight from '../assets/app/addvehicle-light.webp';
+import addVehicleDark from '../assets/app/addvehicle-dark.webp';
+import pricesLight from '../assets/app/prices-light.webp';
+import pricesDark from '../assets/app/prices-dark.webp';
 import cropStatsLight from '../assets/app/crop-stats-light.webp';
 import cropStatsDark from '../assets/app/crop-stats-dark.webp';
 import cropPartsLight from '../assets/app/crop-parts-light.webp';
 import cropPartsDark from '../assets/app/crop-parts-dark.webp';
-import cropAddLight from '../assets/app/crop-addsheet-light.webp';
-import cropAddDark from '../assets/app/crop-addsheet-dark.webp';
 
 /*
  * The Android app's own screens, captured from a running build in both themes and cut to an
@@ -35,42 +41,62 @@ export const SCREENS = {
   home: {
     light: homeLight,
     dark: homeDark,
-    alt: 'Home: three vehicles worth $2.0k, $1.2k spent, nothing due, and the Isuzu Vehicross in its bay.',
+    alt: 'Home: $440 spent in December against $514 in November, nothing due, pump prices at $3.59 a gallon, and the 2020 Toyota Tacoma at 12,412 mi.',
   },
   vehicle: {
     light: vehicleLight,
     dark: vehicleDark,
-    alt: 'The Isuzu Vehicross: 132,844 km, $372 spent in November, health 88, full service due in 27 days.',
-  },
-  vehicles: {
-    light: vehiclesLight,
-    dark: vehiclesDark,
-    alt: 'Vehicles: a 1998 Toyota Corolla at 128,000 km and a 2012 Suzuki GSX-R 600.',
-  },
-  stats: {
-    light: statsLight,
-    dark: statsDark,
-    alt: 'Running cost for a year: $1,049, mostly services, at $0.11 a kilometre.',
-  },
-  due: {
-    light: dueLight,
-    dark: dueDark,
-    alt: 'Due: a full service in 27 days, oil and filter in 3 months, tyre rotation not yet started.',
-  },
-  parts: {
-    light: partsLight,
-    dark: partsDark,
-    alt: 'Parts: oil filter, 6 L of 15W-40 engine oil and 3 L of gearbox oil, all fitted six days ago.',
-  },
-  fill: {
-    light: fillLight,
-    dark: fillDark,
-    alt: 'Typing “42 L for $64 at Shell, 133100 km” fills in $64.00, 42 L, 133,100 km and Shell.',
+    alt: 'The 2020 Toyota Tacoma: 12,412 mi, $336 spent in December, health 95, brake fluid due in 18 days, and a $50.06 fill-up at Shell.',
   },
   activity: {
     light: activityLight,
     dark: activityDark,
-    alt: 'Recent activity: trips, a fill-up, oil and filter, front shocks and a full service, each dated and costed.',
+    alt: 'The Tacoma’s logbook: a 16.2 gal fill-up at Shell, a 48 mi trip from Truckee to South Lake Tahoe, and front brake pads and rotors at Les Schwab for $286.40.',
+  },
+  due: {
+    light: dueLight,
+    dark: dueDark,
+    alt: 'Due: brake fluid in 18 days, oil change in 5 months, cabin air filter in 6 months, registration in 12 months, inspection in 5,748 mi.',
+  },
+  parts: {
+    light: partsLight,
+    dark: partsDark,
+    alt: 'Parts: oil filter and engine oil 632 mi ago, front brake pads and discs 90 mi ago, battery, cabin filter and wiper blades, each with its brand.',
+  },
+  stats: {
+    light: statsLight,
+    dark: statsDark,
+    alt: 'Running cost for a year: $2,805, split into refuelling, services and expenses, at $0.35 a mile.',
+  },
+  fill: {
+    light: fillLight,
+    dark: fillDark,
+    alt: 'Typing “Filled the Tacoma 15.4 gal for $47.90 at Chevron, 12460 mi” to GarajjAI gives a fuel entry to approve: 15.4 gal, 12,460 mi, Chevron, $47.90.',
+  },
+  ai: {
+    light: aiLight,
+    dark: aiDark,
+    alt: 'GarajjAI answers “How much did I spend on each vehicle this month?” with a table: $336.46 on the Tacoma, $54.80 on the KX450, $49.20 on the Accord.',
+  },
+  trip: {
+    light: tripLight,
+    dark: tripDark,
+    alt: 'A trip from Truckee to South Lake Tahoe: 48 mi, odometer 12,378 mi, personal, with the route drawn on a map.',
+  },
+  add: {
+    light: addLight,
+    dark: addDark,
+    alt: 'The add menu: fill-up, service done, reminder, photo a receipt, or everything else.',
+  },
+  addVehicle: {
+    light: addVehicleLight,
+    dark: addVehicleDark,
+    alt: 'Add vehicle: “2021 Ford F-150 Lariat” fills in a truck, Ford, F-150 and 2021, with five more details found.',
+  },
+  prices: {
+    light: pricesLight,
+    dark: pricesDark,
+    alt: 'Fuel prices for the United States this week: gas $3.59 and diesel $5.68 a gallon, from OpenVan.camp.',
   },
 } satisfies Record<string, Pair>;
 
@@ -79,17 +105,12 @@ export const CROPS = {
   stats: {
     light: cropStatsLight,
     dark: cropStatsDark,
-    alt: 'Running cost: $1,049 over 12 months, by month, split into refuelling, services and expenses.',
+    alt: 'Running cost: $2,805 over 12 months, by month, 29% refuelling, 44% services and 27% expenses.',
   },
   parts: {
     light: cropPartsLight,
     dark: cropPartsDark,
-    alt: 'Engine: oil filter (Toyota) and 6 L of 15W-40 engine oil. Drivetrain: 3 L of 75W-90 gearbox oil.',
-  },
-  add: {
-    light: cropAddLight,
-    dark: cropAddDark,
-    alt: 'The add sheet: snap a photo, or pick fuel, odometer, service, reminder, document or other.',
+    alt: 'Oil filter (Toyota 04152-YZZA6) and engine oil 632 mi ago, air filter 4,202 mi ago, Akebono front brake pads 90 mi ago.',
   },
 } satisfies Record<string, Pair>;
 
