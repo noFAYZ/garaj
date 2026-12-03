@@ -3,11 +3,13 @@ import {
   ArrowRight,
   BookOpen,
   Download,
+  Disc,
   Droplet,
   Gauge,
   HeartPulse,
   Layers,
   Link2,
+  MessagesSquare,
   Plus,
   Power,
   Receipt,
@@ -16,7 +18,6 @@ import {
   TrendingUp,
   Users,
   Wallet,
-  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -48,14 +49,14 @@ const free = PLAN_LIMITS.FREE;
 
 const STEPS: { screen: Screen; title: string; line: string }[] = [
   {
-    screen: 'vehicles',
+    screen: 'addVehicle',
     title: 'Add vehicle',
-    line: 'Car, bike, van or boat. A photo, the plate and the odometer.',
+    line: 'Car, truck, bike or boat. Name it and the make, model and year fill in.',
   },
   {
-    screen: 'fill',
+    screen: 'add',
     title: 'Log everything',
-    line: 'Type it the way you’d say it. The litres, price and odometer are read for you.',
+    line: 'A fill-up, a service, a reminder or a photo of the receipt, one tap away.',
   },
   {
     screen: 'due',
@@ -84,7 +85,10 @@ const PLANS: {
     tier: 'PLUS',
     line: 'For the household',
     builds: 'Free',
-    adds: [[Link2, ENTITLEMENT_COPY['passport.share'].name]],
+    adds: [
+      [MessagesSquare, ENTITLEMENT_COPY['ai.assistant'].name],
+      [Link2, ENTITLEMENT_COPY['passport.share'].name],
+    ],
   },
   {
     tier: 'BUSINESS',
@@ -134,7 +138,7 @@ const JSON_LD = {
       applicationCategory: 'LifestyleApplication',
       description:
         'Log fill-ups, services, parts and costs for every vehicle you own, and get reminded before anything is due.',
-      screenshot: (['vehicle', 'vehicles', 'stats', 'due'] as const).map(
+      screenshot: (['vehicle', 'ai', 'stats', 'due'] as const).map(
         (screen) => new URL(SCREENS[screen].light.src, SITE_URL).href,
       ),
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
@@ -400,18 +404,18 @@ export default async function LandingPage() {
               <Phone screen="vehicle" priority sizes="(min-width: 1024px) 300px, 64vw" />
             </div>
             <Chip
-              icon={<Droplet className="size-[18px]" aria-hidden="true" />}
-              label="Engine oil"
-              value="Changed 6 days ago"
-              note="6 L · 15W-40"
+              icon={<Disc className="size-[18px]" aria-hidden="true" />}
+              label="Front brake pads"
+              value="Fitted 90 mi ago"
+              note="Akebono ProACT"
               delay="0ms"
               className="hidden sm:left-[1%] sm:top-[52%] sm:flex"
             />
             <Chip
-              icon={<Wrench className="size-[18px]" aria-hidden="true" />}
-              label="Full service"
-              value="Due in 27 days"
-              note="Dec 24"
+              icon={<Droplet className="size-[18px]" aria-hidden="true" />}
+              label="Brake fluid"
+              value="Due in 18 days"
+              note="Dec 21"
               delay="300ms"
               className="hidden sm:right-[1%] sm:top-[30%] sm:flex"
             />
@@ -471,18 +475,18 @@ export default async function LandingPage() {
                 <Reading
                   icon={<Gauge className="size-3" aria-hidden="true" />}
                   label="Odometer"
-                  value="132,844"
-                  unit="km"
+                  value="12,412"
+                  unit="mi"
                 />
                 <Reading
                   icon={<Wallet className="size-3" aria-hidden="true" />}
-                  label="Spent · Nov"
-                  value="$372"
+                  label="Spent · Dec"
+                  value="$336"
                 />
                 <Reading
                   icon={<HeartPulse className="size-3" aria-hidden="true" />}
                   label="Health"
-                  value="88"
+                  value="95"
                   unit="/ 100"
                 />
               </dl>
@@ -493,28 +497,25 @@ export default async function LandingPage() {
               />
             </article>
 
-            {/* The add sheet, rising from the card's floor as it rises from the phone's. */}
+            {/* This week's pump prices, the phone rising from the card's floor. */}
             <article className={cn(card, 'h-[31rem] sm:h-[34rem] lg:col-span-2')}>
               <CardText
-                question="Snap a receipt"
-                line="Or pick fuel, a service, the odometer or a reminder."
+                question="Pump prices, weekly"
+                line="Gas and diesel where you are, and which way they moved."
                 className="p-7"
               />
-              {/* The sheet's own top corners, 84px of its 1080: as shares, so they match at any size. */}
-              <div className="shot-panel tile-rise absolute inset-x-4 bottom-0 rounded-tl-[7.8%_8%] rounded-tr-[7.8%_8%]">
-                <Themed
-                  pair={CROPS.add}
-                  sizes="(min-width: 1024px) 340px, 90vw"
-                  className="h-auto w-full"
-                />
-              </div>
+              <Phone
+                screen="prices"
+                sizes="(min-width: 1024px) 250px, 64vw"
+                className="tile-rise absolute left-1/2 top-40 w-[72%] -translate-x-1/2 sm:w-[64%]"
+              />
             </article>
 
             {/* The year's cost: the card itself, lifted off the screen. */}
             <article className={cn(card, 'h-[32rem] lg:col-span-3')}>
               <CardText
                 question="True running cost"
-                line="Fuel, services and repairs by month, and per kilometre."
+                line="Fuel, services and repairs by month, and per mile."
                 className="p-7 sm:max-w-sm"
               />
               <div className="shot-panel leaf-lg tile-rise absolute -bottom-[3%] -right-[4%] w-[80%] rotate-[-2deg]">
@@ -526,8 +527,8 @@ export default async function LandingPage() {
               </div>
               <Chip
                 icon={<Gauge className="size-[18px]" aria-hidden="true" />}
-                label="Per km"
-                value="$0.11"
+                label="Per mile"
+                value="$0.35"
                 note="12 months"
                 delay="200ms"
                 className="bottom-10 left-5 flex"
@@ -538,7 +539,7 @@ export default async function LandingPage() {
             <article className={cn(card, 'h-[32rem] lg:col-span-3')}>
               <CardText
                 question="Every part, logged"
-                line="The brand, the amount and the day it went in."
+                line="The brand, the part number and the miles since it went in."
                 className="p-7 sm:max-w-sm"
               />
               <div className="shot-panel leaf-lg tile-rise absolute -right-[5%] bottom-[7%] w-[86%] rotate-[2deg]">
@@ -548,6 +549,44 @@ export default async function LandingPage() {
                   className="h-auto w-full"
                 />
               </div>
+            </article>
+
+            {/* GarajjAI: a question answered, and a sentence turned into an entry. */}
+            <article className={cn(card, 'h-[36rem] sm:h-[34rem] lg:col-span-4')}>
+              <div className="relative z-10 flex flex-col gap-5 p-7 sm:max-w-[17rem] sm:p-9">
+                <CardText
+                  question="Ask GarajjAI"
+                  line="What did I spend? What’s due? Or just say what you did. It saves only what you approve."
+                />
+                <p className="flex w-fit items-center gap-2 rounded-full border border-dashed border-border-strong px-3 py-1 text-xs font-semibold text-muted-foreground">
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  {PLAN_NAMES.PLUS} and up
+                </p>
+              </div>
+              <Phone
+                screen="ai"
+                sizes="(min-width: 1024px) 230px, 46vw"
+                className="tile-rise absolute -bottom-[30%] left-[4%] w-[46%] rotate-[-3deg] sm:-bottom-[30%] sm:left-auto sm:right-[36%] sm:w-[30%] sm:max-w-[15rem]"
+              />
+              <Phone
+                screen="fill"
+                sizes="(min-width: 1024px) 230px, 46vw"
+                className="tile-rise absolute -bottom-[22%] right-[4%] w-[46%] rotate-[3deg] sm:-bottom-[20%] sm:right-[5%] sm:w-[30%] sm:max-w-[15rem]"
+              />
+            </article>
+
+            {/* A trip, drawn on the map. */}
+            <article className={cn(card, 'h-[31rem] sm:h-[34rem] lg:col-span-2')}>
+              <CardText
+                question="Every trip, mapped"
+                line="From, to and the miles, with the route on the map."
+                className="p-7"
+              />
+              <Phone
+                screen="trip"
+                sizes="(min-width: 1024px) 250px, 64vw"
+                className="tile-rise absolute left-1/2 top-28 w-[66%] -translate-x-1/2 sm:w-[58%]"
+              />
             </article>
 
             {/* The logbook, the phone coming in from the side. */}
