@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { PLAN_LIMITS } from '@vehicle-os/domain';
 import { THEME_COLORS, THEME_SCRIPT } from '@/lib/settings/theme-script';
 import { BRAND, CONTACT_EMAIL, SITE_URL } from '../site';
+import { Analytics } from "@vercel/analytics/next"
 import './globals.css';
 
 /*
@@ -89,7 +90,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_LD) }}
         />
       </head>
-      <body>{children}</body>
+      <body>{children}<Analytics/></body>
     </html>
   );
 }
