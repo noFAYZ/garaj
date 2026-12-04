@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from 'next';
 import { Albert_Sans, Cascadia_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { Analytics } from '@vercel/analytics/next';
 import { PLAN_LIMITS } from '@vehicle-os/domain';
 import { THEME_COLORS, THEME_SCRIPT } from '@/lib/settings/theme-script';
 import { BRAND, CONTACT_EMAIL, SITE_URL } from '../site';
-import { Analytics } from "@vercel/analytics/next"
 import './globals.css';
 
 /*
@@ -90,7 +90,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_LD) }}
         />
       </head>
-      <body>{children}<Analytics/></body>
+      <body>
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }
