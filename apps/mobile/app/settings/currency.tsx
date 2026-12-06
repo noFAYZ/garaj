@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { garagesQuery } from '@vehicle-os/api-client/react';
 import {
@@ -12,6 +11,7 @@ import { api } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import { CURRENCIES } from '@/lib/locale-options';
 import { useProfile } from '@/lib/vehicle-units';
+import { useLocalQuery } from '@/lib/local-query';
 
 /**
  * The currency new records default to, as its own page — the twin of the time zone's: what it is
@@ -21,7 +21,7 @@ import { useProfile } from '@/lib/vehicle-units';
 export default function CurrencyScreen() {
   const router = useRouter();
   const me = useProfile().data;
-  const garages = useQuery(garagesQuery(api));
+  const garages = useLocalQuery(garagesQuery(api));
   const update = useProfileUpdate();
 
   const code = me?.defaultCurrency;

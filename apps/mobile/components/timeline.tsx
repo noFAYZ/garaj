@@ -70,7 +70,9 @@ export function LedgerMonth({ group }: { group: MonthGroup<Dated> }) {
         <Text style={[styles.monthYear, { color: theme.mutedForeground }]}> {year}</Text>
       </Text>
       {total ? (
-        <View style={[styles.stamp, { backgroundColor: theme.muted }]}>
+        <View
+          style={[styles.stamp, { backgroundColor: theme.dark ? theme.card : theme.cardRaised }]}
+        >
           <Text style={[figure, styles.stampText, { color: theme.mutedForeground }]}>
             {formatMoney(total, true)}
           </Text>
@@ -437,7 +439,8 @@ export function LedgerRow({
  */
 export function useSurface() {
   const theme = useTheme();
-  return theme.dark ? theme.card : composite(`${theme.muted}A6`, theme.background);
+  // The card's own white by day, so a log stands off the grained backdrop (user, 2026-12-03).
+  return theme.dark ? theme.card : theme.cardRaised;
 }
 
 /**
@@ -457,7 +460,14 @@ function DayStamp({ occurredAt }: { occurredAt: string }) {
       accessibilityLabel={ledgerDate(occurredAt)}
       style={[
         styles.dayStamp,
-        { backgroundColor: today ? `${theme.primary}1F` : theme.dark ? theme.card : theme.muted },
+        {
+          // On the card's ground, so the stamp reads over the backdrop; today's washed copper.
+          backgroundColor: today
+            ? composite(`${theme.primary}1F`, theme.dark ? theme.card : theme.cardRaised)
+            : theme.dark
+              ? theme.card
+              : theme.cardRaised,
+        },
       ]}
     >
       <Text style={[styles.dayWeek, { color: today ? theme.primary : theme.mutedForeground }]}>
@@ -819,12 +829,10 @@ const styles = StyleSheet.create({
   notch: { width: 20, height: 20, borderRadius: 10 },
   notchLeft: { marginLeft: -10 },
   notchRight: { marginRight: -10 },
+  // Not clipped: the drawing keeps its own corners (user, 2026-12-03).
   mark: {
     width: MARK,
     height: MARK,
-    borderRadius: 12,
-    borderCurve: 'continuous',
-    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -12,6 +12,9 @@ import { dialog } from '@/lib/dialog';
 import { DuoTick, Icon, type IconName } from '@/lib/instrument';
 import { flagUrl } from '@/lib/locale-options';
 import { clearQueue, enqueue, flush, pendingCount } from '@/lib/offline';
+import { forgetPapers } from '@/lib/papers-kept';
+import { cancelBackgroundSync } from '@/lib/background-sync';
+import { forgetAnswers } from '@/lib/query-store';
 import type { ListOption } from '@/lib/pickers';
 import { figure, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
@@ -561,6 +564,10 @@ export function useSignOut() {
       await clearQueue().catch(() => undefined);
       router.replace('/sign-in');
       queryClient.clear();
+      // The papers kept for offline reading are this account's too.
+      void forgetPapers();
+      void forgetAnswers();
+      void cancelBackgroundSync();
     } finally {
       setLeaving(false);
     }

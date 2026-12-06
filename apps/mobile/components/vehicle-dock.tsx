@@ -9,6 +9,7 @@ import { useAddRequests, type AddRequest } from '@/lib/add-request';
 import { api } from '@/lib/api';
 import { eventEmoji } from '@/lib/emoji';
 import { pickPhoto, type PickedFile } from '@/lib/file-picker';
+import { useLocalQuery } from '@/lib/local-query';
 
 export type VehicleTab = 'activity' | 'planned' | 'parts' | 'statistics' | 'documents';
 
@@ -94,7 +95,7 @@ export function VehicleDock({
   }
 
   // Both sections fetch their own data; these reads come from the same cache entries.
-  const activity = useQuery(activityQuery(api, vehicleId));
+  const activity = useLocalQuery(activityQuery(api, vehicleId));
   const documents = useQuery(documentsQuery(api, vehicleId));
 
   const planned = activity.data?.planned ?? [];

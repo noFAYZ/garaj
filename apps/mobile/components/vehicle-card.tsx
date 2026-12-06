@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
 import type { Vehicle } from '@vehicle-os/contracts';
 import { dashboardQuery } from '@vehicle-os/api-client/react';
 import { api } from '@/lib/api';
+import { useLocalQuery } from '@/lib/local-query';
 
 type Money = { amountMinor: number; currency: string };
 
@@ -22,7 +22,10 @@ export function useSpent(
    * every launch, each re-rendering the screen as it landed.
    */
   // An API from before the figure existed answers without it: a dash, not a spinner for ever.
-  const spend = useQuery({ ...dashboardQuery(api), select: (data) => data.vehicleSpend ?? {} });
+  const spend = useLocalQuery({
+    ...dashboardQuery(api),
+    select: (data) => data.vehicleSpend ?? {},
+  });
   return new Map(
     vehicles.map((vehicle) => [
       vehicle.id,

@@ -15,13 +15,12 @@ import { and, desc, eq, gte, inArray, isNull, lt, ne, notInArray, sql } from 'dr
 import { schema, type Database } from '@vehicle-os/database';
 import type { ActivityItem, Dashboard, DueItem, ExpiringDocument } from '@vehicle-os/contracts';
 import { displayName } from '../../../vehicles/domain/entities/vehicle';
-import { computeNextDue } from '../../../maintenance/domain/next-due';
+import { computeHealth, computeNextDue } from '@vehicle-os/domain';
 import { listDuePlansForGarages } from '../../../maintenance/infrastructure/repositories/maintenance-repository';
 import { serializePlan } from '../../../maintenance/http/serializers/maintenance-serializer';
 import { EXPIRY_HORIZON_DAYS, daysUntil } from '../../../documents/domain/expiry';
 import { listExpiringDocuments } from '../../../documents/infrastructure/repositories/document-repository';
 import { serializeDocument } from '../../../documents/http/serializers/document-serializer';
-import { computeHealth } from '../../../health/domain/health';
 import { freshStandings, latestByCategory } from '../../../condition/domain/condition';
 import { formatMoney } from '../../domain/briefing';
 import { primaryCurrency, type CategorySum } from '../../../expenses/domain/cost';

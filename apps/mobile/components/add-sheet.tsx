@@ -1,5 +1,4 @@
 import { Image } from 'expo-image';
-import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -36,6 +35,7 @@ import { ease, PressableScale, Rise, useReduceMotion } from '@/lib/motion';
 import { lift, radius, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
 import { DialogHost } from '@/lib/dialog';
 import { KindGlyph } from '@/lib/kind-art';
+import { useLocalQuery } from '@/lib/local-query';
 
 /** A way in, as a tile: the web's own artwork, its name, and a few words on what it asks. */
 interface Tile {
@@ -323,7 +323,7 @@ export function AddSheet({
    * own read (cached), this vehicle's alone when the sheet is bound to one. Two at most, the late
    * first; a press opens the form already completing it.
    */
-  const dashboard = useQuery(dashboardQuery(api));
+  const dashboard = useLocalQuery(dashboardQuery(api));
   const due = (dashboard.data?.attention.maintenance ?? [])
     .filter(
       (item) =>

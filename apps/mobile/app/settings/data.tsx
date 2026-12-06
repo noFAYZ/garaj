@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Text } from 'react-native';
 import { garagesQuery, queryKeys } from '@vehicle-os/api-client/react';
@@ -13,6 +13,7 @@ import { shareGarageExport, type GarageExport } from '@/lib/share-export';
 import { typeScale, useTheme } from '@/lib/theme';
 import { Button, Empty, Skeleton } from '@/lib/ui';
 import { dialog, FAILED } from '@/lib/dialog';
+import { useLocalQuery } from '@/lib/local-query';
 
 /** Everything as one backup, or one dataset as a spreadsheet — the same choices as the web. */
 const EXPORT_OPTIONS = [
@@ -32,7 +33,7 @@ const EXPORT_OPTIONS = [
 export default function DataScreen() {
   const theme = useTheme();
   const queryClient = useQueryClient();
-  const garages = useQuery(garagesQuery(api));
+  const garages = useLocalQuery(garagesQuery(api));
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportFor, setExportFor] = useState<Garage | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);

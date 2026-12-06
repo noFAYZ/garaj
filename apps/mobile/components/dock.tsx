@@ -967,7 +967,8 @@ const styles = StyleSheet.create({
   field: {
     height: 'auto',
     minHeight: ROW,
-    paddingVertical: 5,
+    // GarajjAI's 56pt field on the 62pt row: bigger to type in, the row (and the key) unmoved.
+    paddingVertical: 3,
     paddingLeft: spacing.md,
     paddingRight: spacing.xs,
   },

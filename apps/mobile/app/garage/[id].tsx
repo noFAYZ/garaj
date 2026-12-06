@@ -25,6 +25,7 @@ import { MenuSheet } from '@/lib/pickers';
 import { figure, leaf, petal, radius, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button, Empty, Face, Field, Skeleton } from '@/lib/ui';
 import { useProfile } from '@/lib/vehicle-units';
+import { useLocalQuery } from '@/lib/local-query';
 
 /** Owner is not offered: ownership is handed over, never assigned from a list. */
 const ROLES = GARAGE_ROLES.filter((role) => role !== 'OWNER');
@@ -60,8 +61,8 @@ export default function GarageScreen() {
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const garages = useQuery(garagesQuery(api));
-  const vehicles = useQuery(vehiclesQuery(api, { garageId: id }));
+  const garages = useLocalQuery(garagesQuery(api));
+  const vehicles = useLocalQuery(vehiclesQuery(api, { garageId: id }));
   const members = useQuery(garageMembersQuery(api, id));
   const profile = useProfile();
   const [sheet, setSheet] = useState<Sheet>(null);

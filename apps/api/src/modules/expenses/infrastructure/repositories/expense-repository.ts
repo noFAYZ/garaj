@@ -13,9 +13,8 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import { schema, type Executor } from '@vehicle-os/database';
-import type { ExpenseCategory } from '@vehicle-os/domain';
+import type { EnergyFill, ExpenseCategory } from '@vehicle-os/domain';
 import type { CategorySum } from '../../domain/cost';
-import type { EnergyFill } from '../../domain/energy';
 
 export type ExpenseRow = typeof schema.expenses.$inferSelect;
 

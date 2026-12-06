@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { api } from '@/lib/api';
+import { keepPaper, keptPaper, paperDirectory, paperFile } from '@/lib/papers-kept';
 import { HeaderKey } from '@/components/settings-kit';
 import { figure, radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button } from '@/lib/ui';
@@ -24,7 +25,7 @@ import { Icon } from '@/lib/instrument';
 
 type Loaded =
   | { kind: 'image'; url: string }
-  /** On this phone, in the cache: drawn from disk, deleted when the screen goes. */
+  /** On this phone, kept for reading offline (`lib/papers-kept`). */
   | { kind: 'pdf'; file: string }
   | { kind: 'text'; text: string }
   | { kind: 'other'; url: string };
@@ -37,10 +38,28 @@ type Loaded =
  * comes from the document's own record, and the bytes are fetched and drawn in the app.
  */
 async function load(vehicleId: string, id: string): Promise<Loaded & { filename: string }> {
-  const { url, mimeType, filename } = await api.documents.download(vehicleId, id);
+  /*
+   * A paper opened before opens from this phone — at once, and with no signal: the insurance at
+   * the roadside is the moment it is needed and the moment there is least network.
+   */
+  const kept = await keptPaper(id);
+  if (kept?.kind === 'pdf') return { kind: 'pdf', file: kept.file, filename: kept.filename };
+
+  let answer: Awaited<ReturnType<typeof api.documents.download>>;
+  try {
+    answer = await api.documents.download(vehicleId, id);
+  } catch (error) {
+    // A kept picture draws from the image cache under its own key; its old link is only a name.
+    if (kept?.kind === 'image') return { kind: 'image', url: kept.url, filename: kept.filename };
+    throw error;
+  }
+  const { url, mimeType, filename } = answer;
 
   // expo-image decodes whatever arrives, whatever the response calls it.
-  if (mimeType.startsWith('image/')) return { kind: 'image', url, filename };
+  if (mimeType.startsWith('image/')) {
+    void keepPaper(id, { kind: 'image', filename, url }).catch(() => undefined);
+    return { kind: 'image', url, filename };
+  }
   if (mimeType !== 'application/pdf' && mimeType !== 'text/plain') {
     return { kind: 'other', url, filename };
   }
@@ -55,12 +74,14 @@ async function load(vehicleId: string, id: string): Promise<Loaded & { filename:
    * Downloaded natively, straight to a file: the bytes never pass through JS on the way in, and
    * nothing the size of a scanned service book sits in memory or in the query cache.
    */
-  const target = `${FileSystem.cacheDirectory}document-${id}.pdf`;
+  await paperDirectory();
+  const target = paperFile(id);
   const downloaded = await FileSystem.downloadAsync(url, target);
   if (downloaded.status < 200 || downloaded.status >= 300) {
     await FileSystem.deleteAsync(target, { idempotent: true });
     throw new Error(`The file did not load (${downloaded.status}).`);
   }
+  await keepPaper(id, { kind: 'pdf', filename });
   return { kind: 'pdf', file: downloaded.uri, filename };
 }
 
@@ -208,6 +229,8 @@ export default function DocumentScreen() {
     staleTime: 0,
     gcTime: 0,
     retry: 1,
+    // Run with no signal too: a paper kept on this phone opens from it (`load`).
+    networkMode: 'always',
   });
 
   const data = file.data;
@@ -227,11 +250,6 @@ export default function DocumentScreen() {
           )
       : null;
   const android = useAndroidPdf(pdfFile);
-  // The downloaded copy is the screen's alone: gone with it, and with each fresh download.
-  useEffect(() => {
-    if (!pdfFile) return;
-    return () => void FileSystem.deleteAsync(pdfFile, { idempotent: true }).catch(() => undefined);
-  }, [pdfFile]);
 
   const retry = () => {
     setRenderError(null);

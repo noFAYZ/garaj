@@ -11,7 +11,8 @@
  * silently never comes due.
  */
 
-import { convertDistance, type DistanceUnit } from '@vehicle-os/domain';
+import type { DistanceUnit } from './enums';
+import { convertDistance } from './units';
 import { addMonths, daysBetween, toDateOnly } from '@vehicle-os/utils';
 
 export type DueStatus = 'OK' | 'DUE_SOON' | 'OVERDUE' | 'UNSCHEDULED';

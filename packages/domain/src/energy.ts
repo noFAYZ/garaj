@@ -17,15 +17,8 @@
  * figure in no unit — 6 of what, per 100 km?
  */
 
-import {
-  convertDistance,
-  convertQuantity,
-  unitFamily,
-  type DistanceUnit,
-  type FuelType,
-  type QuantityUnit,
-  type UnitFamily,
-} from '@vehicle-os/domain';
+import type { DistanceUnit, FuelType, QuantityUnit } from './enums';
+import { convertDistance, convertQuantity, unitFamily, type UnitFamily } from './units';
 
 export interface EnergyFill {
   readonly occurredAt: Date;

@@ -1,14 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
 import type { Garage, Vehicle } from '@vehicle-os/contracts';
 import type { DistanceUnit } from '@vehicle-os/domain';
 import { garagesQuery } from '@vehicle-os/api-client/react';
 import { api } from '@/lib/api';
+import { useLocalQuery } from './local-query';
 
 /** The signed-in person's profile. One key for every screen, so a change on You shows everywhere. */
 export const profileQuery = { queryKey: ['me'], queryFn: () => api.users.me() } as const;
 
 export function useProfile() {
-  return useQuery(profileQuery);
+  return useLocalQuery(profileQuery);
 }
 
 /**
@@ -28,7 +28,7 @@ export function useUnitsFor(vehicle: Vehicle | null | undefined): {
 } {
   const profile = useProfile();
   // Already cached by every screen that lists garages; a handful of rows when it is not.
-  const garages = useQuery(garagesQuery(api));
+  const garages = useLocalQuery(garagesQuery(api));
   const garage = garages.data?.find((candidate: Garage) => candidate.id === vehicle?.garageId);
 
   return {

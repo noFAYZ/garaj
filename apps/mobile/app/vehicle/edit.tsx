@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
@@ -42,6 +42,7 @@ import { enqueue, flush } from '@/lib/offline';
 import { ListPicker } from '@/lib/pickers';
 import { radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button, Loading, Skeleton } from '@/lib/ui';
+import { useLocalQuery } from '@/lib/local-query';
 
 /**
  * Everything on record about a vehicle, editable.
@@ -64,7 +65,7 @@ export default function EditVehicleScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
 
-  const vehicle = useQuery(vehicleQuery(api, vehicleId));
+  const vehicle = useLocalQuery(vehicleQuery(api, vehicleId));
   const data = vehicle.data;
 
   const initial = useMemo(() => (data ? initialForm(data) : null), [data]);

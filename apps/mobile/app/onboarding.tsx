@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -40,6 +40,7 @@ import { askForPush } from '@/lib/push';
 import { figure, leaf, rimmed, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button } from '@/lib/ui';
 import { useProfile } from '@/lib/vehicle-units';
+import { useLocalQuery } from '@/lib/local-query';
 
 /*
  * The garage setup: what a new account does before its first look at the garage.
@@ -653,7 +654,7 @@ function VehicleStep({
   onAdd: () => void;
   onNext: () => void;
 }) {
-  const vehicles = useQuery(vehiclesQuery(api));
+  const vehicles = useLocalQuery(vehiclesQuery(api));
   const parked = (vehicles.data?.data ?? []).filter(
     (vehicle) => !garage || vehicle.garageId === garage.id,
   );
@@ -897,7 +898,7 @@ function DoneStep({
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const vehicles = useQuery(vehiclesQuery(api));
+  const vehicles = useLocalQuery(vehiclesQuery(api));
   const count = (vehicles.data?.data ?? []).filter(
     (vehicle) => !garage || vehicle.garageId === garage.id,
   ).length;

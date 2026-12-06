@@ -10,12 +10,13 @@
 
 import { eq } from 'drizzle-orm';
 import { schema, type Executor } from '@vehicle-os/database';
-import type { EventType, ExpenseCategory } from '@vehicle-os/domain';
 import {
   categoryAfterEdit,
   categoryForEventType,
   measuredInNote,
-} from '../../domain/event-category';
+  type EventType,
+  type ExpenseCategory,
+} from '@vehicle-os/domain';
 
 export interface MirroredEvent {
   readonly id: string;

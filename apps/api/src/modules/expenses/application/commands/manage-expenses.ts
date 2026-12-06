@@ -27,7 +27,7 @@ import {
   insertEvent,
   updateEvent,
 } from '../../../events/infrastructure/repositories/event-repository';
-import { categoryForEventType, eventTypeForCategory } from '../../domain/event-category';
+import { categoryForEventType, eventTypeForCategory } from '@vehicle-os/domain';
 import {
   deleteExpense,
   findExpenseById,

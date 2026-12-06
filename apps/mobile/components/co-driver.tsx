@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -49,6 +49,7 @@ import { figure, radius, rimmed, spacing, typeScale, useTheme, type Theme } from
 import { Button } from '@/lib/ui';
 import { showUpgrade, usePlan } from '@/lib/upgrade';
 import { useUnitsFor } from '@/lib/vehicle-units';
+import { useLocalQuery } from '@/lib/local-query';
 
 type Answered = {
   readonly id: number;
@@ -297,7 +298,7 @@ export function useCoDriver(on: boolean): { field?: ReactNode; panel: ReactNode;
         </PressableScale>
       ) : (
         <View style={styles.key}>
-          <GarajjMark width={28} />
+          <GarajjMark width={30} />
         </View>
       )}
       <TextInput
@@ -309,13 +310,9 @@ export function useCoDriver(on: boolean): { field?: ReactNode; panel: ReactNode;
           input.current?.blur();
           showUpgrade(wall);
         }}
-        placeholder={
-          files.length
-            ? 'Add a note, or send'
-            : open
-              ? 'Ask or log anything'
-              : 'Ask GarajjAI or log anything'
-        }
+        // One line on a 360pt phone: the mark beside it already says whose field it is.
+        placeholder={files.length ? 'Add a note, or send' : 'Ask or log anything'}
+        numberOfLines={wall ? 1 : undefined}
         placeholderTextColor={theme.placeholder}
         // It wraps and grows, six lines at most, then scrolls; Return starts a new line, the arrow
         // sends (as ChatGPT's and Claude's do).
@@ -344,9 +341,20 @@ export function useCoDriver(on: boolean): { field?: ReactNode; panel: ReactNode;
             />
           )}
         </PressableScale>
-      ) : wall ? (
-        <View style={styles.lock}>
-          <PlanBadge tier="PLUS" />
+      ) : null}
+      {/*
+       * Free accounts: the plan it takes, stamped on the field's corner like a sticker on a lid —
+       * off the line, so the placeholder keeps the whole width. A ring in the bar's own colour cuts
+       * it out of the rim. Tapping anywhere on the field (this included) opens the upgrade.
+       */}
+      {wall && !open ? (
+        <View
+          pointerEvents="none"
+          style={[styles.stamp, { backgroundColor: theme.popover }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <PlanBadge tier="PLUS" size="xs" />
         </View>
       ) : null}
     </View>
@@ -845,8 +853,8 @@ const ACTION: Record<AiAction, { label: string; emoji?: string; removes?: true }
 function Ticket({ proposal }: { proposal: AiProposal }) {
   const theme = useTheme();
   const queryClient = useQueryClient();
-  const vehicles = useQuery(vehiclesQuery(api)).data?.data ?? [];
-  const garages = useQuery(garagesQuery(api)).data ?? [];
+  const vehicles = useLocalQuery(vehiclesQuery(api)).data?.data ?? [];
+  const garages = useLocalQuery(garagesQuery(api)).data ?? [];
   const wants = needs(proposal);
   const said = (key: string) =>
     typeof proposal.fields[key] === 'string' ? (proposal.fields[key] as string) : undefined;
@@ -1400,7 +1408,10 @@ function facts(proposal: AiProposal, currency: string): Fact[] {
 
 const PAD = 14;
 /** The chat's line at one row; it grows from here. */
-const FIELD = 52;
+/** The field's height on the dock's 62pt row, 3pt of the bar showing above and below it. */
+const FIELD = 56;
+/** The round keys either side of the line: attach, the mark, send. */
+const KEY = 40;
 /** A ticket's padding, and the curve its badge and the badge's fillets take. */
 const TICKET = 12;
 const FILLET = 10;
@@ -1408,7 +1419,15 @@ const FILLET = 10;
 const styles = StyleSheet.create({
   avatar: { alignItems: 'center', justifyContent: 'center' },
   // The buttons keep to the foot as the line grows over them.
-  lock: { height: 36, justifyContent: 'center', paddingRight: 4 },
+  // Its foot on the field's top edge, a little past its round corner; tilted as a stamp lands.
+  stamp: {
+    position: 'absolute',
+    top: -6,
+    right: 14,
+    padding: 2,
+    borderRadius: 999,
+    transform: [{ rotate: '-4deg' }],
+  },
   field: {
     flex: 1,
     minHeight: FIELD,
@@ -1416,19 +1435,25 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 6,
     paddingHorizontal: 8,
-    paddingVertical: (FIELD - 36) / 2,
-    borderRadius: 26,
+    paddingVertical: (FIELD - KEY) / 2,
+    borderRadius: FIELD / 2,
   },
-  key: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  key: {
+    width: KEY,
+    height: KEY,
+    borderRadius: KEY / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   input: {
     flex: 1,
-    minHeight: 36,
-    maxHeight: 36 + 20 * 5,
-    fontSize: 15,
-    lineHeight: 20,
-    paddingTop: 8,
-    paddingBottom: 8,
-    paddingHorizontal: 2,
+    minHeight: KEY,
+    maxHeight: KEY + 22 * 5,
+    fontSize: 16,
+    lineHeight: 22,
+    paddingTop: 9,
+    paddingBottom: 9,
+    paddingHorizontal: 4,
     textAlignVertical: 'top',
   },
   panel: {

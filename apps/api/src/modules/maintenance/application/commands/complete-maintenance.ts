@@ -29,7 +29,7 @@ import {
   raiseOdometer,
 } from '../../../vehicles/infrastructure/repositories/vehicle-repository';
 import { schema } from '@vehicle-os/database';
-import { baselineAfterCompletion, computeNextDue } from '../../domain/next-due';
+import { baselineAfterCompletion, computeNextDue } from '@vehicle-os/domain';
 import {
   findPlanById,
   insertRecord,

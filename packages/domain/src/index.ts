@@ -6,3 +6,8 @@ export * from './plans';
 export * from './vehicle-capabilities';
 export * from './vehicle-specs';
 export * from './parts';
+export * from './event-category';
+export * from './next-due';
+export * from './energy';
+export * from './health';
+export * from './distance-per-year';

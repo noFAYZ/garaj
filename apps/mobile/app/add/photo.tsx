@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -13,6 +13,7 @@ import { Eyebrow, Segmented } from '@/lib/instrument';
 import { PressableScale } from '@/lib/motion';
 import { radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button, Empty } from '@/lib/ui';
+import { useLocalQuery } from '@/lib/local-query';
 
 /**
  * A photo into a vehicle's gallery: the picture large, which vehicle as a row of logos, and whether
@@ -25,7 +26,7 @@ export default function AddPhotoScreen() {
   const params = useLocalSearchParams<{ vehicleId?: string; eventId?: string } & FileParams>();
   const [photo] = useState(() => fromParams(params));
 
-  const vehicles = useQuery(vehiclesQuery(api));
+  const vehicles = useLocalQuery(vehiclesQuery(api));
   const [vehicleId, setVehicleId] = useState<string | null>(params.vehicleId ?? null);
   const [caption, setCaption] = useState('');
   const [cover, setCover] = useState<'yes' | 'no'>('no');

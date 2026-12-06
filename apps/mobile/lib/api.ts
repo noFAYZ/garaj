@@ -88,6 +88,9 @@ export function useSession(): Session {
 /** The token now, for code outside React. */
 export const sessionToken = () => session.token;
 
+/** The server has refused this session: the app stays open, but nothing is sent until sign-in. */
+export const sessionExpired = () => session.ended === 'expired';
+
 export async function setSessionToken(token: string | null): Promise<void> {
   if (token) await SecureStore.setItemAsync(TOKEN_KEY, token);
   else await SecureStore.deleteItemAsync(TOKEN_KEY);
@@ -95,15 +98,26 @@ export async function setSessionToken(token: string | null): Promise<void> {
 }
 
 /**
- * The server no longer knows this token — it expired, or was revoked from another device. The
- * gate sends the person to sign in, told why; nothing queued is lost, it goes out once they are
- * back.
+ * The server no longer knows this token — it expired, or was revoked from another device.
+ *
+ * Offline-first: the person keeps their garage. Everything on this phone stays readable and
+ * every entry still saves; only the sending waits, and the app asks them to sign in again when
+ * it suits them. The token is kept (on disk too), so the app reopens into the garage rather than
+ * a sign-in wall — a phone back from a fortnight off-grid is not locked out of its own records.
  */
 function expire(token: string) {
   // Only the session that was refused: a late 401 from before a fresh sign-in is not news.
-  if (session.token !== token) return;
-  void SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
-  publish({ token: null, loading: false, ended: 'expired' });
+  if (session.token !== token || session.ended === 'expired') return;
+  publish({ ...session, ended: 'expired' });
+}
+
+/**
+ * A 401 the server takes back: the same token answered normally again (a refusal from a server
+ * mid-restart, a clock put right). The session is live after all, and the queue may go out.
+ */
+function revive(token: string) {
+  if (session.token !== token || session.ended !== 'expired') return;
+  publish({ ...session, ended: null });
 }
 
 /** Exported for requests the typed client cannot make, such as a download written to disk. */
@@ -112,12 +126,29 @@ export async function authHeader(): Promise<Record<string, string>> {
   return session.token ? { authorization: `Bearer ${session.token}` } : {};
 }
 
+/**
+ * Said by every request that could not leave the phone. Everything that records is queued and
+ * never sees it; what only the server can do — GarajjAI, a VIN decode, a receipt read, an invite,
+ * a payment — says this rather than React Native's "Network request failed". It keeps the word
+ * "network", which is how `lib/offline` knows to wait rather than give up.
+ */
+export const NO_CONNECTION = 'Needs a connection — no network right now.';
+
 /** `fetch`, listening for the one answer that means the session is over. */
 const sessionFetch: typeof fetch = async (input, init) => {
-  const response = await fetch(input, init);
-  if (response.status === 401) {
-    const sent = (init?.headers as Record<string, string> | undefined)?.authorization;
-    if (sent?.startsWith('Bearer ')) expire(sent.slice('Bearer '.length));
+  let response: Response;
+  try {
+    response = await fetch(input, init);
+  } catch (error) {
+    if (error instanceof Error && /network request failed/i.test(error.message)) {
+      throw new TypeError(NO_CONNECTION);
+    }
+    throw error;
+  }
+  const sent = (init?.headers as Record<string, string> | undefined)?.authorization;
+  if (sent?.startsWith('Bearer ')) {
+    if (response.status === 401) expire(sent.slice('Bearer '.length));
+    else if (response.ok) revive(sent.slice('Bearer '.length));
   }
   return response;
 };

@@ -72,6 +72,7 @@ import {
   plural,
 } from '@/lib/format';
 import { dialog, FAILED } from '@/lib/dialog';
+import { useLocalQuery } from '@/lib/local-query';
 
 /** The months of spend Stats charts, and the vehicle's hero reads its month from. */
 export const STATS_MONTHS = 24;
@@ -204,9 +205,9 @@ function Overview({
 }) {
   const colors = useChartColors();
   const { spend, distance, vehicleId, vehicle } = report;
-  const health = useQuery(healthQuery(api, vehicleId));
-  const value = useQuery(valuationsQuery(api, vehicleId));
-  const trends = useQuery(costTrendsQuery(api, vehicleId));
+  const health = useLocalQuery(healthQuery(api, vehicleId));
+  const value = useLocalQuery(valuationsQuery(api, vehicleId));
+  const trends = useLocalQuery(costTrendsQuery(api, vehicleId));
   const unit = report.odometerUnit === 'MI' ? 'mi' : 'km';
 
   if (!spend) return <Loading />;
@@ -294,7 +295,7 @@ function Insights({
   const colors = useChartColors();
   const { cost, vehicle, vehicleId } = report;
   // Two years, once: the pace compares its two halves. The hero reads its month from the same.
-  const monthly = useQuery(monthlySpendQuery(api, vehicleId, STATS_MONTHS));
+  const monthly = useLocalQuery(monthlySpendQuery(api, vehicleId, STATS_MONTHS));
   if (!cost) return null;
 
   const currency = cost.currency;
@@ -370,7 +371,7 @@ function Insights({
 function Refueling({ report }: { report: VehicleReport }) {
   const colors = useChartColors();
   const { spend, distance, vehicleId } = report;
-  const trends = useQuery(costTrendsQuery(api, vehicleId));
+  const trends = useLocalQuery(costTrendsQuery(api, vehicleId));
   const fuel = useMemo(() => (spend ? buildRefuelReport(spend) : undefined), [spend]);
   const detail = useMemo(() => (spend ? groupDetail(spend, 'REFUELING') : undefined), [spend]);
   const perHundred = report.odometerUnit !== 'MI';

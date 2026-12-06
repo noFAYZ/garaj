@@ -10,6 +10,7 @@ import {
   type Entitlement,
 } from '@vehicle-os/domain';
 import { api } from '@/lib/api';
+import { useLocalQuery } from './local-query';
 
 let lastShown = 0;
 
@@ -82,7 +83,7 @@ export function usePlan() {
  * would block them from a garage with room to spare.
  */
 export function useOwnPlanGoverns(garageId?: string): boolean {
-  const garages = useQuery(garagesQuery(api));
+  const garages = useLocalQuery(garagesQuery(api));
   const list = garages.data;
   if (!list || list.length === 0) return false;
   if (garageId) return list.find((garage) => garage.id === garageId)?.role === 'OWNER';

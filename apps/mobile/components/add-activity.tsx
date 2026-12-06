@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type ViewInstance } from 'react-native';
@@ -64,6 +64,7 @@ import { figure, radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button, Skeleton } from '@/lib/ui';
 import { useUnitsFor } from '@/lib/vehicle-units';
 import { dialog } from '@/lib/dialog';
+import { useLocalQuery } from '@/lib/local-query';
 
 export type ActivityMode = 'done' | 'planned';
 export type QuickAction = 'fuel' | 'odometer' | 'service';
@@ -185,10 +186,13 @@ export function AddActivity({
   onAddVehicle: () => void;
 }) {
   const theme = useTheme();
-  const vehicles = useQuery(vehiclesQuery(api));
-  const bound = useQuery({ ...vehicleQuery(api, vehicleId ?? ''), enabled: Boolean(vehicleId) });
+  const vehicles = useLocalQuery(vehiclesQuery(api));
+  const bound = useLocalQuery({
+    ...vehicleQuery(api, vehicleId ?? ''),
+    enabled: Boolean(vehicleId),
+  });
   // Already in cache from Home: the default vehicle is the one with the newest entry.
-  const dashboard = useQuery({ ...dashboardQuery(api), enabled: !vehicleId });
+  const dashboard = useLocalQuery({ ...dashboardQuery(api), enabled: !vehicleId });
   const [chosen, setChosen] = useState<string | null>(null);
 
   // Only what is still on the road: a vehicle sold or archived takes no fuel.
@@ -349,7 +353,7 @@ function DoneForm({
   const unit = odometerUnit === 'MI' ? 'mi' : 'km';
   const lastReading = vehicle.currentOdometer;
   // Cached by the vehicle screen: the kinds this vehicle logs, and what is due on it.
-  const activity = useQuery(activityQuery(api, vehicle.id));
+  const activity = useLocalQuery(activityQuery(api, vehicle.id));
   const logged = activity.data?.done.data;
   const schedules = (activity.data?.planned ?? []).flatMap((item) =>
     item.kind === 'SCHEDULE' ? [item.schedule] : [],
@@ -1198,10 +1202,10 @@ function PlannedForm({
   onDone: () => void;
 }) {
   const theme = useTheme();
-  const garages = useQuery(garagesQuery(api));
+  const garages = useLocalQuery(garagesQuery(api));
   const { odometerUnit } = useUnitsFor(vehicle);
   const unit = odometerUnit === 'MI' ? 'mi' : 'km';
-  const activity = useQuery({
+  const activity = useLocalQuery({
     ...activityQuery(api, vehicle?.id ?? ''),
     enabled: Boolean(vehicle),
   });

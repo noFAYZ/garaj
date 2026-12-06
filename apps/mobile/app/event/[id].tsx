@@ -49,6 +49,8 @@ import { Pop, PressableScale, Rise } from '@/lib/motion';
 import { cardSurface, figure, leaf, radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Empty, Skeleton } from '@/lib/ui';
 import { dialog, FAILED } from '@/lib/dialog';
+import { useLocalQuery } from '@/lib/local-query';
+import { deleteEvent, flush } from '@/lib/offline';
 
 /**
  * One entry, in full, on one page (user, 2026-12-02: no tabs). What it was and what it cost first,
@@ -117,19 +119,19 @@ export default function EventScreen() {
   const queryClient = useQueryClient();
   const scroller = useRef<ScrollViewInstance>(null);
 
-  const event = useQuery({
+  const event = useLocalQuery({
     ...eventQuery(api, vehicleId, id),
     placeholderData: () => fromLogbook(queryClient, vehicleId, id),
   });
   const data = event.data;
   const kind = data?.eventType;
-  const vehicle = useQuery(vehicleQuery(api, vehicleId));
+  const vehicle = useLocalQuery(vehicleQuery(api, vehicleId));
   const photos = useQuery(photosQuery(api, vehicleId));
   const documents = useQuery(documentsQuery(api, vehicleId));
   // The logbook as Logs reads it, for the reading before this one: what the row said.
-  const logbook = useQuery(activityQuery(api, vehicleId));
+  const logbook = useLocalQuery(activityQuery(api, vehicleId));
   // The same kind, for what has passed since the last one and how this one compares.
-  const sameKind = useQuery({
+  const sameKind = useLocalQuery({
     ...activityQuery(api, vehicleId, { eventType: kind ? [kind] : [] }),
     enabled: Boolean(kind),
   });
@@ -153,11 +155,6 @@ export default function EventScreen() {
   const tint = hue ? theme[hue] : null;
   const delta = data ? (odometerDeltas(logbook.data?.done.data ?? []).get(data.id) ?? null) : null;
   const same = sameKind.data?.done.data ?? [];
-
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.event(vehicleId, id) });
-    void queryClient.invalidateQueries({ queryKey: ['vehicles', vehicleId] });
-  };
 
   const attach = async (source: 'camera' | 'library') => {
     try {
@@ -192,10 +189,13 @@ export default function EventScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          void api.events
-            .remove(vehicleId, id)
+          /*
+           * Queued like every other change: it leaves the logbook, the totals and this screen now,
+           * and the server when there is signal. An entry not yet sent is simply withdrawn.
+           */
+          void deleteEvent(vehicleId, id)
             .then(() => {
-              refresh();
+              void flush();
               router.back();
             })
             .catch((error: unknown) =>

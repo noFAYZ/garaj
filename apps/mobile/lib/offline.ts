@@ -27,17 +27,22 @@ import type {
   FinalizeDocumentUpload,
   FinalizePhotoUpload,
   LogMaintenance,
+  RecordParts,
   Task,
+  UpdateEvent,
   UpdateGarage,
+  UpdatePart,
   UpdateUserProfile,
   UpdateVehicle,
 } from '@vehicle-os/contracts';
 import { newId } from '@vehicle-os/utils';
-import { api } from './api';
+import { api, sessionExpired } from './api';
 import { uploadDocumentFile, uploadPhotoFile } from './file-picker';
 import { forgetLocally, keepLocally, keptFileExists, keptPath } from './local-files';
 
 const QUEUE_KEY = 'vehicleos.pending-writes';
+/** What was sent and may not be in the cached answers yet (`recent`). */
+const SENT_KEY = 'vehicleos.sent-writes';
 
 /**
  * What a queued write is: a named action with its arguments, not a serialised HTTP request. The
@@ -62,6 +67,16 @@ export type PendingWrite = (
   | { kind: 'vehicle-archive'; vehicleId: string }
   | { kind: 'profile-update'; body: UpdateUserProfile }
   | { kind: 'garage-update'; garageId: string; body: UpdateGarage }
+  /** A correction to an entry the server already has. */
+  | { kind: 'event-update'; vehicleId: string; eventId: string; body: UpdateEvent }
+  /** An entry deleted. Its cost leaves the totals with it, on the server as here. */
+  | { kind: 'event-delete'; vehicleId: string; eventId: string }
+  /** Part lines recorded on their own, with no entry. Each line carries its client id. */
+  | { kind: 'part-record'; vehicleId: string; body: RecordParts }
+  | { kind: 'part-update'; vehicleId: string; partId: string; body: UpdatePart }
+  | { kind: 'part-remove'; vehicleId: string; partId: string }
+  /** A notice read, or every notice (`null`). */
+  | { kind: 'notification-read'; notificationId: string | null }
   /**
    * A document or photo, with its bytes copied somewhere durable (`local-files`). `path` names
    * that copy (older entries hold its absolute path), and it is deleted once the upload finishes
@@ -102,37 +117,54 @@ export type NewWrite<T = PendingWrite> = T extends unknown
  */
 let entries: PendingWrite[] = [];
 /*
- * Writes the server has just accepted, kept on screen a little longer. Between a send finishing
- * and the refetched feed arriving there is a gap of a second or two, and without these the entry
- * would blink out of the list and back in. A screen hides one as soon as its own data is newer
- * than `sentAt`.
+ * Writes the server has accepted, still drawn over any answer read before they were sent: a
+ * screen hides one as soon as its own data is newer than `sentAt` (`lib/overlay`). Kept on disk,
+ * not for a minute: an entry sent as the signal faded — or by the background sync, with the app
+ * closed — is in no cached answer yet, and without this it vanished from an offline launch.
  */
 let recent: SentWrite[] = [];
 let snapshot: readonly (PendingWrite | SentWrite)[] = [];
 let loaded: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 const syncListeners = new Set<(vehicles: ReadonlySet<string> | null) => void>();
-const RECENT_MS = 60_000;
+/** A month: any screen read since has the server's copy. The newest few hundred at most. */
+const RECENT_MS = 30 * 24 * 60 * 60 * 1000;
+const RECENT_MAX = 300;
 
 export type SentWrite = PendingWrite & { sentAt: number };
 
 function publish(next: PendingWrite[]) {
   entries = next;
-  recent = recent.filter((item) => Date.now() - item.sentAt < RECENT_MS);
+  recent = recent.filter((item) => Date.now() - item.sentAt < RECENT_MS).slice(-RECENT_MAX);
   snapshot = [...entries, ...recent];
   listeners.forEach((listener) => listener());
 }
 
-function load(): Promise<void> {
-  loaded ??= AsyncStorage.getItem(QUEUE_KEY)
-    .then((raw) => publish(raw ? (JSON.parse(raw) as PendingWrite[]) : []))
+const parsed = <T>(raw: string | null): T[] => {
+  try {
+    const value: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(value) ? (value as T[]) : [];
+  } catch {
     // A corrupt queue is not worth an app that cannot start until its storage is cleared.
-    .catch(() => publish([]));
+    return [];
+  }
+};
+
+function load(): Promise<void> {
+  loaded ??= Promise.all([
+    AsyncStorage.getItem(QUEUE_KEY).catch(() => null),
+    AsyncStorage.getItem(SENT_KEY).catch(() => null),
+  ]).then(([queue, sent]) => {
+    recent = parsed<SentWrite>(sent);
+    publish(parsed<PendingWrite>(queue));
+  });
   return loaded;
 }
 
 async function save(next: PendingWrite[]): Promise<void> {
   publish(next);
+  // The sent list first: a write leaving the queue is never, even for a moment, in neither.
+  await AsyncStorage.setItem(SENT_KEY, JSON.stringify(recent));
   await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(next));
 }
 
@@ -158,11 +190,14 @@ export function onSynced(listener: (vehicles: ReadonlySet<string> | null) => voi
 }
 
 /**
- * The one vehicle a write changes, or `null` for one whose reach is wider: a task's status (the
- * entry does not say whose), the profile's and a garage's units and currency (every figure).
+ * The one vehicle a write changes, `null` for one whose reach is wider — a task's status (the
+ * entry does not say whose), the profile's and a garage's units and currency (every figure) — and
+ * `undefined` for one that changes no vehicle at all (a notice read).
  */
-export function vehicleOf(entry: PendingWrite): string | null {
+export function vehicleOf(entry: PendingWrite): string | null | undefined {
   switch (entry.kind) {
+    case 'notification-read':
+      return undefined;
     case 'task-status':
     case 'profile-update':
     case 'garage-update':
@@ -210,6 +245,28 @@ export async function enqueueUpload(
 export async function pendingCount(): Promise<number> {
   await load();
   return entries.filter((entry) => !entry.error).length;
+}
+
+/**
+ * Deletes an entry, wherever it is.
+ *
+ * Its unsent create (and the photos queued against it) are withdrawn, so they never go out. The
+ * delete is queued whatever was found: a create whose reply was lost may already be on the
+ * server, and a delete of an entry the server never had is answered 404, which counts as done.
+ */
+export async function deleteEvent(vehicleId: string, eventId: string): Promise<void> {
+  await load();
+  const withdrawn = entries.filter(
+    (item) =>
+      (item.kind === 'event' && item.body.id === eventId) ||
+      (item.kind === 'upload' && (item.body as { eventId?: string | null }).eventId === eventId),
+  );
+  for (const item of withdrawn) {
+    if (item.kind === 'upload') await forgetLocally(item.path).catch(() => undefined);
+  }
+  const gone = new Set(withdrawn.map((item) => item.id));
+  await save(entries.filter((item) => !gone.has(item.id)));
+  await enqueue({ kind: 'event-delete', vehicleId, eventId });
 }
 
 /** Drops one write — a failed entry the person has chosen to let go. */
@@ -262,6 +319,26 @@ async function send(entry: PendingWrite): Promise<void> {
     case 'garage-update':
       await api.garages.update(entry.garageId, entry.body);
       return;
+    case 'event-update':
+      await api.events.update(entry.vehicleId, entry.eventId, entry.body);
+      return;
+    case 'event-delete':
+      await alreadyGone(api.events.remove(entry.vehicleId, entry.eventId));
+      return;
+    case 'part-record':
+      await api.parts.record(entry.vehicleId, entry.body);
+      return;
+    case 'part-update':
+      await api.parts.update(entry.vehicleId, entry.partId, entry.body);
+      return;
+    case 'part-remove':
+      await alreadyGone(api.parts.remove(entry.vehicleId, entry.partId));
+      return;
+    case 'notification-read':
+      await (entry.notificationId
+        ? alreadyGone(api.notifications.markRead(entry.notificationId))
+        : api.notifications.markAllRead());
+      return;
     case 'upload':
       await sendUpload(entry);
       return;
@@ -294,6 +371,18 @@ async function sendUpload(entry: Extract<PendingWrite, { kind: 'upload' }>): Pro
     await uploadPhotoFile(entry.vehicleId, file, entry.body as FinalizePhotoUpload, entry.uploadId);
   }
   await forgetLocally(entry.path);
+}
+
+/**
+ * A removal the server answers 404 is a removal that already happened: a replay after a lost
+ * reply, or the same entry deleted from another device. Either way there is nothing left to do.
+ */
+async function alreadyGone(request: Promise<unknown>): Promise<void> {
+  try {
+    await request;
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+  }
 }
 
 /** A queued upload whose bytes are gone. No retry brings them back; the person is told. */
@@ -389,10 +478,18 @@ async function run(): Promise<FlushResult> {
   await load();
   let sent = 0;
   let failed = 0;
+  /*
+   * A session the server has refused sends nothing until the person signs in again: every entry
+   * would be answered 401, and asking again every fifteen seconds changes no answer.
+   */
+  if (sessionExpired()) {
+    return { sent, failed, remaining: entries.filter((item) => !item.error).length };
+  }
   // What the settled writes were about, for `onSynced`; `null` once one reaches past a vehicle.
   let touched: Set<string> | null = new Set();
   const settled = (entry: PendingWrite) => {
     const vehicle = vehicleOf(entry);
+    if (vehicle === undefined) return;
     touched = vehicle && touched ? touched.add(vehicle) : null;
   };
 
@@ -437,6 +534,7 @@ async function run(): Promise<FlushResult> {
 
 export async function clearQueue(): Promise<void> {
   await AsyncStorage.removeItem(QUEUE_KEY);
+  await AsyncStorage.removeItem(SENT_KEY);
   recent = [];
   loaded = null;
   publish([]);

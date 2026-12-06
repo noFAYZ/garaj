@@ -1,10 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Notification } from '@vehicle-os/contracts';
-import { notificationsQuery, queryKeys, unreadCountQuery } from '@vehicle-os/api-client/react';
+import { notificationsQuery, unreadCountQuery } from '@vehicle-os/api-client/react';
 import { dayBucket, shortAge } from '@vehicle-os/ui';
 import { Group, groupSurface, SettingsHeader } from '@/components/settings-kit';
 import { api } from '@/lib/api';
@@ -16,6 +16,8 @@ import { noticeHref } from '@/lib/notice-route';
 import { MenuSheet } from '@/lib/pickers';
 import { figure, radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
+import { useLocalQuery } from '@/lib/local-query';
+import { enqueue, flush } from '@/lib/offline';
 
 const FILTERS = { limit: 50 };
 
@@ -45,58 +47,31 @@ export default function NotificationsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const queryClient = useQueryClient();
   const [view, setView] = useState<'all' | 'unread'>('all');
   const [recall, setRecall] = useState<Notification | null>(null);
   // Opened for one recall (Home's Check, a push): its sheet, once the list has it.
   const { open: asked } = useLocalSearchParams<{ open?: string }>();
   const [answered, setAnswered] = useState(false);
 
-  const list = useQuery(notificationsQuery(api, FILTERS));
-  const count = useQuery(unreadCountQuery(api));
+  const list = useLocalQuery(notificationsQuery(api, FILTERS));
+  const count = useLocalQuery(unreadCountQuery(api));
   const unread = count.data?.unread ?? (list.data ?? []).filter((item) => !item.readAt).length;
 
-  function markLocally(target: 'all' | string) {
-    const listKey = queryKeys.notifications(FILTERS);
-    const countKey = queryKeys.unreadCount();
-    const previous = {
-      list: queryClient.getQueryData<Notification[]>(listKey),
-      count: queryClient.getQueryData<{ unread: number }>(countKey),
-    };
-    const now = new Date().toISOString();
-    queryClient.setQueryData<Notification[]>(listKey, (items) =>
-      items?.map((item) =>
-        !item.readAt && (target === 'all' || item.id === target) ? { ...item, readAt: now } : item,
-      ),
-    );
-    queryClient.setQueryData<{ unread: number }>(countKey, (current) =>
-      current ? { unread: target === 'all' ? 0 : Math.max(0, current.unread - 1) } : current,
-    );
-    return () => {
-      queryClient.setQueryData(listKey, previous.list);
-      queryClient.setQueryData(countKey, previous.count);
-    };
-  }
-
-  const settle = () => queryClient.invalidateQueries({ queryKey: ['notifications'] });
-
+  /*
+   * Read here at once (lib/overlay draws the queued read over the list and the count) and on the
+   * server when there is signal: a notice opened in a car park is not unread again on Home.
+   */
   const markRead = useMutation({
-    mutationFn: (id: string) => api.notifications.markRead(id),
-    onMutate: async (id) => {
-      await queryClient.cancelQueries({ queryKey: ['notifications'] });
-      return markLocally(id);
+    mutationFn: async (id: string) => {
+      await enqueue({ kind: 'notification-read', notificationId: id });
+      void flush();
     },
-    onError: (_error, _id, rollback) => rollback?.(),
-    onSettled: settle,
   });
   const markAll = useMutation({
-    mutationFn: () => api.notifications.markAllRead(),
-    onMutate: async () => {
-      await queryClient.cancelQueries({ queryKey: ['notifications'] });
-      return markLocally('all');
+    mutationFn: async () => {
+      await enqueue({ kind: 'notification-read', notificationId: null });
+      void flush();
     },
-    onError: (_error, _variables, rollback) => rollback?.(),
-    onSettled: settle,
   });
 
   const all = list.data ?? [];

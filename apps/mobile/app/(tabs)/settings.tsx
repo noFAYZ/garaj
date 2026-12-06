@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -28,7 +27,7 @@ import {
   useProfileUpdate,
   useSignOut,
 } from '@/components/settings-kit';
-import { api } from '@/lib/api';
+import { api, useSession } from '@/lib/api';
 import { setAppearance, useAppearance } from '@/lib/appearance';
 import { setDockStyle, useDockStyle } from '@/lib/dock-style';
 import { useFuelChoice } from '@/lib/fuel-prices';
@@ -43,6 +42,7 @@ import { useProfile } from '@/lib/vehicle-units';
 import { figure, spacing, useTheme, leaf } from '@/lib/theme';
 import { Face, Skeleton } from '@/lib/ui';
 import { DATE_LOCALE, plural, shortDate } from '@/lib/format';
+import { useLocalQuery } from '@/lib/local-query';
 
 /** The zone's own clock, as the phone keeps it; a zone it does not know gives no time. */
 function clockIn(zone: string, now: Date): string | null {
@@ -72,8 +72,8 @@ export default function SettingsScreen() {
   const now = useNow();
 
   const profile = useProfile();
-  const garages = useQuery(garagesQuery(api));
-  const unread = useQuery({ ...unreadCountQuery(api), staleTime: 60_000 });
+  const garages = useLocalQuery(garagesQuery(api));
+  const unread = useLocalQuery({ ...unreadCountQuery(api), staleTime: 60_000 });
   const { data: planState, plan } = usePlan();
   const update = useProfileUpdate();
   const fuel = useFuelChoice();
@@ -81,6 +81,8 @@ export default function SettingsScreen() {
   const appearance = useAppearance();
   const dockStyle = useDockStyle();
   const [pending, setPending] = useState<number | null>(null);
+  // The server ended the session: entries still save here, and wait for a sign-in to go out.
+  const expired = useSession().ended === 'expired';
   const [pulling, setPulling] = useState(false);
 
   // Read again whenever the screen comes back into view: a branch may have just sent the queue.
@@ -259,10 +261,32 @@ export default function SettingsScreen() {
             onPress={() => router.push('/settings/data')}
           />
           <Row
-            icon={pending ? 'cloud-upload-outline' : 'cloud-done-outline'}
+            icon={
+              expired
+                ? 'cloud-offline-outline'
+                : pending
+                  ? 'cloud-upload-outline'
+                  : 'cloud-done-outline'
+            }
             label="This phone"
-            value={pending === null ? undefined : pending === 0 ? 'All sent' : `${pending} waiting`}
-            tone={pending === null ? undefined : pending === 0 ? 'success' : 'warning'}
+            value={
+              expired
+                ? 'Sign in to back up'
+                : pending === null
+                  ? undefined
+                  : pending === 0
+                    ? 'All sent'
+                    : `${pending} waiting`
+            }
+            tone={
+              expired
+                ? 'warning'
+                : pending === null
+                  ? undefined
+                  : pending === 0
+                    ? 'success'
+                    : 'warning'
+            }
             onPress={() => router.push('/settings/device')}
           />
         </Group>

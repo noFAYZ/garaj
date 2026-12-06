@@ -17,6 +17,7 @@ import { CountUp, Pop, PressableScale, Pulse, Rise, useScrollY } from '@/lib/mot
 import { enqueue, flush } from '@/lib/offline';
 import { figure, radius, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button, IconButton, LargeHeader, Skeleton } from '@/lib/ui';
+import { useLocalQuery } from '@/lib/local-query';
 
 type BucketKey = keyof TaskBuckets['counts'];
 
@@ -80,7 +81,7 @@ export default function TasksScreen() {
   const list = useRef<SectionList<Task, SectionData>>(null);
   const buckets = useQuery(taskBucketsQuery(api));
   // Already cached by the other tabs; only for each task's maker logo.
-  const vehicles = useQuery(vehiclesQuery(api));
+  const vehicles = useLocalQuery(vehiclesQuery(api));
   const makes = new Map((vehicles.data?.data ?? []).map((vehicle) => [vehicle.id, vehicle.make]));
 
   const complete = useMutation({
