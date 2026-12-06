@@ -9,7 +9,7 @@
 
 import { eq, inArray } from 'drizzle-orm';
 import { schema, type Database } from '@vehicle-os/database';
-import { computeNextDue } from '../../../maintenance/domain/next-due';
+import { computeNextDue } from '@vehicle-os/domain';
 import {
   listPlansForDueScan,
   type PlanWithVehicle,

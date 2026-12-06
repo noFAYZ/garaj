@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
@@ -16,6 +15,7 @@ import { api } from '@/lib/api';
 import { DialogScreen } from '@/lib/dialog-screen';
 import { typeScale, useTheme } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
+import { useLocalQuery } from '@/lib/local-query';
 
 /**
  * A part or fluid recorded on its own, without an entry, as a dialog over the vehicle: its
@@ -25,7 +25,7 @@ import { Skeleton } from '@/lib/ui';
  */
 export default function AddPartScreen() {
   const params = useLocalSearchParams<{ vehicleId: string; position?: string; partId?: string }>();
-  const vehicle = useQuery(vehicleQuery(api, params.vehicleId));
+  const vehicle = useLocalQuery(vehicleQuery(api, params.vehicleId));
   return vehicle.data ? (
     <AddPart vehicle={vehicle.data} start={params.position} partId={params.partId} />
   ) : (

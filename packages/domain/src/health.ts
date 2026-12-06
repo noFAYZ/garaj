@@ -10,7 +10,16 @@
  * would be wrong by the next morning.
  */
 
-import type { DueStatus, HealthCategory, HealthFactor } from '@vehicle-os/contracts';
+import type { DueStatus } from './next-due';
+
+/** Structurally the contracts' `HealthCategory` and `HealthFactor`: the domain sits under them. */
+export type HealthCategory = 'MAINTENANCE' | 'TASKS' | 'DOCUMENTATION' | 'CONDITION';
+export interface HealthFactor {
+  readonly category: HealthCategory;
+  readonly label: string;
+  readonly detail: string;
+  readonly penalty: number;
+}
 
 export interface HealthInput {
   /** Maintenance plans with their computed due status. */
@@ -205,8 +214,19 @@ export function computeHealth(input: HealthInput): HealthResult {
     },
   ];
 
+  return { categories, factors, ...healthTotals(categories, factors) };
+}
+
+/**
+ * The overall score and its sentence, from the categories and the factors behind them. Apart from
+ * `computeHealth` so a phone that has re-scored some categories offline totals them the same way.
+ */
+export function healthTotals(
+  categories: readonly { readonly score: number | null }[],
+  factors: readonly HealthFactor[],
+): { overall: number | null; summary: string } {
   const assessed = categories.filter(
-    (category): category is CategoryResult & { score: number } => category.score !== null,
+    (category): category is { score: number } => category.score !== null,
   );
 
   /*
@@ -219,7 +239,7 @@ export function computeHealth(input: HealthInput): HealthResult {
       ? null
       : Math.round(assessed.reduce((total, row) => total + row.score, 0) / assessed.length);
 
-  return { overall, categories, factors, summary: summarise(overall, factors) };
+  return { overall, summary: summarise(overall, factors) };
 }
 
 /** `FRONT_BRAKES` -> `Front brakes`. Shared with the client's own formatter by convention. */

@@ -12,14 +12,13 @@ import { schema, type Database } from '@vehicle-os/database';
 import type { VehiclePassport } from '@vehicle-os/contracts';
 import type { PassportSection } from '@vehicle-os/domain';
 import { displayName } from '../../../vehicles/domain/entities/vehicle';
-import { computeNextDue } from '../../../maintenance/domain/next-due';
+import { computeHealth, computeNextDue } from '@vehicle-os/domain';
 import { listPlans } from '../../../maintenance/infrastructure/repositories/maintenance-repository';
 import {
   freshStandings,
   latestByCategory,
   overallScore,
 } from '../../../condition/domain/condition';
-import { computeHealth } from '../../../health/domain/health';
 
 function monthsBetween(from: Date, to: Date): number {
   return Math.max(

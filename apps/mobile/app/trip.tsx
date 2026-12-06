@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -23,6 +22,7 @@ import { figure, lift, radius, rimmed, spacing, typeScale, useTheme } from '@/li
 import { Button } from '@/lib/ui';
 import { useUnitsFor } from '@/lib/vehicle-units';
 import { Icon } from '@/lib/instrument';
+import { useLocalQuery } from '@/lib/local-query';
 
 const KEEP_AWAKE = 'trip';
 /** A fix rougher than this draws zigzags: kept out of the trace and the distance. */
@@ -42,7 +42,10 @@ export default function TripScreen() {
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const vehicle = useQuery({ ...vehicleQuery(api, vehicleId ?? ''), enabled: Boolean(vehicleId) });
+  const vehicle = useLocalQuery({
+    ...vehicleQuery(api, vehicleId ?? ''),
+    enabled: Boolean(vehicleId),
+  });
   const { odometerUnit } = useUnitsFor(vehicle.data);
   const unit = odometerUnit === 'MI' ? 'mi' : 'km';
   const perUnit = odometerUnit === 'MI' ? 1609.344 : 1000;

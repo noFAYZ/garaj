@@ -70,6 +70,7 @@ export function tierLook(tier: PlanTier, theme: ReturnType<typeof useTheme>) {
 }
 
 const BADGE_SIZES = {
+  xs: { height: 18, padding: 7, icon: 10, art: 12, text: 9.5, gap: 3 },
   sm: { height: 22, padding: 8, icon: 11, art: 14, text: 10.5, gap: 4 },
   md: { height: 26, padding: 10, icon: 13, art: 16, text: 11.5, gap: 5 },
   lg: { height: 34, padding: 14, icon: 15, art: 20, text: 13, gap: 6 },

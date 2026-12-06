@@ -10,7 +10,7 @@ import { localDay, stampForDay } from '@vehicle-os/ui';
 import { newId } from '@vehicle-os/utils';
 import { api } from '@/lib/api';
 import { humanise, toMinorUnits } from '@/lib/format';
-import { enqueue, flush } from '@/lib/offline';
+import { deleteEvent, enqueue, flush } from '@/lib/offline';
 
 /*
  * A co-driver's proposal, approved, made real (user, 2026-12-01: "crud chatting"). The model only
@@ -146,17 +146,23 @@ export async function applyProposal(proposal: AiProposal, target: ProposalTarget
         const odometer = int(f.odometer);
         const kind = kindOf(f.kind);
         const date = text(f.date);
-        await api.events.update(vehicle.id, entryId, {
-          ...(kind ? { eventType: kind } : {}),
-          ...(text(f.title) ? { title: text(f.title) } : {}),
-          ...(date ? { occurredAt: stampForDay(date) } : {}),
-          ...(odometer !== undefined ? { odometer, odometerUnit: vehicle.odometerUnit } : {}),
-          ...(amount !== undefined
-            ? { costAmountMinor: toMinorUnits(amount, currency), costCurrency: currency }
-            : {}),
-          ...(text(f.place) ? { provider: text(f.place) } : {}),
-          ...(text(f.notes) ? { description: text(f.notes) } : {}),
+        await enqueue({
+          kind: 'event-update',
+          vehicleId: vehicle.id,
+          eventId: entryId,
+          body: {
+            ...(kind ? { eventType: kind } : {}),
+            ...(text(f.title) ? { title: text(f.title) } : {}),
+            ...(date ? { occurredAt: stampForDay(date) } : {}),
+            ...(odometer !== undefined ? { odometer, odometerUnit: vehicle.odometerUnit } : {}),
+            ...(amount !== undefined
+              ? { costAmountMinor: toMinorUnits(amount, currency), costCurrency: currency }
+              : {}),
+            ...(text(f.place) ? { provider: text(f.place) } : {}),
+            ...(text(f.notes) ? { description: text(f.notes) } : {}),
+          },
         });
+        void flush();
         return `Updated the entry on the ${vehicle.displayName}.`;
       }
 
@@ -164,7 +170,8 @@ export async function applyProposal(proposal: AiProposal, target: ProposalTarget
         if (!vehicle) throw new Error('Choose the vehicle first.');
         const entryId = text(f.entry_id);
         if (!entryId) throw new Error('GarajjAI did not say which entry.');
-        await api.events.remove(vehicle.id, entryId);
+        await deleteEvent(vehicle.id, entryId);
+        void flush();
         return `Deleted the entry from the ${vehicle.displayName}.`;
       }
 

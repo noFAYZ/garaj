@@ -9,7 +9,7 @@ import { NotFoundError, ValidationError } from '../../../../infrastructure/error
 import { recordAudit } from '../../../../infrastructure/audit';
 import type { CommandMeta } from '../../../garages/application/commands/create-garage';
 import { findVehicleById } from '../../../vehicles/infrastructure/repositories/vehicle-repository';
-import { computeNextDue } from '../../domain/next-due';
+import { computeNextDue } from '@vehicle-os/domain';
 import {
   deletePlan,
   findPlanById,

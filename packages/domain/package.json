@@ -14,6 +14,9 @@
     "test:unit": "vitest run",
     "build": "echo \"consumed as TypeScript source; no build step\""
   },
+  "dependencies": {
+    "@vehicle-os/utils": "workspace:*"
+  },
   "devDependencies": {
     "@vehicle-os/eslint-config": "workspace:*",
     "@vehicle-os/tsconfig": "workspace:*",

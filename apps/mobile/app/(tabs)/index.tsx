@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -50,6 +49,7 @@ import { Button, Empty, Face, Skeleton } from '@/lib/ui';
 import { usePlan } from '@/lib/upgrade';
 import { useProfile } from '@/lib/vehicle-units';
 import { Glyph, Icon, type IconName } from '@/lib/instrument';
+import { useLocalQuery } from '@/lib/local-query';
 
 const PAGE = spacing.lg;
 /** Small capitals on Home, set close (user asked): the type scale's overline tracks them wide. */
@@ -77,9 +77,9 @@ export default function GarageScreen() {
   const dockSpace = useDockSpace();
   const [refreshing, setRefreshing] = useState(false);
   const { y, onScroll } = useScrollY();
-  const dashboard = useQuery(dashboardQuery(api));
-  const vehicles = useQuery(vehiclesQuery(api));
-  const garages = useQuery(garagesQuery(api));
+  const dashboard = useLocalQuery(dashboardQuery(api));
+  const vehicles = useLocalQuery(vehiclesQuery(api));
+  const garages = useLocalQuery(garagesQuery(api));
   const profile = useProfile();
   const tier = usePlan().data?.plan;
 

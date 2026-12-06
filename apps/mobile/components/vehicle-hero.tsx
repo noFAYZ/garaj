@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   Animated,
@@ -40,6 +39,7 @@ import { pad, DATE_LOCALE, formatMoney, humanise, spentFigure } from '@/lib/form
 import { Gauge, PressableScale, useIgnition } from '@/lib/motion';
 import { figure, rimmed, spacing, typeScale, useTheme, petal } from '@/lib/theme';
 import { Skeleton } from '@/lib/ui';
+import { useLocalQuery } from '@/lib/local-query';
 
 // UTC, as the spend is bucketed.
 const MONTH = new Intl.DateTimeFormat(DATE_LOCALE, { month: 'short', timeZone: 'UTC' });
@@ -58,7 +58,7 @@ const FUEL_UNIT: Record<string, string> = {
  * "30.0 mi/gal" — from the fuel it has used most; null until two fills with readings measure one.
  */
 function useFuelAverage(vehicle: Vehicle): { value: string; unit: string } | null | undefined {
-  const trends = useQuery(costTrendsQuery(api, vehicle.id));
+  const trends = useLocalQuery(costTrendsQuery(api, vehicle.id));
   if (trends.isPending) return undefined;
   const perHundred = vehicle.odometerUnit !== 'MI';
   const distance = perHundred ? 'km' : 'mi';

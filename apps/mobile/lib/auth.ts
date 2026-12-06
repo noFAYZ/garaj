@@ -22,6 +22,16 @@ export { useSession, type Session } from './api';
 /** Whose writes the offline queue holds: the last account signed in on this phone. */
 const ACCOUNT_KEY = 'vehicleos.account';
 
+/*
+ * What forgets the cached garage (the query cache, on disk too). Set by the root layout, which owns
+ * the cache; run before a different account's session lands, so the gate never opens one person's
+ * garage onto another's records.
+ */
+let forgetCache: () => void = () => undefined;
+export function onAccountChange(listener: () => void): void {
+  forgetCache = listener;
+}
+
 export interface Credentials {
   readonly email: string;
   readonly password: string;
@@ -92,6 +102,11 @@ async function adopt(response: Response, fallback: string): Promise<void> {
   const account = payload?.user?.id ?? null;
   const previous = await AsyncStorage.getItem(ACCOUNT_KEY).catch(() => null);
   if (account && previous && previous !== account) await clearQueue();
+  /*
+   * The same account signing back in after its session expired keeps its garage: the cache is
+   * what it has been reading offline, and a failed attempt must not have wiped it either.
+   */
+  if (!account || previous !== account) forgetCache();
   if (account) await AsyncStorage.setItem(ACCOUNT_KEY, account).catch(() => undefined);
 
   await setSessionToken(token);

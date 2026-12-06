@@ -32,6 +32,7 @@ import { useProfile } from '@/lib/vehicle-units';
 import { spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { MenuSheet } from '@/lib/pickers';
 import { Button, Face, Skeleton } from '@/lib/ui';
+import { useLocalQuery } from '@/lib/local-query';
 
 /**
  * The account: the name others see on a shared garage, the facts about the account, and the way
@@ -42,7 +43,7 @@ export default function AccountScreen() {
   const theme = useTheme();
   const router = useRouter();
   const profile = useProfile();
-  const dashboard = useQuery(dashboardQuery(api));
+  const dashboard = useLocalQuery(dashboardQuery(api));
   const update = useProfileUpdate();
   // Its own, so a new picture does not tick the name field as saved.
   const updatePicture = useProfileUpdate();

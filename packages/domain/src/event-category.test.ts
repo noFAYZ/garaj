@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXPENSE_CATEGORIES } from '@vehicle-os/domain';
+import { EXPENSE_CATEGORIES } from './enums';
 import {
   categoryAfterEdit,
   categoryForEventType,

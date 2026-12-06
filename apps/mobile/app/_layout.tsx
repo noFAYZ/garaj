@@ -1,16 +1,14 @@
 import '@/lib/crash';
 import NetInfo from '@react-native-community/netinfo';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import {
   focusManager,
   MutationCache,
   onlineManager,
   QueryClient,
+  QueryClientProvider,
   useQueryClient,
   type Query,
 } from '@tanstack/react-query';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import {
@@ -31,7 +29,11 @@ import { notificationsQuery } from '@vehicle-os/api-client/react';
 import type { Notification } from '@vehicle-os/contracts';
 import { api } from '@/lib/api';
 import { noticeHref } from '@/lib/notice-route';
-import { useSession } from '@/lib/auth';
+import { onAccountChange, useSession } from '@/lib/auth';
+import { keepOffline } from '@/lib/keep-offline';
+import { scheduleBackgroundSync } from '@/lib/background-sync';
+import { forgetPapers } from '@/lib/papers-kept';
+import { forgetAnswers, keepOnDisk, restore, saveNow } from '@/lib/query-store';
 import { reportError } from '@/lib/crash';
 import { registerForPush } from '@/lib/push';
 import { appearanceReady } from '@/lib/appearance';
@@ -42,7 +44,7 @@ import { sweepOrphans } from '@/lib/local-files';
 import { spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button } from '@/lib/ui';
 import { watchForUpdates } from '@/lib/updates';
-import { DialogHost } from '@/lib/dialog';
+import { dialog, DialogHost } from '@/lib/dialog';
 import { Backdrop } from '@/components/backdrop';
 import { Launch } from '@/components/launch';
 import { StackHeader } from '@/components/settings-kit';
@@ -92,47 +94,36 @@ focusManager.setEventListener((handleFocus) => {
   return () => subscription.remove();
 });
 onlineManager.setEventListener((setOnline) =>
-  // `null` is "not known yet", which is not the same as offline.
-  NetInfo.addEventListener((state) => setOnline(state.isConnected !== false)),
+  /*
+   * Connected to something that reaches the internet. A café's Wi-Fi before its login page is
+   * "connected" and reaches nothing: counted as online, every read would wait out its timeout and
+   * fail. `null` is "not known yet", which is not the same as offline.
+   */
+  NetInfo.addEventListener((state) =>
+    setOnline(state.isConnected !== false && state.isInternetReachable !== false),
+  ),
 );
 
 /**
- * Offline reads.
+ * Offline reads: offline-first.
  *
- * The cache is written to AsyncStorage and restored on launch, so opening the app in a car
- * park with no signal shows the garage as it was rather than an empty screen. A day is long
- * enough to cover a weekend away and short enough that nothing shown is absurd; anything
- * older is dropped and refetched.
+ * Everything the server has answered is kept on disk, one file per answer (`lib/query-store`),
+ * and restored on launch, so the garage opens as it was last seen however long the phone has
+ * been without signal — no day-long expiry, no screen left out. What the server has not yet seen
+ * is drawn over it (`lib/overlay`), and `lib/keep-offline` reads ahead the screens not yet opened.
  */
-const persister = createAsyncStoragePersister({
-  storage: AsyncStorage,
-  key: 'vehicleos.query-cache',
-});
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-const isEmpty = (value: unknown) =>
-  typeof value === 'object' && value !== null && Object.keys(value).length === 0;
 
 /**
- * What is kept on disk: the screens as they first open, not everything ever looked at.
- *
- * The whole cache is one AsyncStorage value, and on Android that store caps out around 6 MB in
- * all and 2 MB for any one value it reads back — the offline queue lives in the same store. Kept
- * whole, a few vehicles' feeds, reports and a PDF being viewed would grow it past the point it
- * can be read, and the next launch would restore nothing. So: the lists, each vehicle and its
- * first page of record, photos, plans and health. Reports, older pages and files refetch.
+ * What is kept on disk: every answer, except what is not the person's garage — a search, a
+ * file's short-lived link, the store's prices (only good with the store reachable) — or not an
+ * answer at all.
  */
+const NOT_KEPT = new Set(['search', 'sign-in-methods', 'passport', 'store']);
 function persists(query: Query): boolean {
-  if (query.state.status !== 'success') return false;
-  const [root, id, section, filters] = query.queryKey;
-  if (root !== 'vehicles') {
-    return ['me', 'garages', 'dashboard', 'tasks', 'due', 'vehicle-types'].includes(root as string);
-  }
-  // The list (`['vehicles', filters]`) and each vehicle (`['vehicles', id]`).
-  if (typeof id !== 'string' || query.queryKey.length === 2) return true;
-  if (section === 'activity') return query.queryKey.length === 4 && isEmpty(filters);
-  if (section === 'maintenance') return query.queryKey.length === 4 && typeof filters === 'object';
-  return section === 'photos' || section === 'health';
+  const [root, , , , view] = query.queryKey;
+  // A document's file is kept as a file (`lib/papers-kept`), not as a link that expires.
+  if (view === 'view') return false;
+  return !NOT_KEPT.has(root as string);
 }
 
 /*
@@ -178,9 +169,15 @@ function createQueryClient() {
     defaultOptions: {
       queries: {
         staleTime: staleTimeOf,
-        // Long enough to survive being restored from disk — the default five minutes would
-        // have every restored query garbage-collected before it was ever shown.
-        gcTime: DAY_MS,
+        /*
+         * Never dropped: a read the person has not looked at since launch is still what the next
+         * offline launch shows, and a query dropped from memory is dropped from disk at the next
+         * write. Infinity, not a year — TanStack times this with `setTimeout`, whose 32-bit delay
+         * overflows past ~24 days and would drop everything at once; Infinity sets no timer.
+         * ponytail: every query seen stays in memory until sign-out; fine for one garage's
+         * screens, an LRU on the query cache if memory ever shows it.
+         */
+        gcTime: Infinity,
         retry(failureCount, error) {
           // A 401 will not become a 200 on the second attempt, and retrying it delays the
           // sign-in screen the user actually needs.
@@ -246,12 +243,46 @@ export default function RootLayout() {
     void SystemUI.setBackgroundColorAsync(theme.background).catch(() => undefined);
   }, [theme.background]);
   const fontsLoaded = useAppFonts();
-  const { loading, token } = useSession();
+  const { loading, token, ended } = useSession();
   const signedIn = Boolean(token);
   // In state rather than at module scope so a fast refresh does not hand the app a client
   // whose cache belongs to the previous module instance.
   const [queryClient] = useState(createQueryClient);
   const [restored, setRestored] = useState(false);
+  /*
+   * Another account signing in on this phone starts from nothing: the cache (memory and disk) and
+   * the papers kept for offline reading belong to the last one.
+   */
+  useEffect(() => {
+    onAccountChange(() => {
+      queryClient.clear();
+      void forgetAnswers();
+      void forgetPapers();
+    });
+  }, [queryClient]);
+  /*
+   * The kept answers back in the cache before the first screen, then every answer kept as it
+   * lands — and written at once when the app leaves the foreground, where it may be killed.
+   */
+  useEffect(() => {
+    let live = true;
+    let stop: () => void = () => undefined;
+    void restore(queryClient, BUSTER)
+      .catch(() => undefined)
+      .finally(() => {
+        if (!live) return;
+        stop = keepOnDisk(queryClient, persists, BUSTER);
+        setRestored(true);
+      });
+    const away = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') void saveNow();
+    });
+    return () => {
+      live = false;
+      stop();
+      away.remove();
+    };
+  }, [queryClient]);
   // Light or dark as chosen in Settings: read under the splash, so the first frame is already in it.
   const [schemed, setSchemed] = useState(false);
   useEffect(() => {
@@ -278,17 +309,7 @@ export default function RootLayout() {
   return (
     <>
       {fontsLoaded ? (
-        <PersistQueryClientProvider
-          client={queryClient}
-          persistOptions={{
-            persister,
-            maxAge: DAY_MS,
-            buster: BUSTER,
-            dehydrateOptions: { shouldDehydrateQuery: persists },
-          }}
-          onSuccess={() => setRestored(true)}
-          onError={() => setRestored(true)}
-        >
+        <QueryClientProvider client={queryClient}>
           {/* The app's scheme, not the phone's: they differ once one is chosen in Settings. */}
           <StatusBar style={theme.dark ? 'light' : 'dark'} />
           {/*
@@ -346,7 +367,11 @@ export default function RootLayout() {
                    * lands on sign-in; signed in, sign-in is not there to go back to. A session that ends
                    * (signed out, or refused by the server) moves the person the moment it changes.
                    */}
-                  <Stack.Protected guard={!signedIn}>
+                  {/*
+                   * A session the server refused keeps the garage open (offline-first, lib/api):
+                   * sign-in is then there to be opened over it, and leaves once the session is back.
+                   */}
+                  <Stack.Protected guard={!signedIn || ended === 'expired'}>
                     <Stack.Screen name="sign-in" options={{ headerShown: false }} />
                   </Stack.Protected>
                   <Stack.Protected guard={signedIn}>
@@ -423,7 +448,7 @@ export default function RootLayout() {
           )}
           {/* The app's own pop-up, over every screen. */}
           <DialogHost />
-        </PersistQueryClientProvider>
+        </QueryClientProvider>
       ) : null}
       {launching ? <Launch ready={ready} onDone={() => setLaunching(false)} /> : null}
     </>
@@ -438,9 +463,26 @@ const opened = new Set<string>();
  * write queue draining. Which screens exist is the stack's own `Stack.Protected` guard, above.
  */
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { token } = useSession();
+  const { token, ended } = useSession();
   const router = useRouter();
   const queryClient = useQueryClient();
+
+  /*
+   * The server ended the session. Nothing on this phone goes anywhere and every entry still saves;
+   * the person is told once, and signs in when it suits them (Settings keeps the way back).
+   */
+  useEffect(() => {
+    if (ended !== 'expired') return;
+    dialog(
+      'Sign in to keep backing up',
+      'Your session ended. Everything stays on this phone and new entries still save — they are sent once you sign in again.',
+      [
+        { text: 'Later', style: 'cancel' },
+        { text: 'Sign in', onPress: () => router.push('/sign-in') },
+      ],
+      { icon: 'cloud-offline-outline' },
+    );
+  }, [ended, router]);
 
   /*
    * A reminder tapped on the lock screen opens what it is about — the vehicle, or the list when
@@ -496,6 +538,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (!token) return;
 
     void flush();
+    // And with the app closed: the system wakes it for the queue when there is signal.
+    void scheduleBackgroundSync();
+    /*
+     * Every screen of every vehicle read ahead for offline use — after the first screen has had
+     * the network to itself.
+     */
+    const ahead = setTimeout(() => void keepOffline(queryClient), 5_000);
     // Only where permission is already given: the question itself is asked when a reminder is
     // made, the moment it means something (`lib/push`).
     void registerForPush().catch(() => undefined);
@@ -503,7 +552,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     void keptFiles().then((paths) => sweepOrphans(paths).catch(() => 0));
 
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void flush();
+      if (state !== 'active') return;
+      void flush();
+      void keepOffline(queryClient);
     });
 
     /*
@@ -515,7 +566,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     let reachable = false;
     const stopWatching = NetInfo.addEventListener((state) => {
       const now = state.isConnected === true && state.isInternetReachable !== false;
-      if (now && !reachable) void flush();
+      if (now && !reachable) {
+        void flush();
+        void keepOffline(queryClient);
+      }
       reachable = now;
     });
     /*
@@ -541,6 +595,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      // What was just invalidated is read again in the background, so it is kept as sent.
+      void keepOffline(queryClient, { force: true });
     });
     // A notification arriving while the app is open: the bell and the list count it now, not on
     // the next return to the app.
@@ -554,6 +611,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       void queryClient.invalidateQueries({ queryKey: ['me', 'plan'] });
     });
     return () => {
+      clearTimeout(ahead);
       subscription.remove();
       stopWatching();
       clearInterval(timer);

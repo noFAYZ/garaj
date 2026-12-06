@@ -1,5 +1,5 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   ActivityIndicator,
@@ -42,9 +42,14 @@ export default function SignInScreen() {
   const theme = useTheme();
   const scheme = useScheme();
   const insets = useSafeAreaInsets();
-  const queryClient = useQueryClient();
+  const router = useRouter();
   // Sent here by the server ending the session, rather than by signing out: say so.
-  const { ended } = useSession();
+  const { ended, token } = useSession();
+  /*
+   * Signing back in over a garage that stayed open: the server refused the session, the records
+   * did not go anywhere. The screen was opened from the app, so it can be closed back to it.
+   */
+  const resuming = ended === 'expired' && Boolean(token);
   // Signed out, the welcome comes first every time; its one key opens the form on Create
   // account. An expired session skips it, so the form can say why they are back.
   const [welcomed, setWelcomed] = useState(ended === 'expired');
@@ -72,11 +77,9 @@ export default function SignInScreen() {
     setError(null);
     try {
       /*
-       * The cache is persisted to disk and survives a sign-out, so it is cleared on the way in —
-       * before the session lands, because the moment it does the gate opens the garage, and the
-       * next person on this device would see the previous one's until it refetched.
+       * A different account's cache is cleared on the way in (`onAccountChange` in lib/auth),
+       * before the session lands; the same account signing back in keeps the garage it has.
        */
-      queryClient.clear();
       await action();
     } catch (caught) {
       setError((caught as Error).message);
@@ -245,7 +248,8 @@ export default function SignInScreen() {
                 accessibilityRole="alert"
                 style={[typeScale.caption, { color: error ? theme.destructive : theme.foreground }]}
               >
-                {error ?? 'Your session ended. Sign in again — unsent entries are still here.'}
+                {error ??
+                  'Your session ended. Sign in again to keep backing up — everything on this phone stays.'}
               </Text>
             </View>
           ) : null}
@@ -263,23 +267,35 @@ export default function SignInScreen() {
           </Rise>
         </View>
 
-        <View style={styles.switch}>
-          <Text style={[typeScale.label, styles.switchLead, { color: theme.mutedForeground }]}>
-            {signingUp ? 'Have an account?' : 'New to Garajj?'}
-          </Text>
-          <PressableScale
-            onPress={() => {
-              setMode(signingUp ? 'sign-in' : 'sign-up');
-              setError(null);
-            }}
-            accessibilityRole="button"
-            hitSlop={12}
-          >
-            <Text style={[typeScale.label, { color: theme.primary }]}>
-              {signingUp ? 'Sign in' : 'Create account'}
+        {resuming ? (
+          <View style={styles.switch}>
+            <PressableScale
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+              accessibilityRole="button"
+              hitSlop={12}
+            >
+              <Text style={[typeScale.label, { color: theme.mutedForeground }]}>Not now</Text>
+            </PressableScale>
+          </View>
+        ) : (
+          <View style={styles.switch}>
+            <Text style={[typeScale.label, styles.switchLead, { color: theme.mutedForeground }]}>
+              {signingUp ? 'Have an account?' : 'New to Garajj?'}
             </Text>
-          </PressableScale>
-        </View>
+            <PressableScale
+              onPress={() => {
+                setMode(signingUp ? 'sign-in' : 'sign-up');
+                setError(null);
+              }}
+              accessibilityRole="button"
+              hitSlop={12}
+            >
+              <Text style={[typeScale.label, { color: theme.primary }]}>
+                {signingUp ? 'Sign in' : 'Create account'}
+              </Text>
+            </PressableScale>
+          </View>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );

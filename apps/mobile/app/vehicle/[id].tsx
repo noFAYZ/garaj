@@ -38,6 +38,7 @@ import { useScrollY } from '@/lib/motion';
 import { MenuSheet } from '@/lib/pickers';
 import { spacing, useTheme } from '@/lib/theme';
 import { dialog, FAILED } from '@/lib/dialog';
+import { useLocalQuery } from '@/lib/local-query';
 
 /** The floating bar's height under the status bar, so a jump inside the feed lands below it. */
 const BAR_CLEARANCE = 60;
@@ -89,23 +90,23 @@ export default function VehicleScreen() {
   }, [tab]);
   /* Raised by the odometer reading in Stats; the dock's sheet is what actually opens. */
   const [quickRequest, setQuickRequest] = useState<QuickAction | null>(null);
-  const vehicle = useQuery(vehicleQuery(api, id));
+  const vehicle = useLocalQuery(vehicleQuery(api, id));
   // Its own query, so a slow photo list never holds up the name.
   const photos = useQuery(photosQuery(api, id));
   // The hero's spend: this month, read from the same 24 months Stats charts — one request, not two.
-  const monthly = useQuery({ ...monthlySpendQuery(api, id, STATS_MONTHS), select: lastYear });
+  const monthly = useLocalQuery({ ...monthlySpendQuery(api, id, STATS_MONTHS), select: lastYear });
   // The hero's gauge and its next job: the same reads Stats, Logs and the dock make.
-  const health = useQuery(healthQuery(api, id));
-  const activity = useQuery(activityQuery(api, id));
+  const health = useLocalQuery(healthQuery(api, id));
+  const activity = useLocalQuery(activityQuery(api, id));
   // Its bay on Home, so the floor here wears the same number. Already cached from there.
-  const fleet = useQuery(vehiclesQuery(api));
+  const fleet = useLocalQuery(vehiclesQuery(api));
   const bay = Math.max(0, fleet.data?.data.findIndex((vehicle) => vehicle.id === id) ?? 0) + 1;
 
   /*
    * Only for the role. The list is already in cache from the home screen, so this is a read
    * rather than a request, and an absent one simply leaves the control hidden.
    */
-  const garages = useQuery(garagesQuery(api));
+  const garages = useLocalQuery(garagesQuery(api));
   const data = vehicle.data;
   /*
    * The five sections as elements made once per vehicle. React skips a subtree whose element is

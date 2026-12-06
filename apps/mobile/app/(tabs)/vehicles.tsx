@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -27,6 +26,8 @@ import { Dropdown, type Anchor } from '@/lib/pickers';
 import { radius, rimmed, spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button, IconButton } from '@/lib/ui';
 
+import { useLocalQuery } from '@/lib/local-query';
+
 /** Past this many vehicles, finding one by name is quicker than scrolling for it. */
 const SEARCH_FROM = 5;
 
@@ -44,8 +45,8 @@ export default function VehiclesScreen() {
   const dockSpace = useDockSpace();
   const card = useWindowDimensions().width - spacing.lg * 2;
   const { onScroll } = useScrollY();
-  const vehicles = useQuery(vehiclesQuery(api));
-  const garages = useQuery(garagesQuery(api));
+  const vehicles = useLocalQuery(vehiclesQuery(api));
+  const garages = useLocalQuery(garagesQuery(api));
   const [status, setStatus] = useState<VehicleStatus | null>(null);
   const [query, setQuery] = useState('');
   // A garage card on the Garage tab opens this tab scoped to that garage.

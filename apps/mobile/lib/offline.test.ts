@@ -66,10 +66,29 @@ const createEvent = vi.fn();
 const updateTask = vi.fn();
 const logMaintenance = vi.fn();
 const createVehicle = vi.fn();
+const removeEvent = vi.fn();
+const recordParts = vi.fn();
+const markRead = vi.fn();
+const markAllRead = vi.fn();
+let expired = false;
 
 vi.mock('./api', () => ({
+  sessionExpired: () => expired,
   api: {
-    events: { create: (...args: unknown[]) => createEvent(...args) },
+    events: {
+      create: (...args: unknown[]) => createEvent(...args),
+      update: vi.fn(),
+      remove: (...args: unknown[]) => removeEvent(...args),
+    },
+    parts: {
+      record: (...args: unknown[]) => recordParts(...args),
+      update: vi.fn(),
+      remove: vi.fn(),
+    },
+    notifications: {
+      markRead: (...args: unknown[]) => markRead(...args),
+      markAllRead: (...args: unknown[]) => markAllRead(...args),
+    },
     maintenance: {
       complete: vi.fn(),
       log: (...args: unknown[]) => logMaintenance(...args),
@@ -86,8 +105,17 @@ vi.mock('./api', () => ({
   },
 }));
 
-const { clearQueue, discard, enqueue, enqueueUpload, flush, keptFiles, onSynced, pendingCount } =
-  await import('./offline');
+const {
+  clearQueue,
+  deleteEvent,
+  discard,
+  enqueue,
+  enqueueUpload,
+  flush,
+  keptFiles,
+  onSynced,
+  pendingCount,
+} = await import('./offline');
 
 /** The queue ids of everything holding a file, so a test can discard one by id. */
 const keptFilesEntries = async () => {
@@ -109,6 +137,11 @@ beforeEach(async () => {
   createEvent.mockReset();
   updateTask.mockReset();
   logMaintenance.mockReset();
+  removeEvent.mockReset();
+  recordParts.mockReset();
+  markRead.mockReset();
+  markAllRead.mockReset();
+  expired = false;
   await clearQueue();
 });
 
@@ -439,6 +472,66 @@ describe('flush', () => {
     stop();
 
     expect(heard).toEqual([new Set(['v1', 'v2']), null]);
+  });
+
+  it('sends nothing while the session is over, and everything once it is back', async () => {
+    createEvent.mockResolvedValue({});
+    await enqueue({ kind: 'event', vehicleId: 'v1', body: note('One') });
+    expired = true;
+
+    expect(await flush()).toEqual({ sent: 0, failed: 0, remaining: 1 });
+    expect(createEvent).not.toHaveBeenCalled();
+
+    expired = false;
+    expect(await flush()).toEqual({ sent: 1, failed: 0, remaining: 0 });
+  });
+
+  it('counts a delete of something already gone as done', async () => {
+    removeEvent.mockRejectedValue(apiError(404));
+    await enqueue({ kind: 'event-delete', vehicleId: 'v1', eventId: 'e1' });
+
+    expect(await flush()).toEqual({ sent: 1, failed: 0, remaining: 0 });
+  });
+
+  it('withdraws an entry never sent, rather than sending it and then its delete', async () => {
+    createEvent.mockResolvedValue({});
+    removeEvent.mockResolvedValue({});
+    await enqueue({ kind: 'event', vehicleId: 'v1', body: { ...note('One'), id: 'e1' } });
+    await enqueue({ kind: 'event', vehicleId: 'v1', body: { ...note('Two'), id: 'e2' } });
+
+    await deleteEvent('v1', 'e1');
+    await flush();
+
+    expect(createEvent).toHaveBeenCalledTimes(1);
+    expect(createEvent).toHaveBeenCalledWith('v1', { ...note('Two'), id: 'e2' });
+    // Sent anyway, in case an earlier run reached the server and lost only the reply: a 404 is done.
+    expect(removeEvent).toHaveBeenCalledWith('v1', 'e1');
+  });
+
+  it('sends parts and notification reads to their endpoints', async () => {
+    recordParts.mockResolvedValue({});
+    markRead.mockResolvedValue({});
+    markAllRead.mockResolvedValue({});
+    const body = { parts: [] };
+    await enqueue({ kind: 'part-record', vehicleId: 'v1', body });
+    await enqueue({ kind: 'notification-read', notificationId: 'n1' });
+    await enqueue({ kind: 'notification-read', notificationId: null });
+
+    expect(await flush()).toEqual({ sent: 3, failed: 0, remaining: 0 });
+    expect(recordParts).toHaveBeenCalledWith('v1', body);
+    expect(markRead).toHaveBeenCalledWith('n1');
+    expect(markAllRead).toHaveBeenCalled();
+  });
+
+  it('keeps a sent entry on disk, for screens whose cached answer is older than the send', async () => {
+    createEvent.mockResolvedValue({});
+    await enqueue({ kind: 'event', vehicleId: 'v1', body: note('One') });
+    await flush();
+
+    const sent = JSON.parse(store.get('vehicleos.sent-writes') ?? '[]') as { sentAt?: number }[];
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.sentAt).toEqual(expect.any(Number));
+    expect(await pendingCount()).toBe(0);
   });
 
   it('survives a corrupt queue rather than throwing', async () => {

@@ -14,6 +14,7 @@ import {
   type ReportPeriod,
 } from '@vehicle-os/ui';
 import { api } from './api';
+import { useLocalQuery } from './local-query';
 
 /** The report's tabs, as the web names them — one report on both. */
 export const REPORT_TABS = [
@@ -36,14 +37,14 @@ export type ReportTab = (typeof REPORT_TABS)[number]['value'];
  */
 export function useVehicleReport(vehicleId: string, period: ReportPeriod) {
   const from = periodStart(periodOf(period).months);
-  const vehicle = useQuery(vehicleQuery(api, vehicleId));
+  const vehicle = useLocalQuery(vehicleQuery(api, vehicleId));
   // Lifetime: the same entry the vehicle's pass reads, so opening Stats fetches nothing new.
   const cost = useQuery(costQuery(api, vehicleId));
-  const ledger = useQuery({
+  const ledger = useLocalQuery({
     ...expenseLedgerQuery(api, vehicleId, from),
     placeholderData: keepPreviousData,
   });
-  const readings = useQuery({
+  const readings = useLocalQuery({
     ...readingsQuery(api, vehicleId, from),
     placeholderData: keepPreviousData,
   });

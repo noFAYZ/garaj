@@ -2,11 +2,10 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { and, eq, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { schema } from '@vehicle-os/database';
 import { StandardErrors, VehicleHealth, VehicleIdParam } from '@vehicle-os/contracts';
-import { computeNextDue } from '../../../maintenance/domain/next-due';
+import { computeHealth, computeNextDue } from '@vehicle-os/domain';
 import { listPlans } from '../../../maintenance/infrastructure/repositories/maintenance-repository';
 import { localDateIn } from '../../../tasks/domain/buckets';
 import { freshStandings, latestByCategory } from '../../../condition/domain/condition';
-import { computeHealth } from '../../domain/health';
 import type { FastifyInstance } from 'fastify';
 
 async function timezoneFor(fastify: FastifyInstance, userId: string): Promise<string> {

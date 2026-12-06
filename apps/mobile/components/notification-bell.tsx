@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
@@ -7,6 +6,7 @@ import { api } from '@/lib/api';
 import { ease, Pop, PressableScale, useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 import { Icon } from '@/lib/instrument';
+import { useLocalQuery } from '@/lib/local-query';
 
 /**
  * The web's bell: a quiet round control with the unread count on a red badge ringed in the page's
@@ -17,7 +17,7 @@ export function NotificationBell() {
   const theme = useTheme();
   const router = useRouter();
   const reduce = useReduceMotion();
-  const unread = useQuery({ ...unreadCountQuery(api), staleTime: 60_000 });
+  const unread = useLocalQuery({ ...unreadCountQuery(api), staleTime: 60_000 });
   const count = unread.data?.unread ?? 0;
   const [swing] = useState(() => new Animated.Value(0));
 

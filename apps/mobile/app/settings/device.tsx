@@ -1,21 +1,23 @@
 import { useNetInfo } from '@react-native-community/netinfo';
-import { useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
+import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { unreadCountQuery } from '@vehicle-os/api-client/react';
+import { shortAge } from '@vehicle-os/ui';
 import { Group, Row, SettingsPage } from '@/components/settings-kit';
 import { pad } from '@/lib/format';
-import { api, API_URL } from '@/lib/api';
+import { api, API_URL, useSession } from '@/lib/api';
 import { Rise } from '@/lib/motion';
 import { flush, pendingCount } from '@/lib/offline';
 import { registerForPush } from '@/lib/push';
 import { spacing, typeScale, useTheme, leaf } from '@/lib/theme';
 import { Button } from '@/lib/ui';
 import { Icon } from '@/lib/instrument';
+import { useLocalQuery } from '@/lib/local-query';
 
 type Permission = 'granted' | 'denied' | 'undetermined';
 
@@ -30,15 +32,28 @@ export default function DeviceScreen() {
   const theme = useTheme();
   const router = useRouter();
   const net = useNetInfo();
-  const unread = useQuery({ ...unreadCountQuery(api), staleTime: 60_000 });
+  const queryClient = useQueryClient();
+  const expired = useSession().ended === 'expired';
+  const unread = useLocalQuery({ ...unreadCountQuery(api), staleTime: 60_000 });
   const [pending, setPending] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [permission, setPermission] = useState<Permission | null>(null);
 
+  // When this phone last heard from the server: the age of what every screen shows offline.
+  const [heard, setHeard] = useState(0);
   const read = useCallback(async () => {
+    setHeard(
+      Math.max(
+        0,
+        ...queryClient
+          .getQueryCache()
+          .getAll()
+          .map((query) => query.state.dataUpdatedAt),
+      ),
+    );
     setPending(await pendingCount());
     setPermission((await Notifications.getPermissionsAsync()).status as Permission);
-  }, []);
+  }, [queryClient]);
   // Again on every return: the person may have just come back from the system settings.
   useFocusEffect(
     useCallback(() => {
@@ -105,13 +120,17 @@ export default function DeviceScreen() {
             <Text style={[typeScale.caption, { color: theme.mutedForeground }]}>
               {clear
                 ? 'Everything recorded here is on the server.'
-                : online
-                  ? 'Goes out by itself in a moment.'
-                  : 'Goes out by itself once there is signal.'}
+                : expired
+                  ? 'Safe on this phone. Sign in again to send it.'
+                  : online
+                    ? 'Goes out by itself in a moment.'
+                    : 'Goes out by itself once there is signal.'}
             </Text>
           </View>
         </View>
-        {pending ? (
+        {pending && expired ? (
+          <Button label="Sign in" variant="primary" onPress={() => router.push('/sign-in')} />
+        ) : pending ? (
           <Button
             label={`Send ${pad(pending)} now`}
             variant="primary"
@@ -129,6 +148,20 @@ export default function DeviceScreen() {
           value={connection}
           tone={net.isConnected === null ? undefined : online ? 'success' : 'warning'}
         />
+        <Row
+          icon="refresh-outline"
+          label="Last updated"
+          value={heard ? shortAge(new Date(heard).toISOString()) : 'Never'}
+        />
+        {expired ? (
+          <Row
+            icon="key-outline"
+            label="Session"
+            value="Sign in to back up"
+            tone="warning"
+            onPress={() => router.push('/sign-in')}
+          />
+        ) : null}
         <Row
           icon="server-outline"
           label="Server"

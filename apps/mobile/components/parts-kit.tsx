@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -45,7 +45,7 @@ import {
   type RecordedPart,
   type VehicleType,
 } from '@vehicle-os/domain';
-import { activityQuery, documentsQuery, partsQuery, queryKeys } from '@vehicle-os/api-client/react';
+import { activityQuery, documentsQuery, partsQuery } from '@vehicle-os/api-client/react';
 import {
   amountOnly,
   digitsOnly,
@@ -65,10 +65,11 @@ import { DATE_LOCALE, formatDistance, humanise } from '@/lib/format';
 import { Eyebrow, Icon, type IconName } from '@/lib/instrument';
 import { PART_ART } from '@/lib/kind-art';
 import { MenuSheet } from '@/lib/pickers';
-import { usePendingWrites, type PendingWrite, type SentWrite } from '@/lib/offline';
+import { enqueue, flush } from '@/lib/offline';
 import { PressableScale, Rise } from '@/lib/motion';
 import { CARD, cardSurface, figure, leaf, radius, spacing, typeScale, useTheme } from '@/lib/theme';
 import { Button, Pairs, Skeleton } from '@/lib/ui';
+import { useLocalQuery } from '@/lib/local-query';
 
 /*
  * Parts and fluids on the phone (PRD §17): what went into a vehicle, read off its lines. The add
@@ -188,75 +189,14 @@ export const partSummary = (part: RecordedPart) => domainSummary(part, DATE_LOCA
 
 /** A line as the screens read it: the server's, or one still on this phone waiting to be sent. */
 export type PartLike = VehiclePart & { readonly local?: true };
+const NO_PARTS: readonly PartLike[] = [];
 export type { PartDraft };
-
-/**
- * The lines of entries still queued on this phone, as the lines they will become — so a service
- * logged at the roadside shows its oil at once, and the next one offers it as "same as last
- * time". One the server has taken stays until this vehicle's parts are read again after it.
- */
-function queuedLines(
-  writes: readonly (PendingWrite | SentWrite)[],
-  vehicleId: string,
-  readAt: number,
-): PartLike[] {
-  return writes.flatMap((write) => {
-    if ('sentAt' in write && write.sentAt <= readAt) return [];
-    if (
-      (write.kind !== 'event' &&
-        write.kind !== 'maintenance' &&
-        write.kind !== 'maintenance-log') ||
-      write.vehicleId !== vehicleId
-    ) {
-      return [];
-    }
-    const at = write.kind === 'event' ? write.body.occurredAt : write.body.performedAt;
-    return (write.body.parts ?? []).map((line, index): PartLike => ({
-      id: line.id ?? `${write.id}:${index}`,
-      vehicleId,
-      eventId: null,
-      position: line.position,
-      action: line.action ?? 'REPLACED',
-      brand: line.brand ?? null,
-      name: line.name ?? null,
-      spec: line.spec ?? null,
-      partNumber: line.partNumber ?? null,
-      quantity: line.quantity ?? null,
-      unit: line.quantity == null ? null : (line.unit ?? null),
-      cost: null,
-      fittedAt: at,
-      odometer: write.body.odometer ?? null,
-      odometerUnit: write.body.odometerUnit ?? null,
-      warrantyUntil: line.warrantyUntil ?? null,
-      notes: null,
-      createdAt: new Date(write.queuedAt).toISOString(),
-      local: true,
-    }));
-  });
-}
-
-/** The server's lines with this phone's queued ones in their places, newest first as the API orders. */
-function withQueued(server: readonly VehiclePart[], queued: PartLike[]): readonly PartLike[] {
-  const known = new Set(server.map((part) => part.id));
-  const fresh = queued.filter((part) => !known.has(part.id));
-  if (fresh.length === 0) return server;
-  const at = (part: PartLike) => Date.parse(part.fittedAt ?? part.createdAt);
-  // `sort` on the copy: Hermes has no `toSorted`.
-  return [...fresh, ...server].sort(
-    (a, b) => at(b) - at(a) || Date.parse(b.createdAt) - Date.parse(a.createdAt),
-  );
-}
 
 /** One cached read for every parts screen: the lines, what is fitted now, the garage's products. */
 export function useParts(vehicle: Vehicle) {
-  const query = useQuery(partsQuery(api, vehicle.id));
-  const writes = usePendingWrites();
-  const server = query.data?.data;
-  const readAt = query.dataUpdatedAt;
-  const history = useMemo(
-    () => withQueued(server ?? [], queuedLines(writes, vehicle.id, readAt)),
-    [server, writes, vehicle.id, readAt],
-  );
+  const query = useLocalQuery(partsQuery(api, vehicle.id));
+  // This phone's queued lines, edits and removals are already in it (`useLocalQuery`, lib/overlay).
+  const history: readonly PartLike[] = query.data?.data ?? NO_PARTS;
   const current = useMemo(() => currentParts(history), [history]);
   const positions = useMemo(
     () => partPositionsFor(vehicle.vehicleType as VehicleType, vehicle.specs),
@@ -883,11 +823,11 @@ export const partRoute = (vehicleId: string, to: { position?: string; partId?: s
  */
 function useLineActions(vehicleId: string) {
   const router = useRouter();
-  const queryClient = useQueryClient();
+  // Queued like every other change: it leaves the list now and the server when there is signal.
   const removal = useMutation({
-    mutationFn: (partId: string) => api.parts.remove(vehicleId, partId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.parts(vehicleId) });
+    mutationFn: async (partId: string) => {
+      await enqueue({ kind: 'part-remove', vehicleId, partId });
+      void flush();
     },
     onError: (error) => dialog('Could not remove it', (error as Error).message, undefined, FAILED),
   });
@@ -947,7 +887,7 @@ type Life = { progress: number; status: MaintenancePlan['status'] };
 
 function useLives(vehicleId: string): ReadonlyMap<string, Life> {
   // The Due tab's own read, so the cache, not another request.
-  const activity = useQuery(activityQuery(api, vehicleId));
+  const activity = useLocalQuery(activityQuery(api, vehicleId));
   return useMemo(() => {
     const lives = new Map<string, Life>();
     for (const item of activity.data?.planned ?? []) {
@@ -1282,7 +1222,6 @@ export function PartForm({
   onDone: () => void;
 }) {
   const theme = useTheme();
-  const queryClient = useQueryClient();
   const [draft, setDraft] = useState(() =>
     part ? draftFromPart(part) : draftFor(position, vehicle, last),
   );
@@ -1305,7 +1244,14 @@ export function PartForm({
             ...(odometer ? { odometer: Number(odometer), odometerUnit: vehicle.odometerUnit } : {}),
           };
       if (!part) {
-        await api.parts.record(vehicle.id, { parts: [{ ...toLine(draft), ...dated }] });
+        const recorded = toLine(draft);
+        // Its id chosen here, so a replay after a lost reply lands on this line, not a second.
+        await enqueue({
+          kind: 'part-record',
+          vehicleId: vehicle.id,
+          body: { parts: [{ ...recorded, id: recorded.id ?? newId(), ...dated }] },
+        });
+        void flush();
         return;
       }
       // The whole line as it should read: what this form does not show — its cost, its note —
@@ -1318,12 +1264,10 @@ export function PartForm({
           : {}),
         ...(part.notes ? { notes: part.notes } : {}),
       };
-      await api.parts.update(vehicle.id, part.id, body);
+      await enqueue({ kind: 'part-update', vehicleId: vehicle.id, partId: part.id, body });
+      void flush();
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.parts(vehicle.id) });
-      onDone();
-    },
+    onSuccess: () => onDone(),
   });
 
   return (
@@ -1647,7 +1591,7 @@ export function EntryParts({
   index?: number;
 }) {
   const theme = useTheme();
-  const parts = useQuery(partsQuery(api, vehicleId));
+  const parts = useLocalQuery(partsQuery(api, vehicleId));
   const lines = (parts.data?.data ?? []).filter((part) => part.eventId === eventId);
   if (lines.length === 0) return null;
   /*

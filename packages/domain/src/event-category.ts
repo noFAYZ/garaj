@@ -8,7 +8,7 @@
  * spend, an `ACCIDENT` with a bill on it is a `REPAIR`.
  */
 
-import type { EventType, ExpenseCategory } from '@vehicle-os/domain';
+import type { EventType, ExpenseCategory } from './enums';
 
 const BY_EVENT_TYPE: Partial<Record<EventType, ExpenseCategory>> = {
   PURCHASE: 'PURCHASE',

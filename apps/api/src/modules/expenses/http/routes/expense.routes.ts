@@ -28,9 +28,8 @@ import {
   toPage,
 } from '../../../../infrastructure/pagination';
 import { computeCost, convertSums, primaryCurrency, type CostInput } from '../../domain/cost';
-import { unitFamily } from '@vehicle-os/domain';
-import { computeUsage, usageSeries } from '../../domain/energy';
-import { distancePerYear, ownershipCurve } from '../../domain/trends';
+import { computeUsage, distancePerYear, unitFamily, usageSeries } from '@vehicle-os/domain';
+import { ownershipCurve } from '../../domain/trends';
 import { computeFuelConsumption } from '../../domain/fuel';
 import { fuelPrices } from '../../domain/fuel-price';
 import { monthlySeries, windowStart } from '../../domain/monthly';

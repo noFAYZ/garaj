@@ -234,7 +234,7 @@ That removes a build step between editing a contract and seeing it in every app.
 | -------------- | --------------------------------------------------------------------------------------------------------------------- |
 | Runtime        | **Expo SDK 52**, **React Native 0.76** (New Architecture on), **React 18.3**                                          |
 | Navigation     | **Expo Router 4** (file-based, typed routes)                                                                          |
-| Server state   | TanStack Query 5, persisted to **AsyncStorage** (24 h) via `PersistQueryClientProvider`                               |
+| Server state   | TanStack Query 5, each answer kept in **its own file** (`lib/query-store.ts`, no day limit)                           |
 | Offline writes | Own queue in AsyncStorage (`lib/offline.ts`) + NetInfo                                                                |
 | Auth storage   | **expo-secure-store** (bearer token in the keystore)                                                                  |
 | Device APIs    | expo-notifications, expo-image-picker, expo-document-picker, expo-file-system, expo-sharing, expo-haptics, expo-image |
@@ -844,10 +844,31 @@ authentication, errors, reference, MCP.
   global cookie jar would otherwise trigger Better Auth's CSRF origin check.
 - **API base URL:** `expo.extra.apiUrl` if set, otherwise the Metro host's LAN address
   (`localhost` on a phone means the phone).
-- **Reads:** TanStack Query persisted to AsyncStorage for 24 h, so the app opens instantly
-  with the last known data.
+- **Reads: offline-first.** Every server answer is kept in the documents folder
+  (`lib/query-store.ts`: one file per answer from a query-cache subscription, gathered 500 ms and
+  saved on backgrounding, atomic tmp-then-move, `gcTime: Infinity`; at launch an answer 30 days
+  older than the newest is dropped as orphaned, so nothing expires while offline), so the
+  garage opens as last seen however long the phone has been offline. `lib/keep-offline.ts`
+  prefetches every vehicle's screens (paced, 6 h freshness) on launch, foreground, reconnect
+  and after a sync. Queued writes are drawn over cached answers at render
+  (`lib/overlay.ts`, pure and tested; `useLocalQuery` in `lib/local-query.ts`): new and edited
+  entries, deletes, the expense an entry with a cost becomes, odometer raises, next-due after a
+  completion (shared `computeNextDue` in `@vehicle-os/domain`), parts, notification reads. A
+  sent write stops showing once the data is newer than its send; sent writes are kept on disk
+  (`vehicleos.sent-writes`, a month) so an entry sent as the signal faded never vanishes from an
+  offline launch. Fuel economy extends the server's series with `usageSeries` over the cached
+  ledger, ownership adds queued costs, and health re-scores Maintenance and Tasks from the
+  overlaid planned list with `computeHealth`; distance per year adds the queued readings' share
+  (`distancePerYear`, all three in `@vehicle-os/domain`) and the value summary takes a purchase
+  price changed here. The queue also goes out with the app closed:
+  `lib/background-sync.ts` (expo-background-task, defined in the custom entry `index.ts`, guarded
+  for binaries without the module). Papers opened once are kept for
+  offline reading (`lib/papers-kept.ts`). A 401 keeps the token and the garage
+  (`ended: 'expired'`): the queue pauses and sign-in opens over the app; only an account
+  change clears the cache. A request that cannot leave the phone says "Needs a connection".
 - **Writes: offline-first queue** (`lib/offline.ts`). Every write (event, maintenance, task,
-  vehicle create/update/archive, profile, garage, document/photo upload) is stored as a
+  vehicle create/update/archive, profile, garage, document/photo upload, event edit/delete,
+  parts record/edit/remove, notification read) is stored as a
   **named action** rather than a raw HTTP request, shows in the feed immediately, and drains
   on launch, on foreground, on a timer, and right after it is queued. Creates carry
   **client-chosen UUIDv7 ids**, so replays are idempotent (§6.6) and later queued writes can
@@ -1089,6 +1110,7 @@ ones:
 | Per-process FX cache (`fx.ts`)                         | One fetch per hour per instance                           | Cache in Postgres/Redis                          |
 | `ILIKE` search (`search-repository.ts`)                | Sequential scan per table                                 | `pg_trgm` GIN indexes, then `tsvector`, same API |
 | Mobile offline queue in AsyncStorage (`offline.ts`)    | Rewritten whole on each change (~hundreds of items)       | SQLite-backed queue                              |
+| Mobile read cache (`query-store.ts`)                   | Every kept file read at launch (one per answer, ~100s)    | Lazy restore per screen; SQLite                  |
 | Mobile local file copies (`local-files.ts`)            | Flat 50 MB cap                                            | Per-vehicle quota / LRU                          |
 | Admin, landing and docs import `apps/web/src` via `@/` | Cross-app coupling                                        | Move shared components into `packages/ui`        |
 | Document object GC, one batch per daily run            | Large backlog drains over days                            | Loop until empty or run more often               |

@@ -1,4 +1,4 @@
-import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -67,6 +67,7 @@ import { figure, radius, rimmed, spacing, typeScale, useTheme, leaf } from '@/li
 import { Button } from '@/lib/ui';
 import { useOwnPlanGoverns, usePlan } from '@/lib/upgrade';
 import { useProfile } from '@/lib/vehicle-units';
+import { useLocalQuery } from '@/lib/local-query';
 
 /** A kind as it reads: `humanise` keeps ATV, RV and SUV in capitals. */
 const typeLabel = (type: VehicleType) => humanise(type);
@@ -171,7 +172,7 @@ export default function AddVehicleScreen() {
   const { limitWall } = usePlan();
   const governs = useOwnPlanGoverns();
 
-  const garages = useQuery(garagesQuery(api));
+  const garages = useLocalQuery(garagesQuery(api));
   const [garageId, setGarageId] = useState<string | null>(params.garageId ?? null);
   const [answers, setAnswers] = useState<VehicleAnswers>(EMPTY);
   const [chosenType, setChosenType] = useState<VehicleType | null>(null);

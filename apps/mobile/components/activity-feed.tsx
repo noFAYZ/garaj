@@ -58,88 +58,17 @@ import { ledgerDate, unitPrice } from '@/lib/ledger';
 import { DATE_LOCALE, formatDistance, formatMoney, humanise } from '@/lib/format';
 import { Glyph, ToneChip, type Tone, Icon } from '@/lib/instrument';
 import { PressableScale, Pulse } from '@/lib/motion';
-import {
-  discard,
-  enqueue,
-  flush,
-  usePendingWrites,
-  type PendingWrite,
-  type SentWrite,
-} from '@/lib/offline';
+import { discard, enqueue, flush, usePendingWrites } from '@/lib/offline';
+import { patchEvents, type LocalEvent } from '@/lib/overlay';
 import { CARD, leaf, spacing, typeScale, useTheme, type Theme } from '@/lib/theme';
 import { Button, Pairs, Skeleton } from '@/lib/ui';
+import { useLocalQuery } from '@/lib/local-query';
 
 const DATE = new Intl.DateTimeFormat(DATE_LOCALE, {
   month: 'short',
   day: 'numeric',
   year: 'numeric',
 });
-
-/** A done entry that lives on this phone until the queue has sent it. */
-type LocalEvent = VehicleEvent & {
-  readonly local: { readonly writeId: string; readonly error?: string };
-};
-
-const money = (amount: unknown, currency: unknown) =>
-  typeof amount === 'number' && typeof currency === 'string'
-    ? { amountMinor: amount, currency }
-    : null;
-
-/**
- * Queued writes, drawn as the entries they will become, so a fill-up shows in the logbook the
- * moment it is saved rather than when the network allows. A write the server has just accepted
- * stays until this feed's own data is newer than the send — then the server's copy replaces it.
- */
-function localEvents(
-  writes: readonly (PendingWrite | SentWrite)[],
-  vehicleId: string,
-  schedules: readonly MaintenancePlan[],
-  dataUpdatedAt: number,
-): LocalEvent[] {
-  return writes.flatMap((write): LocalEvent[] => {
-    if ('sentAt' in write && write.sentAt <= dataUpdatedAt) return [];
-    if (
-      (write.kind !== 'event' &&
-        write.kind !== 'maintenance' &&
-        write.kind !== 'maintenance-log') ||
-      write.vehicleId !== vehicleId
-    ) {
-      return [];
-    }
-    // What the entry will be, read off the body each kind actually sends.
-    const shown =
-      write.kind === 'event'
-        ? {
-            eventType: write.body.eventType,
-            title: write.body.title,
-            occurredAt: write.body.occurredAt,
-            cost: money(write.body.costAmountMinor, write.body.costCurrency),
-            description: write.body.description ?? null,
-          }
-        : {
-            eventType: 'MAINTENANCE' as const,
-            title:
-              write.kind === 'maintenance-log'
-                ? write.body.title
-                : (write.body.workPerformed ??
-                  schedules.find((plan) => plan.id === write.planId)?.title ??
-                  'Service'),
-            occurredAt: write.body.performedAt,
-            cost: money(write.body.laborCostAmountMinor, write.body.costCurrency),
-            description: null,
-          };
-    return [
-      {
-        id: `local-${write.id}`,
-        ...shown,
-        odometer: write.body.odometer ?? null,
-        odometerUnit: write.body.odometerUnit ?? null,
-        provider: null,
-        local: { writeId: write.id, error: write.error },
-      } as unknown as LocalEvent,
-    ];
-  });
-}
 
 const isLocal = (event: VehicleEvent): event is LocalEvent => 'local' in event;
 
@@ -169,7 +98,7 @@ export function ActivityFeed({
   const [showOlder, setShowOlder] = useState(false);
 
   // No filter chips (user asked): the whole record, always.
-  const activity = useQuery(activityQuery(api, vehicle.id));
+  const activity = useLocalQuery(activityQuery(api, vehicle.id));
 
   /*
    * Older pages after the first. The first page's cursor is in the key: once an entry is added the
@@ -235,15 +164,8 @@ export function ActivityFeed({
     return byEvent;
   }, [partLines]);
 
-  const planned = activity.data?.planned;
+  // This phone's unsent entries are already in the first page (`useLocalQuery`, lib/overlay).
   const writes = usePendingWrites();
-  const updatedAt = activity.dataUpdatedAt;
-  const local = useMemo(() => {
-    const schedules = (planned ?? []).flatMap((item) =>
-      item.kind === 'SCHEDULE' ? [item.schedule] : [],
-    );
-    return localEvents(writes, vehicle.id, schedules, updatedAt);
-  }, [writes, vehicle.id, planned, updatedAt]);
   // What this vehicle still has waiting on the network, failed entries aside.
   const waiting = writes.filter(
     (write) =>
@@ -264,12 +186,13 @@ export function ActivityFeed({
    */
   const firstPage = activity.data?.done.data;
   const olderData = showOlder ? older.data : undefined;
+  const olderAt = older.dataUpdatedAt;
   const { done, groups, deltas } = useMemo(() => {
     const seen = new Set<string>();
     const rows = [
-      ...local,
       ...(firstPage ?? []),
-      ...(olderData?.pages.flatMap((page) => page.done.data) ?? []),
+      // Older pages are read raw: an entry deleted or corrected here is patched in them too.
+      ...patchEvents(olderData?.pages.flatMap((page) => page.done.data) ?? [], writes, olderAt),
     ]
       // A boundary the first page moved across can repeat an entry between two pages.
       .filter((event) => (seen.has(event.id) ? false : (seen.add(event.id), true)))
@@ -277,7 +200,7 @@ export function ActivityFeed({
       .sort((a, b) => b.at - a.at)
       .map(({ event }) => event);
     return { done: rows, groups: groupByMonth(rows), deltas: odometerDeltas(rows) };
-  }, [local, firstPage, olderData]);
+  }, [firstPage, olderData, writes, olderAt]);
   const hasMore = showOlder
     ? firstCursor !== null && (older.isPending || older.hasNextPage)
     : (activity.data?.done.pagination.hasMore ?? false);
@@ -792,6 +715,12 @@ const DoneRow = memo(function DoneRow({
   const theme = useTheme();
   const router = useRouter();
   const local = isLocal(event) ? event.local : null;
+  /*
+   * An entry still on this phone opens like any other once it has its own id — the screen draws
+   * it from the queue (lib/overlay). A service's event is named by the server, and a refused
+   * entry has only its discard, so those two stay closed.
+   */
+  const opens = !local || (!local.error && !event.id.startsWith('local-'));
   const { quantity, rest: note } = fillQuantity(event.eventType, event.description);
   const kind = humanise(event.eventType);
   const title = entryTitle(event.eventType, event.title, event.route);
@@ -846,9 +775,8 @@ const DoneRow = memo(function DoneRow({
       note={note}
       filed={filed}
       state={local ? (local.error ? 'failed' : 'waiting') : undefined}
-      // Not one still queued: it has no id on the server yet.
       onPress={
-        local
+        !opens
           ? undefined
           : () =>
               router.push({
@@ -876,7 +804,7 @@ const DoneRow = memo(function DoneRow({
       ]
         .filter(Boolean)
         .join(', ')}
-      accessibilityHint={local ? undefined : 'Opens the entry'}
+      accessibilityHint={opens ? 'Opens the entry' : undefined}
       index={index}
     >
       {facts.length > 0 ? <FactChips eventType={event.eventType} facts={facts} /> : null}
@@ -967,7 +895,7 @@ export function VehiclePlanned({ vehicle }: { vehicle: Vehicle }) {
   const theme = useTheme();
   const surface = useSurface();
   // The same query the feed and the dock read: one request, three readers.
-  const activity = useQuery(activityQuery(api, vehicle.id));
+  const activity = useLocalQuery(activityQuery(api, vehicle.id));
   const planned = activity.data?.planned ?? [];
   const urgent = planned.filter(needsYou);
   const lead = urgent.length > 0 ? urgent : planned.slice(0, 1);

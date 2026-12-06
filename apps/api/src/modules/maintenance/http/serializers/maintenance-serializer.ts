@@ -1,6 +1,6 @@
 import type { MaintenancePlan, MaintenanceRecord } from '@vehicle-os/contracts';
 import type { DistanceUnit } from '@vehicle-os/domain';
-import { computeNextDue } from '../../domain/next-due';
+import { computeNextDue } from '@vehicle-os/domain';
 import type { PlanRow, RecordRow } from '../../infrastructure/repositories/maintenance-repository';
 
 export interface VehicleState {
